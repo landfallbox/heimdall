@@ -64,6 +64,10 @@ const KNOWN_RETIRED = new Set([
   // upstream gateway compatibility); it is not listed on the official page, so
   // the round-trip skips it.
   "deepseek-v4.1-flash",
+  // glm-4.7-flash is a free model (免费 row on the pricing page, which the
+  // parser skips by design); it is a hand-written catalog entry, so the
+  // round-trip skips it.
+  "glm-4.7-flash",
 ]);
 
 async function loadParser(vendor: string) {

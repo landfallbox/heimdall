@@ -12,6 +12,8 @@ export { isValidModelId, NOISE_WORDS };
 export const ZERO_PRICE_WHITELIST = new Set([
   "sensenova/sensenova-6.8-flash-lite",
   "sensenova-6.8-flash-lite",
+  "glm/glm-4.7-flash",
+  "glm-4.7-flash",
 ]);
 
 export const HIGH_PRICE_WHITELIST = new Set([

@@ -574,7 +574,7 @@ export const BUILTIN_PRICING_DATA: RemotePricingData = {
     },
     "glm": {
       "sourceUrl": "https://docs.bigmodel.cn/cn/guide/start/pricing.md",
-      "updatedAt": "2026-10-30",
+      "updatedAt": "2026-11-29",
       "models": {
         "glm-5.3": {
           "currency": "CNY",
@@ -641,6 +641,12 @@ export const BUILTIN_PRICING_DATA: RemotePricingData = {
           "inputPerMillion": 0.5,
           "cachedInputPerMillion": 0.1,
           "outputPerMillion": 3
+        },
+        "glm-4.7-flash": {
+          "currency": "CNY",
+          "inputPerMillion": 0,
+          "cachedInputPerMillion": 0,
+          "outputPerMillion": 0
         },
         "glm-5.3-flashx-legal": {
           "currency": "CNY",

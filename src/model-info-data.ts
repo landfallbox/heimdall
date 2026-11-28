@@ -625,6 +625,15 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
     "glm-5.2": {
       "contextWindow": 1048576
     },
+    "glm-4.7-flash": {
+      "displayName": "GLM-4.7-Flash",
+      "contextWindow": 204800,
+      "maxOutputTokens": 131072,
+      "capabilities": {
+        "toolCalling": true,
+        "thinking": true
+      }
+    },
     "glm-ocr": {},
     "glm-image": {},
     "gpt-6-astra": {

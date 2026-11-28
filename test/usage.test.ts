@@ -205,6 +205,17 @@ assert.deepEqual(estimateUsageCost(chatUsage, glmPricing), {
   pricing: glmPricing,
 });
 
+// glm-4.7-flash is a free model (the 免费 row is skipped by the pricing
+// parser); it resolves to its own hand-written zero-price entry so the GUI
+// auto-matches the GLM catalog instead of falling back to openai.
+const glmFlashPricing = resolveModelPricing("glm-4.7-flash", { mode: "glm" })!;
+assert.equal(glmFlashPricing.source, "glm");
+assert.equal(glmFlashPricing.sourceModel, "glm-4.7-flash");
+assert.equal(glmFlashPricing.currency, "CNY");
+assert.equal(glmFlashPricing.inputPerMillion, 0);
+assert.equal(glmFlashPricing.cachedInputPerMillion, 0);
+assert.equal(glmFlashPricing.outputPerMillion, 0);
+
 const mimoPricing = resolveModelPricing("mimo-v2.6-pro", { mode: "mimo" })!;
 assert.equal(mimoPricing.source, "mimo");
 assert.equal(mimoPricing.currency, "CNY");
