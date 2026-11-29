@@ -7,7 +7,7 @@
 // Options:
 //   --only <vendor>       Only refresh the given vendor (repeatable).
 //                         Vendors: anthropic, deepseek, google, kimi, glm,
-//                         openai, mimo, minimax.
+//                         openai, mimo, minimax, qwen.
 //   --dry-run             Print the report without writing any file.
 //   --commit              After writing, create a model-info-refresh-YYYYMMDD
 //                         branch, commit, and open a PR (for CI).
@@ -35,6 +35,7 @@ import * as kimi from "./parsers/kimi.mjs";
 import * as mimo from "./parsers/mimo.mjs";
 import * as minimax from "./parsers/minimax.mjs";
 import * as openai from "./parsers/openai.mjs";
+import * as qwen from "./parsers/qwen.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const DATA_FILE = path.join(ROOT, "data/model-info.json");
@@ -89,6 +90,12 @@ const VENDORS = {
     idPrefixes: ["MiniMax-"],
     parser: minimax,
   },
+  qwen: {
+    url: "https://help.aliyun.com/zh/model-studio/model-list-text-generation",
+    fixture: "qwen-index.html",
+    idPrefixes: ["qwen"],
+    parser: qwen,
+  },
 };
 
 function parseArgs(argv) {
@@ -142,6 +149,11 @@ function urlToFixtureFile(url) {
     if (parsed.pathname === "/docs/models/all") return "openai-all.html";
     const m = /^\/docs\/models\/([^/]+)$/.exec(parsed.pathname);
     if (m) return `openai-${m[1]}.html`;
+  }
+  if (parsed.hostname === "help.aliyun.com") {
+    if (parsed.pathname === "/zh/model-studio/model-list-text-generation") return "qwen-index.html";
+    const m = /^\/zh\/model-studio\/([a-z0-9.\-]+)$/.exec(parsed.pathname);
+    if (m) return `qwen-${m[1]}.html`;
   }
   if (parsed.hostname === "mimo.mi.com") return "mimo-models.md";
   if (parsed.hostname === "platform.minimaxi.com" || parsed.hostname === "platform.minimax.cn") {

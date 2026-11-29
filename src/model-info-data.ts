@@ -4,7 +4,7 @@ import type { RemoteModelInfoData } from "./model-info.ts";
 
 export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-06",
+  "updatedAt": "2026-11-28",
   "models": {
     "gpt-4o": {
       "displayName": "GPT-4o",
@@ -1397,6 +1397,282 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
+      }
+    },
+    "qwen3.8-max": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 131072,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen3.7-max": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 131072,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": false,
+        "thinking": true
+      }
+    },
+    "qwen-max": {
+      "contextWindow": 32768,
+      "maxOutputTokens": 8192,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": false,
+        "thinking": false
+      }
+    },
+    "qwen3.7-plus": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 131072,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen3.6-plus": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen3.5-plus": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen-plus": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 32768,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": false,
+        "thinking": true
+      }
+    },
+    "qwen3.8-flash": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 131072,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen3.7-flash": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 131072,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen3.6-flash": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen3.5-flash": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen-flash": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 32768,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": false,
+        "thinking": false
+      }
+    },
+    "qwen-plus-character": {
+      "contextWindow": 32768,
+      "maxOutputTokens": 4096,
+      "capabilities": {
+        "toolCalling": false,
+        "vision": false,
+        "thinking": false
+      }
+    },
+    "qwen-plus-character-ja": {
+      "contextWindow": 8192,
+      "maxOutputTokens": 4096,
+      "capabilities": {
+        "toolCalling": false,
+        "vision": false,
+        "thinking": false
+      }
+    },
+    "qwen-flash-character": {
+      "contextWindow": 8192,
+      "maxOutputTokens": 4096,
+      "capabilities": {
+        "toolCalling": false,
+        "vision": false,
+        "thinking": false
+      }
+    },
+    "qwen-long": {
+      "contextWindow": 10000000,
+      "maxOutputTokens": 8192,
+      "capabilities": {
+        "toolCalling": false,
+        "vision": false,
+        "thinking": false
+      }
+    },
+    "qwen3-coder-flash": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": false,
+        "thinking": false
+      }
+    },
+    "qwen-mt-uni": {
+      "capabilities": {
+        "toolCalling": false,
+        "vision": true
+      }
+    },
+    "qwen-mt-plus": {
+      "contextWindow": 16384,
+      "maxOutputTokens": 8192,
+      "capabilities": {
+        "toolCalling": false,
+        "vision": false,
+        "thinking": false
+      }
+    },
+    "qwen-mt-flash": {
+      "contextWindow": 16384,
+      "maxOutputTokens": 8192,
+      "capabilities": {
+        "toolCalling": false,
+        "vision": false,
+        "thinking": false
+      }
+    },
+    "qwen-mt-lite": {
+      "contextWindow": 16384,
+      "maxOutputTokens": 8192,
+      "capabilities": {
+        "toolCalling": false,
+        "vision": false,
+        "thinking": false
+      }
+    },
+    "qwen-doc-turbo": {
+      "contextWindow": 262144,
+      "maxOutputTokens": 8192,
+      "capabilities": {
+        "toolCalling": false,
+        "vision": false,
+        "thinking": false
+      }
+    },
+    "qwen-deep-research": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 32768,
+      "capabilities": {
+        "toolCalling": false,
+        "vision": false,
+        "thinking": false
+      }
+    },
+    "qwen3.8-2.4t-a95b": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 131072,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": false,
+        "thinking": true
+      }
+    },
+    "qwen3.8-27b": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 131072,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen3.6-27b": {
+      "contextWindow": 262144,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen3.6-35b-a3b": {
+      "contextWindow": 262144,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen3.5-122b-a10b": {
+      "contextWindow": 262144,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen3.5-27b": {
+      "contextWindow": 262144,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen3.5-35b-a3b": {
+      "contextWindow": 262144,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen3.5-397b-a17b": {
+      "contextWindow": 262144,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
       }
     }
   }
