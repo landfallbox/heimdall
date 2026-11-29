@@ -4,7 +4,7 @@ import type { RemoteModelInfoData } from "./model-info.ts";
 
 export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-28",
+  "updatedAt": "2026-11-29",
   "models": {
     "gpt-4o": {
       "displayName": "GPT-4o",
@@ -14,7 +14,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": false
-      }
+      },
+      "retired": true
     },
     "gpt-4o-mini": {
       "displayName": "GPT-4o mini",
@@ -24,7 +25,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": false
-      }
+      },
+      "retired": true
     },
     "gpt-4.1": {
       "displayName": "GPT-4.1",
@@ -34,7 +36,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": false
-      }
+      },
+      "retired": true
     },
     "gpt-4.1-mini": {
       "displayName": "GPT-4.1 mini",
@@ -44,7 +47,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": false
-      }
+      },
+      "retired": true
     },
     "gpt-4.1-nano": {
       "displayName": "GPT-4.1 nano",
@@ -64,7 +68,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": false
-      }
+      },
+      "retired": true
     },
     "o1": {
       "displayName": "o1",
@@ -94,7 +99,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "o3-mini": {
       "displayName": "o3-mini",
@@ -124,7 +130,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": false,
         "thinking": false
-      }
+      },
+      "retired": true
     },
     "deepseek-reasoner": {
       "displayName": "DeepSeek R1",
@@ -134,7 +141,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": false,
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "deepseek-v4-flash": {
       "displayName": "DeepSeek V4 Flash",
@@ -144,7 +152,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "deepseek-flash": {
       "displayName": "DeepSeek Flash",
@@ -174,7 +183,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "claude-3-5-sonnet": {
       "displayName": "Claude 3.5 Sonnet",
@@ -184,7 +194,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": false
-      }
+      },
+      "retired": true
     },
     "claude-3-opus": {
       "displayName": "Claude 3 Opus",
@@ -194,7 +205,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": false
-      }
+      },
+      "retired": true
     },
     "claude-3-haiku": {
       "displayName": "Claude 3 Haiku",
@@ -204,7 +216,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": false
-      }
+      },
+      "retired": true
     },
     "gemma4-26b-a4b": {
       "displayName": "Gemma 4 26B A4B",
@@ -318,7 +331,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "maxOutputTokens": 131072,
       "capabilities": {
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "claude-opus-5-5": {
       "contextWindow": 1048576,
@@ -579,25 +593,45 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "contextWindow": 1048576,
       "capabilities": {
         "vision": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
     },
-    "kimi-k3.1-pro-highspeed": {},
+    "kimi-k3.1-pro-highspeed": {
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
+    },
     "kimi-k3": {
       "contextWindow": 1048576,
       "capabilities": {
         "vision": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
     },
     "kimi-k2.7-code": {
-      "contextWindow": 262144
+      "contextWindow": 262144,
+      "retired": true
     },
-    "kimi-k2.7-code-highspeed": {},
+    "kimi-k2.7-code-highspeed": {
+      "retired": true
+    },
     "kimi-k2.6": {
       "contextWindow": 262144,
       "capabilities": {
         "vision": true,
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "glm-5.3-flash": {
       "contextWindow": 1048576,
@@ -606,7 +640,12 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
     },
     "glm-5.3-flashx": {
       "contextWindow": 1048576,
@@ -615,7 +654,12 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
     },
     "glm-5.3-flashx-legal": {
       "contextWindow": 1048576,
@@ -624,13 +668,23 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
     },
     "glm-5.3": {
       "capabilities": {
         "toolCalling": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
     },
     "glm-5.2": {
       "contextWindow": 1048576
@@ -642,7 +696,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "glm-ocr": {},
     "glm-image": {},
@@ -735,7 +790,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": false,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "gpt-live-1": {
       "displayName": "GPT-Live 1",
@@ -1348,7 +1404,15 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     },
     "mimo-v2.6-flash": {
       "contextWindow": 1048576,
@@ -1357,7 +1421,15 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     },
     "mimo-v2.6-pro-ultraspeed": {
       "contextWindow": 1048576,
@@ -1366,7 +1438,15 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     },
     "MiniMax-M3.1-Flash": {
       "contextWindow": 1000000,
@@ -1416,7 +1496,13 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "xhigh"
+      ]
     },
     "qwen3.7-max": {
       "contextWindow": 1000000,
@@ -1479,7 +1565,13 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "xhigh"
+      ]
     },
     "qwen3.7-flash": {
       "contextWindow": 1000000,
@@ -1620,7 +1712,13 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": false,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "xhigh"
+      ]
     },
     "qwen3.8-27b": {
       "contextWindow": 1000000,
@@ -1629,7 +1727,13 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "xhigh"
+      ]
     },
     "qwen3.6-27b": {
       "contextWindow": 262144,

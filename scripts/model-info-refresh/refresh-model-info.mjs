@@ -132,16 +132,27 @@ function makeFixtureFetcher(dir) {
 
 function urlToFixtureFile(url) {
   const parsed = new URL(url);
-  if (parsed.hostname === "platform.claude.com") return "anthropic.html";
-  if (parsed.hostname === "api-docs.deepseek.com") return "deepseek.html";
-  if (parsed.hostname === "platform.kimi.ai") return "kimi-models.md";
+  if (parsed.hostname === "platform.claude.com") {
+    if (parsed.pathname === "/docs/en/build-with-claude/effort.md") return "anthropic-effort.md";
+    return "anthropic.html";
+  }
+  if (parsed.hostname === "api-docs.deepseek.com") {
+    if (parsed.pathname === "/api/create-chat-completion/") return "deepseek-api.html";
+    return "deepseek.html";
+  }
+  if (parsed.hostname === "platform.kimi.ai") {
+    if (parsed.pathname === "/docs/api/models-overview.md") return "kimi-models-overview.md";
+    return "kimi-models.md";
+  }
   if (parsed.hostname === "ai.google.dev") {
     if (parsed.pathname === "/gemini-api/docs/models") return "google-list.html";
+    if (parsed.pathname === "/gemini-api/docs/thinking.md") return "google-thinking.md";
     const m = /^\/gemini-api\/docs\/models\/([^/]+)$/.exec(parsed.pathname);
     if (m) return `google-${m[1]}.html`;
   }
   if (parsed.hostname === "docs.bigmodel.cn") {
     if (parsed.pathname === "/cn/guide/models") return "glm-index.html";
+    if (parsed.pathname === "/openapi/openapi.json") return "glm-openapi.json";
     const m = /^\/cn\/guide\/models\/[a-z-]+\/([a-z0-9._-]+)\.md$/.exec(parsed.pathname);
     if (m) return `glm-${m[1]}.md`;
   }
@@ -152,10 +163,14 @@ function urlToFixtureFile(url) {
   }
   if (parsed.hostname === "help.aliyun.com") {
     if (parsed.pathname === "/zh/model-studio/model-list-text-generation") return "qwen-index.html";
+    if (parsed.pathname === "/zh/model-studio/qwen-api-via-openai-responses") return "qwen-responses.html";
     const m = /^\/zh\/model-studio\/([a-z0-9.\-]+)$/.exec(parsed.pathname);
     if (m) return `qwen-${m[1]}.html`;
   }
-  if (parsed.hostname === "mimo.mi.com") return "mimo-models.md";
+  if (parsed.hostname === "mimo.mi.com") {
+    if (parsed.pathname === "/static/docs/api/chat/responses-post.md") return "mimo-responses.md";
+    return "mimo-models.md";
+  }
   if (parsed.hostname === "platform.minimaxi.com" || parsed.hostname === "platform.minimax.cn") {
     if (parsed.pathname === "/docs/guides/text-generation.md") return "minimax-text-generation.md";
   }

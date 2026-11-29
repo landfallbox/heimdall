@@ -18,6 +18,11 @@ export interface ModelInfo {
   maxOutputTokens?: number;
   capabilities?: ModelInfoCapabilities;
   supportsReasoningEffort?: ReasoningEffortLevel[];
+  /**
+   * The vendor no longer lists this model. Kept in the data so existing user
+   * configs still resolve, but excluded from the refresh circuit breaker.
+   */
+  retired?: boolean;
 }
 
 export interface RemoteModelInfoData {

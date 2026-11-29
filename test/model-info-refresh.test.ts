@@ -32,15 +32,72 @@ type ScrapedModel = {
 };
 type ScrapedModels = Record<string, ScrapedModel>;
 
-// --- anthropic parser ---
+// --- anthropic parser (overview + effort page, fixture-backed fetch) ---
 {
-  const models = (await anthropic.parse(fixture("anthropic.html"))) as ScrapedModels;
+  const warnings: string[] = [];
+  const effortUrls: string[] = [];
+  const models = (await anthropic.parse(fixture("anthropic.html"), {
+    fetchText: async (url: string) => {
+      const parsed = new URL(url);
+      if (parsed.pathname === "/docs/en/build-with-claude/effort.md") {
+        effortUrls.push(url);
+        return fixture("anthropic-effort.md");
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    },
+    warn: (message: string) => warnings.push(message),
+  })) as ScrapedModels;
   const expected = ["claude-fable-5-1", "claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5"];
   assert.deepEqual(Object.keys(models).sort(), expected);
+  // The effort page is fetched exactly once.
+  assert.equal(effortUrls.length, 1);
   for (const id of expected) {
     assert.equal(models[id].contextWindow, 1048576);
     assert.equal(models[id].maxOutputTokens, 131072);
     assert.deepEqual(models[id].capabilities, { thinking: true });
+    // All four fixture models are in both the xhigh and max lists.
+    assert.deepEqual(models[id].supportsReasoningEffort, ["low", "medium", "high", "xhigh", "max"]);
+  }
+  assert.equal(warnings.length, 0);
+}
+
+// --- anthropic parser: per-model effort tiers (max-only, base-only, unsupported) ---
+{
+  const warnings: string[] = [];
+  const models = (await anthropic.parse(fixture("anthropic.html"), {
+    fetchText: async (url: string) => {
+      if (new URL(url).pathname === "/docs/en/build-with-claude/effort.md")
+        return fixture("anthropic-effort-tiered.md");
+      throw new Error(`unexpected fetch ${url}`);
+    },
+    warn: (message: string) => warnings.push(message),
+  })) as ScrapedModels;
+  // Fable 5.1 is in both the xhigh and max lists.
+  assert.deepEqual(models["claude-fable-5-1"].supportsReasoningEffort, ["low", "medium", "high", "xhigh", "max"]);
+  // Opus 5.5 is xhigh-only.
+  assert.deepEqual(models["claude-opus-5-5"].supportsReasoningEffort, ["low", "medium", "high", "xhigh"]);
+  // Sonnet 5.5 is in supportedModels but no higher level.
+  assert.deepEqual(models["claude-sonnet-5-5"].supportsReasoningEffort, ["low", "medium", "high"]);
+  // Haiku 5.5 is not in supportedModels at all.
+  assert.equal("supportsReasoningEffort" in models["claude-haiku-5-5"], false);
+  assert.equal(warnings.length, 0);
+}
+
+// --- anthropic parser: effort fetch failure degrades to no effort ---
+{
+  const warnings: string[] = [];
+  const models = (await anthropic.parse(fixture("anthropic.html"), {
+    fetchText: async () => {
+      throw new Error("boom");
+    },
+    warn: (message: string) => warnings.push(message),
+  })) as ScrapedModels;
+  assert.equal(warnings.length, 1);
+  assert.ok(warnings[0].includes("failed to fetch effort page"));
+  for (const id of Object.keys(models)) {
+    assert.equal("supportsReasoningEffort" in models[id], false);
+    // Core fields still parsed.
+    assert.equal(models[id].contextWindow, 1048576);
   }
 }
 
@@ -55,47 +112,104 @@ type ScrapedModels = Record<string, ScrapedModel>;
 
 // --- deepseek parser ---
 {
-  const models = (await deepseek.parse(fixture("deepseek.html"))) as ScrapedModels;
+  const warnings: string[] = [];
+  const models = (await deepseek.parse(fixture("deepseek.html"), {
+    fetchText: async (url: string) => {
+      assert.ok(url.includes("create-chat-completion"), `unexpected fetch ${url}`);
+      return fixture("deepseek-api.html");
+    },
+    warn: (message: string) => warnings.push(message),
+  })) as ScrapedModels;
   assert.deepEqual(Object.keys(models).sort(), ["deepseek-flash", "deepseek-v4-pro"]);
   for (const id of ["deepseek-flash", "deepseek-v4-pro"]) {
     assert.equal(models[id].contextWindow, 1048576);
     assert.equal(models[id].maxOutputTokens, 393216);
+    // Global effort enum from the API reference; minimal/medium/xhigh are
+    // compatibility aliases and must not appear.
+    assert.deepEqual(models[id].supportsReasoningEffort, ["none", "low", "high", "max"]);
   }
   // Vision is per-model in the fixture: flash supports it, v4-pro does not.
   assert.deepEqual(models["deepseek-flash"].capabilities, { thinking: true, toolCalling: true, vision: true });
   assert.deepEqual(models["deepseek-v4-pro"].capabilities, { thinking: true, toolCalling: true, vision: false });
+  assert.equal(warnings.length, 0);
 }
 
 // --- google parser (list + detail, fixture-backed fetch) ---
 {
   const listIds = google.extractListIds(fixture("google-list.html"));
-  assert.ok(listIds.includes("gemini-2.5-pro"));
-  assert.ok(!listIds.some((id) => id.includes("Shut down")));
-  // No duplicate ids.
+  // The (Shut down) row's slug is skipped; the rest come back in document
+  // order without duplicates.
+  assert.deepEqual(listIds, ["gemini-4-carbon", "gemini-omni-flash", "gemini-2.5-flash"]);
+  assert.ok(!listIds.includes("gemini-2.0-flash"));
   assert.equal(new Set(listIds).size, listIds.length);
 
-  const detail = google.parseDetail(fixture("google-gemini-2.5-pro.html")) as ScrapedModel;
+  // parseDetail keeps the concrete model code in `id`; parse() deletes it.
+  const detail = google.parseDetail(fixture("google-gemini-4-carbon.html")) as ScrapedModel & { id?: string };
+  assert.equal(detail.id, "gemini-4-carbon");
   assert.equal(detail.contextWindow, 1048576);
   assert.equal(detail.maxOutputTokens, 65536);
   assert.deepEqual(detail.capabilities, { vision: true, toolCalling: true, thinking: true });
 
   const warnings: string[] = [];
+  const thinkingUrls: string[] = [];
   const models = await google.parse(fixture("google-list.html"), {
     fetchText: async (url: string) => {
-      const id = new URL(url).pathname.split("/").pop();
+      const parsed = new URL(url);
+      if (parsed.pathname === "/gemini-api/docs/thinking.md") {
+        thinkingUrls.push(url);
+        return fixture("google-thinking.md");
+      }
+      const id = parsed.pathname.split("/").pop();
       return fixture(`google-${id}.html`);
     },
     warn: (message: string) => warnings.push(message),
   }) as ScrapedModels;
-  // Only gemini-2.5-pro has a detail fixture; the rest warn and are skipped.
-  assert.equal(Object.keys(models).length, 1);
-  assert.equal(models["gemini-2.5-pro"].contextWindow, 1048576);
-  assert.equal(warnings.length, listIds.length - 1);
+  // The omni detail page names a concrete model code, so the scraped entry
+  // is keyed gemini-omni-1.2-flash rather than the list-page slug.
+  assert.deepEqual(Object.keys(models).sort(), [
+    "gemini-2.5-flash",
+    "gemini-4-carbon",
+    "gemini-omni-1.2-flash",
+  ]);
+  assert.equal(models["gemini-4-carbon"].contextWindow, 1048576);
+  assert.equal(models["gemini-omni-1.2-flash"].contextWindow, 131072);
+  assert.equal(models["gemini-omni-1.2-flash"].maxOutputTokens, 65536);
+  // The thinking page is fetched exactly once and maps models to their
+  // supported levels.
+  assert.equal(thinkingUrls.length, 1);
+  assert.deepEqual(models["gemini-4-carbon"].supportsReasoningEffort, ["low", "medium", "high"]);
+  assert.equal(warnings.length, 0);
+
+  // A failed thinking-page fetch degrades to "no effort" without dropping the
+  // model or failing the parse.
+  const degradedWarnings: string[] = [];
+  const degraded = await google.parse(fixture("google-list.html"), {
+    fetchText: async (url: string) => {
+      if (url.includes("/thinking.md")) throw new Error("network down");
+      const id = new URL(url).pathname.split("/").pop();
+      return fixture(`google-${id}.html`);
+    },
+    warn: (message: string) => degradedWarnings.push(message),
+  }) as ScrapedModels;
+  assert.equal(Object.keys(degraded).length, 3);
+  assert.equal("supportsReasoningEffort" in degraded["gemini-4-carbon"], false);
+  assert.match(degradedWarnings.join("\n"), /thinking page/);
 }
 
-// --- kimi parser ---
+// --- kimi parser (models + models-overview effort page, fixture-backed fetch) ---
 {
-  const models = (await kimi.parse(fixture("kimi-models.md"))) as ScrapedModels;
+  const warnings: string[] = [];
+  const overviewUrls: string[] = [];
+  const models = (await kimi.parse(fixture("kimi-models.md"), {
+    fetchText: async (url: string) => {
+      if (url.endsWith("/docs/api/models-overview.md")) {
+        overviewUrls.push(url);
+        return fixture("kimi-models-overview.md");
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    },
+    warn: (message: string) => warnings.push(message),
+  })) as ScrapedModels;
   assert.deepEqual(Object.keys(models).sort(), [
     "kimi-k2.6",
     "kimi-k2.7-code",
@@ -106,7 +220,7 @@ type ScrapedModels = Record<string, ScrapedModel>;
   ]);
   assert.equal(models["kimi-k3.1-pro"].contextWindow, 1048576);
   assert.deepEqual(models["kimi-k3.1-pro"].capabilities, { vision: true });
-  assert.deepEqual(models["kimi-k3.1-pro-highspeed"], {});
+  assert.deepEqual(models["kimi-k3.1-pro-highspeed"], { supportsReasoningEffort: ["low", "high", "max"] });
   assert.equal(models["kimi-k3"].contextWindow, 1048576);
   assert.deepEqual(models["kimi-k3"].capabilities, { vision: true });
   assert.equal(models["kimi-k2.7-code"].contextWindow, 262144);
@@ -117,6 +231,25 @@ type ScrapedModels = Record<string, ScrapedModel>;
   // Deprecated models must not appear.
   assert.equal("kimi-k2.5" in models, false);
   assert.equal("moonshot-v1-8k" in models, false);
+  // The models-overview page is fetched exactly once; the K3 series column
+  // maps to low/high/max, the other models do not support reasoning effort.
+  assert.equal(overviewUrls.length, 1);
+  assert.deepEqual(models["kimi-k3"].supportsReasoningEffort, ["low", "high", "max"]);
+  assert.deepEqual(models["kimi-k3.1-pro"].supportsReasoningEffort, ["low", "high", "max"]);
+  assert.deepEqual(models["kimi-k3.1-pro-highspeed"].supportsReasoningEffort, ["low", "high", "max"]);
+  assert.equal("supportsReasoningEffort" in models["kimi-k2.7-code"], false);
+  assert.equal("supportsReasoningEffort" in models["kimi-k2.6"], false);
+  assert.equal(warnings.length, 0);
+
+  // A failed models-overview fetch degrades to "no effort".
+  const degraded = (await kimi.parse(fixture("kimi-models.md"), {
+    fetchText: async (url: string) => {
+      if (url.endsWith("/docs/api/models-overview.md")) throw new Error("network down");
+      return fixture("kimi-models.md");
+    },
+    warn: () => {},
+  })) as ScrapedModels;
+  assert.equal("supportsReasoningEffort" in degraded["kimi-k3"], false);
 }
 
 // --- mimo parser ---
@@ -135,6 +268,41 @@ type ScrapedModels = Record<string, ScrapedModel>;
   }
   // ASR/TTS models are out of scope (chat-only).
   assert.equal("mimo-v2.5-asr" in models, false);
+
+  // Reasoning effort from the responses API doc: all v2.6 models accept the
+  // canonical levels (minimal/ultra are aliases, not canonical).
+  const warnings: string[] = [];
+  const withEffort = (await mimo.parse(fixture("mimo-models.md"), {
+    fetchText: async (url: string) => {
+      assert.match(url, /responses-post\.md$/);
+      return fixture("mimo-responses.md");
+    },
+    warn: (message: string) => warnings.push(message),
+  })) as ScrapedModels;
+  for (const id of Object.keys(withEffort)) {
+    assert.deepEqual(withEffort[id].supportsReasoningEffort, [
+      "none",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ]);
+  }
+  assert.equal(warnings.length, 0);
+
+  // Degraded: a failed effort fetch leaves the models effort-free and
+  // warns instead of failing the vendor.
+  const degradedWarnings: string[] = [];
+  const degraded = (await mimo.parse(fixture("mimo-models.md"), {
+    fetchText: async () => {
+      throw new Error("boom");
+    },
+    warn: (message: string) => degradedWarnings.push(message),
+  })) as ScrapedModels;
+  assert.equal("supportsReasoningEffort" in degraded["mimo-v2.6-flash"], false);
+  assert.equal(degradedWarnings.length, 1);
+  assert.match(degradedWarnings[0], /responses API doc/);
 }
 
 // --- minimax parser ---
@@ -153,12 +321,18 @@ type ScrapedModels = Record<string, ScrapedModel>;
   assert.equal("supportsReasoningEffort" in models["MiniMax-M3"], false);
 }
 
-// --- glm parser (index + detail, fixture-backed fetch) ---
+// --- glm parser (index + detail + OpenAPI, fixture-backed fetch) ---
 {
   const warnings: string[] = [];
+  const openapiUrls: string[] = [];
   const models = await glm.parse(fixture("glm-index.html"), {
     fetchText: async (url: string) => {
-      const file = `glm-${new URL(url).pathname.split("/").pop()?.replace(/\.md$/, "")}.md`;
+      const parsed = new URL(url);
+      if (parsed.pathname === "/openapi/openapi.json") {
+        openapiUrls.push(url);
+        return fixture("glm-openapi.json");
+      }
+      const file = `glm-${parsed.pathname.split("/").pop()?.replace(/\.md$/, "")}.md`;
       return fixture(file);
     },
     warn: (message: string) => warnings.push(message),
@@ -166,10 +340,14 @@ type ScrapedModels = Record<string, ScrapedModel>;
   // Only glm-5.3-flash has a fixture; the other four detail pages fail and warn.
   assert.equal(warnings.length, 4);
   assert.deepEqual(Object.keys(models).sort(), ["glm-5.3-flash", "glm-5.3-flashx", "glm-5.3-flashx-legal"]);
+  // The OpenAPI spec is fetched exactly once for the effort universe.
+  assert.equal(openapiUrls.length, 1);
   for (const id of Object.keys(models)) {
     assert.equal(models[id].contextWindow, 1048576);
     assert.equal(models[id].maxOutputTokens, 131072);
     assert.deepEqual(models[id].capabilities, { thinking: true, toolCalling: true, vision: true });
+    // All three are GLM-5.3 series: thinking always on, only low/high/max.
+    assert.deepEqual(models[id].supportsReasoningEffort, ["low", "high", "max"]);
   }
 }
 
@@ -224,6 +402,7 @@ type ScrapedModels = Record<string, ScrapedModel>;
   const warnings: string[] = [];
   const models = await qwen.parse(fixture("qwen-index.html"), {
     fetchText: async (url: string) => {
+      if (url.endsWith("/qwen-api-via-openai-responses")) return fixture("qwen-responses.html");
       const slug = new URL(url).pathname.split("/").pop();
       return fixture(`qwen-${slug}.html`);
     },
@@ -239,11 +418,31 @@ type ScrapedModels = Record<string, ScrapedModel>;
   assert.equal(models["qwen3.8-27b"].contextWindow, 1000000);
   assert.equal(models["qwen3.8-27b"].maxOutputTokens, 131072);
   assert.deepEqual(models["qwen3.8-27b"].capabilities, { vision: true, toolCalling: true, thinking: true });
+  // The per-model effort table lists qwen3.8-27b with none/low/medium/xhigh
+  // (high and max map to xhigh, so they are not accepted levels).
+  assert.deepEqual(models["qwen3.8-27b"].supportsReasoningEffort, ["none", "low", "medium", "xhigh"]);
+  // qwen3-coder-flash is not in the effort table (thinking_budget only).
+  assert.equal("supportsReasoningEffort" in models["qwen3-coder-flash"], false);
 
   // Text-only, no thinking, tool calling, 1M context, 64K max output.
   assert.equal(models["qwen3-coder-flash"].contextWindow, 1000000);
   assert.equal(models["qwen3-coder-flash"].maxOutputTokens, 65536);
   assert.deepEqual(models["qwen3-coder-flash"].capabilities, { vision: false, toolCalling: true, thinking: false });
+
+  // Degraded: a failed effort fetch leaves the models effort-free and
+  // warns instead of failing the vendor.
+  const degradedWarnings: string[] = [];
+  const degraded = await qwen.parse(fixture("qwen-index.html"), {
+    fetchText: async (url: string) => {
+      if (url.endsWith("/qwen-api-via-openai-responses")) throw new Error("boom");
+      const slug = new URL(url).pathname.split("/").pop();
+      return fixture(`qwen-${slug}.html`);
+    },
+    warn: (message: string) => degradedWarnings.push(message),
+  }) as ScrapedModels;
+  assert.equal("supportsReasoningEffort" in degraded["qwen3.8-27b"], false);
+  assert.equal(degradedWarnings.length, 2); // qwen-max detail + effort page
+  assert.match(degradedWarnings[1], /reasoning effort page/);
 }
 
 // --- merge semantics ---
@@ -296,6 +495,32 @@ type ScrapedModels = Record<string, ScrapedModel>;
   // Unscraped vendor models are never deleted.
   assert.ok(data.models["gpt-4o"]);
 
+  // supportsReasoningEffort is fill-if-empty: an empty current value is filled
+  // by the scrape, an existing (manual) value always wins.
+  const effortFill = mergeModelInfo(
+    {
+      schemaVersion: 1,
+      updatedAt: "2026-01-01",
+      models: {
+        "claude-empty": { contextWindow: 200000 },
+        "claude-manual": { contextWindow: 200000, supportsReasoningEffort: ["high"] },
+      },
+    },
+    [
+      {
+        vendor: "anthropic",
+        baselineIds: ["claude-empty", "claude-manual"],
+        models: {
+          "claude-empty": { contextWindow: 200000, supportsReasoningEffort: ["low", "medium", "high"] },
+          "claude-manual": { contextWindow: 200000, supportsReasoningEffort: ["low", "medium", "high"] },
+        },
+      },
+    ],
+  );
+  assert.deepEqual(effortFill.data.models["claude-empty"].supportsReasoningEffort, ["low", "medium", "high"]);
+  assert.deepEqual(effortFill.data.models["claude-manual"].supportsReasoningEffort, ["high"]);
+  assert.deepEqual(effortFill.modified, ["claude-empty"]);
+
   // Circuit breaker: zero parsed models -> vendor skipped, nothing merged.
   const zero = mergeModelInfo(existing, [{ vendor: "anthropic", baselineIds: ["claude-3-5-sonnet"], models: {} }]);
   assert.equal(zero.added.length, 0);
@@ -310,13 +535,60 @@ type ScrapedModels = Record<string, ScrapedModel>;
   assert.equal(drop.modified.length, 0);
   assert.match(drop.warnings[0], /model count dropped from 3 to 1/);
 
-  // Retired models are kept and reported.
+  // An active baseline model missing from the scrape is kept, flagged
+  // retired, reported, and counts as modified.
   const retired = mergeModelInfo(existing, [
     { vendor: "anthropic", baselineIds: ["claude-3-5-sonnet"], models: { "claude-opus-5-5": { contextWindow: 1 } } },
   ]);
   assert.deepEqual(retired.keptRetired, ["claude-3-5-sonnet"]);
+  assert.deepEqual(retired.modified, ["claude-3-5-sonnet"]);
   assert.match(retired.warnings[0], /keeping retired models: claude-3-5-sonnet/);
   assert.ok(retired.data.models["claude-3-5-sonnet"]);
+  assert.equal(retired.data.models["claude-3-5-sonnet"].retired, true);
+
+  // Already-retired models are expected to be absent: no breaker, no
+  // warning, no re-flagging.
+  const alreadyRetired = mergeModelInfo(
+    {
+      schemaVersion: 1,
+      updatedAt: "2026-01-01",
+      models: {
+        "claude-old": { contextWindow: 200000, retired: true },
+        "claude-new": { contextWindow: 200000 },
+      },
+    },
+    [
+      {
+        vendor: "anthropic",
+        baselineIds: ["claude-old", "claude-new"],
+        models: { "claude-new": { contextWindow: 200000 } },
+      },
+    ],
+  );
+  assert.deepEqual(alreadyRetired.keptRetired, ["claude-old"]);
+  assert.equal(alreadyRetired.modified.length, 0);
+  assert.equal(alreadyRetired.warnings.length, 0);
+  assert.equal(alreadyRetired.data.models["claude-old"].retired, true);
+
+  // A retired model back on the vendor's page is active again: the flag is
+  // cleared and the change counts as modified.
+  const revived = mergeModelInfo(
+    {
+      schemaVersion: 1,
+      updatedAt: "2026-01-01",
+      models: { "claude-old": { contextWindow: 200000, retired: true } },
+    },
+    [
+      {
+        vendor: "anthropic",
+        baselineIds: ["claude-old"],
+        models: { "claude-old": { contextWindow: 200000 } },
+      },
+    ],
+  );
+  assert.equal(revived.data.models["claude-old"].retired, undefined);
+  assert.deepEqual(revived.modified, ["claude-old"]);
+  assert.equal(revived.warnings.length, 0);
 }
 
 // --- Guardrail Tests: Model ID & Noise Word Filtering ----------------------
@@ -493,9 +765,17 @@ type ScrapedModels = Record<string, ScrapedModel>;
   assert.match(output, /mimo: 3 models scraped/);
   assert.match(output, /minimax: 2 models scraped/);
   assert.match(output, /qwen: 2 models scraped/);
-  assert.match(output, /added \(24\):/);
-  assert.match(output, /modified \(1\): gpt-5\.6-sol/);
+  // google contributes 3 added models (gemini-4-carbon, gemini-omni-
+  // 1.2-flash, gemini-2.5-flash); the baseline has no gemini ids.
+  assert.match(output, /added \(26\):/);
+  // claude-sonnet-5-5 is in the baseline without an effort field, so the
+  // anthropic parser's new supportsReasoningEffort now marks it modified;
+  // gpt-5.6-sol exercises the openai merge path; gpt-4o is active in the
+  // baseline but missing from the scrape, so it gets flagged retired and
+  // counts as modified.
+  assert.match(output, /modified \(3\): claude-sonnet-5-5, gpt-4o, gpt-5\.6-sol/);
   assert.match(output, /kept retired \(1\): gpt-4o/);
+  assert.match(output, /warning: openai: keeping retired models: gpt-4o/);
   assert.match(output, /dry run: not writing any file/);
   // Dry run must not touch the data file.
   assert.equal(readFileSync(dataFile, "utf8"), before);
