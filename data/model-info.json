@@ -1680,6 +1680,13 @@
         "toolCalling": true,
         "thinking": true
       }
+    },
+    "claude-fable-5-2": {
+      "contextWindow": 1048576,
+      "maxOutputTokens": 131072,
+      "capabilities": {
+        "thinking": true
+      }
     }
   }
 }

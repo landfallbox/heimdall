@@ -1684,6 +1684,13 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "vision": true,
         "thinking": true
       }
+    },
+    "claude-fable-5-2": {
+      "contextWindow": 1048576,
+      "maxOutputTokens": 131072,
+      "capabilities": {
+        "thinking": true
+      }
     }
   }
 };
