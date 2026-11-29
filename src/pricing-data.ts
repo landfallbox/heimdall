@@ -515,6 +515,18 @@ export const BUILTIN_PRICING_DATA: RemotePricingData = {
           "inputPerMillion": 0.5,
           "cachedInputPerMillion": 0.05,
           "outputPerMillion": 3
+        },
+        "gemma4-26b-a4b": {
+          "currency": "USD",
+          "inputPerMillion": 0.15,
+          "cachedInputPerMillion": 0.015,
+          "outputPerMillion": 0.6
+        },
+        "gemma-4-26b-a4b-it-maas": {
+          "currency": "USD",
+          "inputPerMillion": 0.15,
+          "cachedInputPerMillion": 0.015,
+          "outputPerMillion": 0.6
         }
       }
     },

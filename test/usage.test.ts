@@ -196,6 +196,15 @@ assert.equal(geminiPricing.inputPerMillion, 2);
 assert.equal(geminiPricing.cachedInputPerMillion, 0.1);
 assert.equal(geminiPricing.outputPerMillion, 10);
 
+// Gemma 4 26B: official MaaS price is built in for both the local and the official model id.
+const gemmaPricing = resolveModelPricing("gemma4-26b-a4b", { mode: "google" })!;
+assert.equal(gemmaPricing.sourceModel, "gemma4-26b-a4b");
+assert.equal(gemmaPricing.inputPerMillion, 0.15);
+assert.equal(gemmaPricing.cachedInputPerMillion, 0.015);
+assert.equal(gemmaPricing.outputPerMillion, 0.6);
+assert.equal(getCatalogPriceView("google", "gemma-4-26b-a4b-it-maas")!.sourceModel, "gemma-4-26b-a4b-it-maas");
+assert.equal(getCatalogPriceView("openai", "gemma4-26b-a4b"), null);
+
 const kimiPricing = resolveModelPricing("kimi-k3", { mode: "kimi" })!;
 assert.equal(kimiPricing.source, "kimi");
 assert.equal(kimiPricing.inputPerMillion, 3);
