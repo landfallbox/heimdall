@@ -153,6 +153,15 @@ assert.equal(openAIPricingView.peakHours, null);
 assert.equal(getCatalogPriceView("deepseek", "deepseek-flash-0731")!.sourceModel, "deepseek-flash");
 assert.equal(getCatalogPriceView("deepseek", "deepseek-v4.1-flash-1017")!.sourceModel, "deepseek-v4.1-flash");
 assert.equal(getCatalogPriceView("deepseek", "deepseek-v4-pro-0813")!.sourceModel, "deepseek-v4-pro");
+// Dot/hyphen fallback: provider gateways rewrite dots to hyphens.
+assert.equal(getCatalogPriceView("deepseek", "deepseek-v4-1-flash")!.sourceModel, "deepseek-v4.1-flash");
+assert.equal(getCatalogPriceView("deepseek", "deepseek-v4-1-flash-1017")!.sourceModel, "deepseek-v4.1-flash");
+// Exact match still wins when both dot and hyphen variants exist in a catalog.
+assert.equal(getCatalogPriceView("anthropic", "claude-opus-4-6")!.sourceModel, "claude-opus-4-6");
+assert.equal(getCatalogPriceView("anthropic", "claude-opus-4.6")!.sourceModel, "claude-opus-4.6");
+// Mixed-case catalog keys (MiniMax) resolve case-insensitively.
+assert.equal(getCatalogPriceView("minimax", "MiniMax-M3.1-Flash")!.sourceModel, "MiniMax-M3.1-Flash");
+assert.equal(getCatalogPriceView("minimax", "minimax-m3-1-flash")!.sourceModel, "MiniMax-M3.1-Flash");
 
 const anthropicPricing = resolveModelPricing("claude-haiku-4.5", { mode: "anthropic" })!;
 assert.equal(anthropicPricing.source, "anthropic");
