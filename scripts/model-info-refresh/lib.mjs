@@ -184,8 +184,9 @@ export function splitCells(row) {
 }
 
 // Merge newly scraped model info into the existing data. The merge only adds
-// or modifies models: retired models are never deleted and manual-only fields
-// (displayName, supportsReasoningEffort) are never overwritten.
+// or modifies models: retired models are never deleted. displayName is
+// manual-only and never overwritten; supportsReasoningEffort is fill-if-empty
+// (auto-scrape may populate it, but an existing value always wins).
 //
 // `vendorScrapes` is an array of { vendor, models, baselineIds }:
 //   - models: the model ids this run scraped for the vendor (raw model ids,
@@ -270,7 +271,12 @@ export function mergeModelInfo(existing, vendorScrapes) {
         }
         next.capabilities = capabilities;
       }
-      // displayName and supportsReasoningEffort are manual-only: never touched.
+      // displayName is manual-only: never touched.
+      // supportsReasoningEffort is fill-if-empty: auto-scrape may populate it,
+      // but any existing value (typically set manually) always wins.
+      if (nextIncoming.supportsReasoningEffort?.length && !current.supportsReasoningEffort?.length) {
+        next.supportsReasoningEffort = nextIncoming.supportsReasoningEffort;
+      }
       const changed = JSON.stringify(next) !== JSON.stringify(current);
       if (changed) {
         models[id] = next;

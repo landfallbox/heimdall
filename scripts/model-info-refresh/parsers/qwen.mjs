@@ -13,10 +13,19 @@
 //     （思考模式下）/最大思维链长度 rows -> thinking
 // RPM/TPM tables are also 参数/值 but lack a 上下文长度 row, so they are
 // skipped.
+//
+// Reasoning effort comes from the OpenAI-responses API page
+// (qwen-api-via-openai-responses): a per-model table (模型/支持的档位/
+// 其余档位的映射) lists the effort levels each model accepts. Models absent
+// from the table (e.g. the 3.5/3.6/3.7 series) use thinking_budget instead
+// and get no effort. The page renders its content twice (a JSON blob and
+// the rendered HTML), so the first parsed copy wins.
 import { parseTokenValue, splitCells, splitRows, splitTables } from "../lib.mjs";
 
 const BASE = "https://help.aliyun.com";
 const LINK_RE = /<a href="(\/zh\/model-studio\/[a-z0-9.\-]+)">([^<]+)<\/a>/g;
+const EFFORT_PAGE_URL = `${BASE}/zh/model-studio/qwen-api-via-openai-responses`;
+const REASONING_EFFORT_LEVELS = ["none", "low", "medium", "high", "xhigh", "max"];
 
 export async function parse(content, ctx) {
   // id -> href path, first occurrence wins (the sidebar lists each model
@@ -41,7 +50,61 @@ export async function parse(content, ctx) {
     const model = parseDetail(detail);
     if (model) models[id] = model;
   }
+
+  const effort = await fetchEffort(ctx);
+  for (const [id, levels] of effort) {
+    if (models[id] && levels.length > 0) models[id].supportsReasoningEffort = levels;
+  }
   return models;
+}
+
+// Fetch and reduce the per-model effort table. A missing ctx, a fetch
+// failure, or an unparseable table degrades to "no effort" rather than
+// failing the whole vendor.
+async function fetchEffort(ctx) {
+  const empty = new Map();
+  if (!ctx?.fetchText) return empty;
+
+  let html;
+  try {
+    html = await ctx.fetchText(EFFORT_PAGE_URL);
+  } catch (error) {
+    ctx.warn?.(`qwen: failed to fetch reasoning effort page: ${error.message}`);
+    return empty;
+  }
+
+  const levels = parseEffortTable(html);
+  if (levels.size === 0) ctx.warn?.("qwen: no per-model reasoning effort table found");
+  return levels;
+}
+
+// The per-model table has a 支持的档位 header. Each row lists the model
+// ids (backticked, 、-separated) in the first cell and the accepted levels
+// (backticked, with a （默认） marker on the default) in the second. Rows
+// also cover third-party models hosted on Bailian (deepseek-*, glm-*);
+// callers match against their own scraped ids. Returns a Map of model id
+// -> canonical effort levels.
+export function parseEffortTable(html) {
+  const levels = new Map();
+  for (const table of splitTables(html)) {
+    const rows = splitRows(table).map((row) => splitCells(row));
+    if (rows.length < 2) continue;
+    const header = rows[0].map((cell) => cell.text);
+    if (!header.some((text) => text.includes("支持的档位"))) continue;
+
+    for (const cells of rows.slice(1)) {
+      if (cells.length < 2) continue;
+      // Model ids and levels are <code>-wrapped (、-separated).
+      const ids = [...cells[0].html.matchAll(/<code[^>]*>([^<]+)<\/code>/g)].map((m) => m[1]);
+      const found = [...cells[1].html.matchAll(/<code[^>]*>([^<]+)<\/code>/g)]
+        .map((m) => m[1])
+        .filter((level) => REASONING_EFFORT_LEVELS.includes(level));
+      if (ids.length === 0 || found.length === 0) continue;
+      const canonical = REASONING_EFFORT_LEVELS.filter((level) => found.includes(level));
+      for (const id of ids) if (!levels.has(id)) levels.set(id, canonical);
+    }
+  }
+  return levels;
 }
 
 export function parseDetail(html) {

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-28",
+  "updatedAt": "2026-11-29",
   "models": {
     "gpt-4o": {
       "displayName": "GPT-4o",
@@ -575,14 +575,30 @@
       "contextWindow": 1048576,
       "capabilities": {
         "vision": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
     },
-    "kimi-k3.1-pro-highspeed": {},
+    "kimi-k3.1-pro-highspeed": {
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
+    },
     "kimi-k3": {
       "contextWindow": 1048576,
       "capabilities": {
         "vision": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
     },
     "kimi-k2.7-code": {
       "contextWindow": 262144
@@ -602,7 +618,12 @@
         "thinking": true,
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
     },
     "glm-5.3-flashx": {
       "contextWindow": 1048576,
@@ -611,7 +632,12 @@
         "thinking": true,
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
     },
     "glm-5.3-flashx-legal": {
       "contextWindow": 1048576,
@@ -620,13 +646,23 @@
         "thinking": true,
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
     },
     "glm-5.3": {
       "capabilities": {
         "thinking": true,
         "toolCalling": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
     },
     "glm-5.2": {
       "contextWindow": 1048576
@@ -1344,7 +1380,15 @@
         "vision": true,
         "thinking": true,
         "toolCalling": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     },
     "mimo-v2.6-flash": {
       "contextWindow": 1048576,
@@ -1353,7 +1397,15 @@
         "vision": true,
         "thinking": true,
         "toolCalling": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     },
     "mimo-v2.6-pro-ultraspeed": {
       "contextWindow": 1048576,
@@ -1362,7 +1414,15 @@
         "vision": true,
         "thinking": true,
         "toolCalling": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     },
     "MiniMax-M3.1-Flash": {
       "contextWindow": 1000000,
@@ -1412,7 +1472,13 @@
         "vision": true,
         "toolCalling": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "xhigh"
+      ]
     },
     "qwen3.7-max": {
       "maxOutputTokens": 131072,
@@ -1475,7 +1541,13 @@
         "vision": true,
         "toolCalling": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "xhigh"
+      ]
     },
     "qwen3.7-flash": {
       "maxOutputTokens": 131072,
@@ -1616,7 +1688,13 @@
         "vision": false,
         "toolCalling": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "xhigh"
+      ]
     },
     "qwen3.8-27b": {
       "maxOutputTokens": 131072,
@@ -1625,7 +1703,13 @@
         "vision": true,
         "toolCalling": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "xhigh"
+      ]
     },
     "qwen3.6-27b": {
       "maxOutputTokens": 65536,

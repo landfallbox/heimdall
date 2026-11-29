@@ -4,7 +4,7 @@ import type { RemoteModelInfoData } from "./model-info.ts";
 
 export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-28",
+  "updatedAt": "2026-11-29",
   "models": {
     "gpt-4o": {
       "displayName": "GPT-4o",
@@ -579,14 +579,30 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "contextWindow": 1048576,
       "capabilities": {
         "vision": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
     },
-    "kimi-k3.1-pro-highspeed": {},
+    "kimi-k3.1-pro-highspeed": {
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
+    },
     "kimi-k3": {
       "contextWindow": 1048576,
       "capabilities": {
         "vision": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
     },
     "kimi-k2.7-code": {
       "contextWindow": 262144
@@ -606,7 +622,12 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
     },
     "glm-5.3-flashx": {
       "contextWindow": 1048576,
@@ -615,7 +636,12 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
     },
     "glm-5.3-flashx-legal": {
       "contextWindow": 1048576,
@@ -624,13 +650,23 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
     },
     "glm-5.3": {
       "capabilities": {
         "toolCalling": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
     },
     "glm-5.2": {
       "contextWindow": 1048576
@@ -1348,7 +1384,15 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     },
     "mimo-v2.6-flash": {
       "contextWindow": 1048576,
@@ -1357,7 +1401,15 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     },
     "mimo-v2.6-pro-ultraspeed": {
       "contextWindow": 1048576,
@@ -1366,7 +1418,15 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     },
     "MiniMax-M3.1-Flash": {
       "contextWindow": 1000000,
@@ -1416,7 +1476,13 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "xhigh"
+      ]
     },
     "qwen3.7-max": {
       "contextWindow": 1000000,
@@ -1479,7 +1545,13 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "xhigh"
+      ]
     },
     "qwen3.7-flash": {
       "contextWindow": 1000000,
@@ -1620,7 +1692,13 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": false,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "xhigh"
+      ]
     },
     "qwen3.8-27b": {
       "contextWindow": 1000000,
@@ -1629,7 +1707,13 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "xhigh"
+      ]
     },
     "qwen3.6-27b": {
       "contextWindow": 262144,
