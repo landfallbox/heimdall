@@ -67,6 +67,17 @@ const KNOWN_RETIRED = new Set([
   // upstream gateway compatibility); it is not listed on the official page, so
   // the round-trip skips it.
   "deepseek-v4.1-flash",
+  // glm-4.7-flash is a free model (免费 row on the pricing page, which the
+  // parser skips by design); it is a hand-written catalog entry, so the
+  // round-trip skips it.
+  "glm-4.7-flash",
+  // Gemma 4 26B is priced on Google's Model Garden (MaaS) page, not the Gemini
+  // API pricing page this parser scrapes (its Gemma 4 section is free-tier
+  // only). Both the local id and the official MaaS id are hand-written
+  // catalog entries carrying the official MaaS price, so the round-trip
+  // skips them.
+  "gemma4-26b-a4b",
+  "gemma-4-26b-a4b-it-maas",
 ]);
 
 async function loadParser(vendor: string) {

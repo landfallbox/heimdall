@@ -31,6 +31,18 @@ assert.deepEqual(gpt4o.capabilities, { toolCalling: true, vision: true, thinking
 // Case-insensitive fallback lookup.
 assert.equal(getModelInfo("GPT-4O")?.displayName, "GPT-4o");
 
+// Dot/hyphen fallback: provider gateways rewrite dots to hyphens.
+assert.equal(getModelInfo("deepseek-v4-1-flash")?.displayName, "DeepSeek V4.1 Flash");
+assert.equal(getModelInfo("glm-4-7-flash")?.displayName, "GLM-4.7-Flash");
+// Exact match still wins: the dotted id resolves to itself, not a hyphen twin.
+assert.equal(getModelInfo("deepseek-v4.1-flash")?.displayName, "DeepSeek V4.1 Flash");
+// Unknown ids still miss.
+assert.equal(getModelInfo("deepseek-v9-9-flash"), null);
+
+// Open-weight model ids (locally hosted) resolve to their bundled entries.
+assert.equal(getModelInfo("gemma4-26b-a4b")?.contextWindow, 262144);
+assert.equal(getModelInfo("gemma4-26b-a4b")?.capabilities?.thinking, true);
+
 // Partial entries must be tolerated: a model with only a display name.
 function remoteData(updatedAt: string): RemoteModelInfoData {
   return {

@@ -17,6 +17,7 @@ import * as kimi from "../scripts/model-info-refresh/parsers/kimi.mjs";
 import * as mimo from "../scripts/model-info-refresh/parsers/mimo.mjs";
 import * as minimax from "../scripts/model-info-refresh/parsers/minimax.mjs";
 import * as openai from "../scripts/model-info-refresh/parsers/openai.mjs";
+import * as qwen from "../scripts/model-info-refresh/parsers/qwen.mjs";
 
 const FIXTURES = new URL("./fixtures/model-info/", import.meta.url);
 const fixture = (name: string) => readFileSync(new URL(name, FIXTURES), "utf8");
@@ -216,6 +217,33 @@ type ScrapedModels = Record<string, ScrapedModel>;
   assert.deepEqual(Object.keys(models).sort(), ["gpt-5.6-sol", "gpt-6-astra", "gpt-oss-120b"]);
   assert.equal(models["gpt-6-astra"].displayName, "GPT-6 Astra");
   assert.equal(warnings.length, 0);
+}
+
+// --- qwen parser (index + detail, fixture-backed fetch) ---
+{
+  const warnings: string[] = [];
+  const models = await qwen.parse(fixture("qwen-index.html"), {
+    fetchText: async (url: string) => {
+      const slug = new URL(url).pathname.split("/").pop();
+      return fixture(`qwen-${slug}.html`);
+    },
+    warn: (message: string) => warnings.push(message),
+  }) as ScrapedModels;
+  // deepseek-v4-pro is filtered out (not a qwen id); qwen-max has no detail
+  // fixture, so it warns and is skipped.
+  assert.deepEqual(Object.keys(models).sort(), ["qwen3-coder-flash", "qwen3.8-27b"]);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /qwen-max/);
+
+  // Vision + thinking + tool calling, 1M context, 128K max output.
+  assert.equal(models["qwen3.8-27b"].contextWindow, 1000000);
+  assert.equal(models["qwen3.8-27b"].maxOutputTokens, 131072);
+  assert.deepEqual(models["qwen3.8-27b"].capabilities, { vision: true, toolCalling: true, thinking: true });
+
+  // Text-only, no thinking, tool calling, 1M context, 64K max output.
+  assert.equal(models["qwen3-coder-flash"].contextWindow, 1000000);
+  assert.equal(models["qwen3-coder-flash"].maxOutputTokens, 65536);
+  assert.deepEqual(models["qwen3-coder-flash"].capabilities, { vision: false, toolCalling: true, thinking: false });
 }
 
 // --- merge semantics ---
@@ -464,7 +492,8 @@ type ScrapedModels = Record<string, ScrapedModel>;
   assert.match(output, /openai: 3 models scraped/);
   assert.match(output, /mimo: 3 models scraped/);
   assert.match(output, /minimax: 2 models scraped/);
-  assert.match(output, /added \(22\):/);
+  assert.match(output, /qwen: 2 models scraped/);
+  assert.match(output, /added \(24\):/);
   assert.match(output, /modified \(1\): gpt-5\.6-sol/);
   assert.match(output, /kept retired \(1\): gpt-4o/);
   assert.match(output, /dry run: not writing any file/);

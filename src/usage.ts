@@ -306,7 +306,23 @@ function findCatalogPriceModel(catalogModels: Record<string, Pricing | RateCard 
 
   // Dated snapshot suffixes: -YYYY-MM-DD or compact -MMDD (e.g. deepseek-v4-flash-0731).
   const baseModel = model.replace(/-(\d{4}-\d{2}-\d{2}|\d{4})$/, "");
-  return catalogModels[baseModel] ? baseModel : null;
+  if (catalogModels[baseModel]) {
+    return baseModel;
+  }
+
+  // Dot/hyphen + case fallback: some provider gateways rewrite model ids
+  // (e.g. deepseek-v4.1-flash -> deepseek-v4-1-flash), and some catalogs use
+  // mixed-case keys (MiniMax-M3.1-Flash). Only reached when the exact and
+  // snapshot lookups both miss, so existing ids are unaffected.
+  const normalized = model.replace(/\./g, "-");
+  const normalizedBase = baseModel.replace(/\./g, "-");
+  for (const key of Object.keys(catalogModels)) {
+    const keyNormalized = key.toLowerCase().replace(/\./g, "-");
+    if (keyNormalized === normalized || keyNormalized === normalizedBase) {
+      return key;
+    }
+  }
+  return null;
 }
 
 function resolveCatalogPricing(catalog: PricingCatalog, sourceModel: string, now: Date) {

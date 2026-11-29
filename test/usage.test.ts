@@ -153,6 +153,15 @@ assert.equal(openAIPricingView.peakHours, null);
 assert.equal(getCatalogPriceView("deepseek", "deepseek-flash-0731")!.sourceModel, "deepseek-flash");
 assert.equal(getCatalogPriceView("deepseek", "deepseek-v4.1-flash-1017")!.sourceModel, "deepseek-v4.1-flash");
 assert.equal(getCatalogPriceView("deepseek", "deepseek-v4-pro-0813")!.sourceModel, "deepseek-v4-pro");
+// Dot/hyphen fallback: provider gateways rewrite dots to hyphens.
+assert.equal(getCatalogPriceView("deepseek", "deepseek-v4-1-flash")!.sourceModel, "deepseek-v4.1-flash");
+assert.equal(getCatalogPriceView("deepseek", "deepseek-v4-1-flash-1017")!.sourceModel, "deepseek-v4.1-flash");
+// Exact match still wins when both dot and hyphen variants exist in a catalog.
+assert.equal(getCatalogPriceView("anthropic", "claude-opus-4-6")!.sourceModel, "claude-opus-4-6");
+assert.equal(getCatalogPriceView("anthropic", "claude-opus-4.6")!.sourceModel, "claude-opus-4.6");
+// Mixed-case catalog keys (MiniMax) resolve case-insensitively.
+assert.equal(getCatalogPriceView("minimax", "MiniMax-M3.1-Flash")!.sourceModel, "MiniMax-M3.1-Flash");
+assert.equal(getCatalogPriceView("minimax", "minimax-m3-1-flash")!.sourceModel, "MiniMax-M3.1-Flash");
 
 const anthropicPricing = resolveModelPricing("claude-haiku-4.5", { mode: "anthropic" })!;
 assert.equal(anthropicPricing.source, "anthropic");
@@ -187,6 +196,15 @@ assert.equal(geminiPricing.inputPerMillion, 2);
 assert.equal(geminiPricing.cachedInputPerMillion, 0.1);
 assert.equal(geminiPricing.outputPerMillion, 10);
 
+// Gemma 4 26B: official MaaS price is built in for both the local and the official model id.
+const gemmaPricing = resolveModelPricing("gemma4-26b-a4b", { mode: "google" })!;
+assert.equal(gemmaPricing.sourceModel, "gemma4-26b-a4b");
+assert.equal(gemmaPricing.inputPerMillion, 0.15);
+assert.equal(gemmaPricing.cachedInputPerMillion, 0.015);
+assert.equal(gemmaPricing.outputPerMillion, 0.6);
+assert.equal(getCatalogPriceView("google", "gemma-4-26b-a4b-it-maas")!.sourceModel, "gemma-4-26b-a4b-it-maas");
+assert.equal(getCatalogPriceView("openai", "gemma4-26b-a4b"), null);
+
 const kimiPricing = resolveModelPricing("kimi-k3", { mode: "kimi" })!;
 assert.equal(kimiPricing.source, "kimi");
 assert.equal(kimiPricing.inputPerMillion, 3);
@@ -204,6 +222,17 @@ assert.deepEqual(estimateUsageCost(chatUsage, glmPricing), {
   currency: "CNY",
   pricing: glmPricing,
 });
+
+// glm-4.7-flash is a free model (the 免费 row is skipped by the pricing
+// parser); it resolves to its own hand-written zero-price entry so the GUI
+// auto-matches the GLM catalog instead of falling back to openai.
+const glmFlashPricing = resolveModelPricing("glm-4.7-flash", { mode: "glm" })!;
+assert.equal(glmFlashPricing.source, "glm");
+assert.equal(glmFlashPricing.sourceModel, "glm-4.7-flash");
+assert.equal(glmFlashPricing.currency, "CNY");
+assert.equal(glmFlashPricing.inputPerMillion, 0);
+assert.equal(glmFlashPricing.cachedInputPerMillion, 0);
+assert.equal(glmFlashPricing.outputPerMillion, 0);
 
 const mimoPricing = resolveModelPricing("mimo-v2.6-pro", { mode: "mimo" })!;
 assert.equal(mimoPricing.source, "mimo");

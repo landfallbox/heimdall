@@ -43,7 +43,19 @@ export function getModelInfo(modelId: unknown): ModelInfo | null {
     return null;
   }
   const entry = MODEL_INFO.models[key] ?? MODEL_INFO.models[key.toLowerCase()];
-  return entry && typeof entry === "object" ? entry : null;
+  if (entry && typeof entry === "object") {
+    return entry;
+  }
+  // Dot/hyphen fallback: some provider gateways rewrite model ids
+  // (e.g. deepseek-v4.1-flash -> deepseek-v4-1-flash). Only reached when the
+  // exact and lowercase lookups both miss, so existing ids are unaffected.
+  const normalized = key.toLowerCase().replace(/\./g, "-");
+  for (const [id, candidate] of Object.entries(MODEL_INFO.models)) {
+    if (id.toLowerCase().replace(/\./g, "-") === normalized) {
+      return candidate && typeof candidate === "object" ? candidate : null;
+    }
+  }
+  return null;
 }
 
 export function getModelInfoUpdatedAt(): string {

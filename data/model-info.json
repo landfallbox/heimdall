@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-27",
+  "updatedAt": "2026-11-28",
   "models": {
     "gpt-4o": {
       "displayName": "GPT-4o",
@@ -200,6 +200,16 @@
         "toolCalling": true,
         "vision": true,
         "thinking": false
+      }
+    },
+    "gemma4-26b-a4b": {
+      "displayName": "Gemma 4 26B A4B",
+      "contextWindow": 262144,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
       }
     },
     "gemini-2.5-pro": {
@@ -620,6 +630,15 @@
     },
     "glm-5.2": {
       "contextWindow": 1048576
+    },
+    "glm-4.7-flash": {
+      "displayName": "GLM-4.7-Flash",
+      "contextWindow": 204800,
+      "maxOutputTokens": 131072,
+      "capabilities": {
+        "toolCalling": true,
+        "thinking": true
+      }
     },
     "glm-ocr": {},
     "glm-image": {},
@@ -1384,6 +1403,282 @@
       "capabilities": {
         "toolCalling": true,
         "vision": true
+      }
+    },
+    "qwen3.8-max": {
+      "maxOutputTokens": 131072,
+      "contextWindow": 1000000,
+      "capabilities": {
+        "vision": true,
+        "toolCalling": true,
+        "thinking": true
+      }
+    },
+    "qwen3.7-max": {
+      "maxOutputTokens": 131072,
+      "contextWindow": 1000000,
+      "capabilities": {
+        "vision": false,
+        "toolCalling": true,
+        "thinking": true
+      }
+    },
+    "qwen-max": {
+      "maxOutputTokens": 8192,
+      "contextWindow": 32768,
+      "capabilities": {
+        "vision": false,
+        "toolCalling": true,
+        "thinking": false
+      }
+    },
+    "qwen3.7-plus": {
+      "maxOutputTokens": 131072,
+      "contextWindow": 1000000,
+      "capabilities": {
+        "vision": true,
+        "toolCalling": true,
+        "thinking": true
+      }
+    },
+    "qwen3.6-plus": {
+      "maxOutputTokens": 65536,
+      "contextWindow": 1000000,
+      "capabilities": {
+        "vision": true,
+        "toolCalling": true,
+        "thinking": true
+      }
+    },
+    "qwen3.5-plus": {
+      "maxOutputTokens": 65536,
+      "contextWindow": 1000000,
+      "capabilities": {
+        "vision": true,
+        "toolCalling": true,
+        "thinking": true
+      }
+    },
+    "qwen-plus": {
+      "maxOutputTokens": 32768,
+      "contextWindow": 1000000,
+      "capabilities": {
+        "vision": false,
+        "toolCalling": true,
+        "thinking": true
+      }
+    },
+    "qwen3.8-flash": {
+      "maxOutputTokens": 131072,
+      "contextWindow": 1000000,
+      "capabilities": {
+        "vision": true,
+        "toolCalling": true,
+        "thinking": true
+      }
+    },
+    "qwen3.7-flash": {
+      "maxOutputTokens": 131072,
+      "contextWindow": 1000000,
+      "capabilities": {
+        "vision": true,
+        "toolCalling": true,
+        "thinking": true
+      }
+    },
+    "qwen3.6-flash": {
+      "maxOutputTokens": 65536,
+      "contextWindow": 1000000,
+      "capabilities": {
+        "vision": true,
+        "toolCalling": true,
+        "thinking": true
+      }
+    },
+    "qwen3.5-flash": {
+      "maxOutputTokens": 65536,
+      "contextWindow": 1000000,
+      "capabilities": {
+        "vision": true,
+        "toolCalling": true,
+        "thinking": true
+      }
+    },
+    "qwen-flash": {
+      "maxOutputTokens": 32768,
+      "contextWindow": 1000000,
+      "capabilities": {
+        "vision": false,
+        "toolCalling": true,
+        "thinking": false
+      }
+    },
+    "qwen-plus-character": {
+      "maxOutputTokens": 4096,
+      "contextWindow": 32768,
+      "capabilities": {
+        "vision": false,
+        "toolCalling": false,
+        "thinking": false
+      }
+    },
+    "qwen-plus-character-ja": {
+      "maxOutputTokens": 4096,
+      "contextWindow": 8192,
+      "capabilities": {
+        "vision": false,
+        "toolCalling": false,
+        "thinking": false
+      }
+    },
+    "qwen-flash-character": {
+      "maxOutputTokens": 4096,
+      "contextWindow": 8192,
+      "capabilities": {
+        "vision": false,
+        "toolCalling": false,
+        "thinking": false
+      }
+    },
+    "qwen-long": {
+      "maxOutputTokens": 8192,
+      "contextWindow": 10000000,
+      "capabilities": {
+        "vision": false,
+        "toolCalling": false,
+        "thinking": false
+      }
+    },
+    "qwen3-coder-flash": {
+      "maxOutputTokens": 65536,
+      "contextWindow": 1000000,
+      "capabilities": {
+        "vision": false,
+        "toolCalling": true,
+        "thinking": false
+      }
+    },
+    "qwen-mt-uni": {
+      "capabilities": {
+        "vision": true,
+        "toolCalling": false
+      }
+    },
+    "qwen-mt-plus": {
+      "maxOutputTokens": 8192,
+      "contextWindow": 16384,
+      "capabilities": {
+        "vision": false,
+        "toolCalling": false,
+        "thinking": false
+      }
+    },
+    "qwen-mt-flash": {
+      "maxOutputTokens": 8192,
+      "contextWindow": 16384,
+      "capabilities": {
+        "vision": false,
+        "toolCalling": false,
+        "thinking": false
+      }
+    },
+    "qwen-mt-lite": {
+      "maxOutputTokens": 8192,
+      "contextWindow": 16384,
+      "capabilities": {
+        "vision": false,
+        "toolCalling": false,
+        "thinking": false
+      }
+    },
+    "qwen-doc-turbo": {
+      "maxOutputTokens": 8192,
+      "contextWindow": 262144,
+      "capabilities": {
+        "vision": false,
+        "toolCalling": false,
+        "thinking": false
+      }
+    },
+    "qwen-deep-research": {
+      "maxOutputTokens": 32768,
+      "contextWindow": 1000000,
+      "capabilities": {
+        "vision": false,
+        "toolCalling": false,
+        "thinking": false
+      }
+    },
+    "qwen3.8-2.4t-a95b": {
+      "maxOutputTokens": 131072,
+      "contextWindow": 1000000,
+      "capabilities": {
+        "vision": false,
+        "toolCalling": true,
+        "thinking": true
+      }
+    },
+    "qwen3.8-27b": {
+      "maxOutputTokens": 131072,
+      "contextWindow": 1000000,
+      "capabilities": {
+        "vision": true,
+        "toolCalling": true,
+        "thinking": true
+      }
+    },
+    "qwen3.6-27b": {
+      "maxOutputTokens": 65536,
+      "contextWindow": 262144,
+      "capabilities": {
+        "vision": true,
+        "toolCalling": true,
+        "thinking": true
+      }
+    },
+    "qwen3.6-35b-a3b": {
+      "maxOutputTokens": 65536,
+      "contextWindow": 262144,
+      "capabilities": {
+        "vision": true,
+        "toolCalling": true,
+        "thinking": true
+      }
+    },
+    "qwen3.5-122b-a10b": {
+      "maxOutputTokens": 65536,
+      "contextWindow": 262144,
+      "capabilities": {
+        "vision": true,
+        "toolCalling": true,
+        "thinking": true
+      }
+    },
+    "qwen3.5-27b": {
+      "maxOutputTokens": 65536,
+      "contextWindow": 262144,
+      "capabilities": {
+        "vision": true,
+        "toolCalling": true,
+        "thinking": true
+      }
+    },
+    "qwen3.5-35b-a3b": {
+      "maxOutputTokens": 65536,
+      "contextWindow": 262144,
+      "capabilities": {
+        "vision": true,
+        "toolCalling": true,
+        "thinking": true
+      }
+    },
+    "qwen3.5-397b-a17b": {
+      "maxOutputTokens": 65536,
+      "contextWindow": 262144,
+      "capabilities": {
+        "vision": true,
+        "toolCalling": true,
+        "thinking": true
       }
     },
     "claude-fable-5-2": {
