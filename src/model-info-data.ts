@@ -206,6 +206,16 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "thinking": false
       }
     },
+    "gemma4-26b-a4b": {
+      "displayName": "Gemma 4 26B A4B",
+      "contextWindow": 262144,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
     "gemini-2.5-pro": {
       "displayName": "Gemini 2.5 Pro",
       "contextWindow": 1048576,

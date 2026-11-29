@@ -39,6 +39,10 @@ assert.equal(getModelInfo("deepseek-v4.1-flash")?.displayName, "DeepSeek V4.1 Fl
 // Unknown ids still miss.
 assert.equal(getModelInfo("deepseek-v9-9-flash"), null);
 
+// Open-weight model ids (locally hosted) resolve to their bundled entries.
+assert.equal(getModelInfo("gemma4-26b-a4b")?.contextWindow, 262144);
+assert.equal(getModelInfo("gemma4-26b-a4b")?.capabilities?.thinking, true);
+
 // Partial entries must be tolerated: a model with only a display name.
 function remoteData(updatedAt: string): RemoteModelInfoData {
   return {
