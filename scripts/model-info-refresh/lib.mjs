@@ -206,17 +206,21 @@ export function mergeModelInfo(existing, vendorScrapes) {
   for (const { vendor, models: scraped, baselineIds } of vendorScrapes) {
     const scrapedIds = new Set(Object.keys(scraped));
     const baseline = new Set(baselineIds ?? []);
+    // Models the vendor already listed as retired are expected to be absent
+    // from the page, so they don't count against the circuit breaker.
+    const activeBaseline = [...baseline].filter((id) => !models[id]?.retired);
+    const activeBaselineSet = new Set(activeBaseline);
 
     // Circuit breaker: an empty result, or a scrape that lost more than half
-    // of the vendor's known models, means the page layout likely changed; skip
-    // the vendor entirely so we never commit half-written data.
+    // of the vendor's known active models, means the page layout likely
+    // changed; skip the vendor entirely so we never commit half-written data.
     if (scrapedIds.size === 0) {
       warnings.push(`${vendor}: no models parsed; skipped vendor entirely`);
       continue;
     }
-    if (baseline.size > 0 && scrapedIds.size * 2 < baseline.size) {
+    if (activeBaselineSet.size > 0 && scrapedIds.size * 2 < activeBaselineSet.size) {
       warnings.push(
-        `${vendor}: model count dropped from ${baseline.size} to ${scrapedIds.size}; skipped vendor entirely`,
+        `${vendor}: model count dropped from ${activeBaselineSet.size} to ${scrapedIds.size}; skipped vendor entirely`,
       );
       continue;
     }
@@ -229,10 +233,24 @@ export function mergeModelInfo(existing, vendorScrapes) {
       );
     }
 
+    // Every baseline model missing from the scrape stays in the data file
+    // (report only). Active models going missing for the first time are
+    // flagged retired and reported as a warning; already-retired ones stay
+    // silent so the report doesn't repeat them every run.
     const retiredForVendor = [...baseline].filter((id) => !scrapedIds.has(id));
     if (retiredForVendor.length > 0) {
       keptRetired.push(...retiredForVendor);
-      warnings.push(`${vendor}: keeping retired models: ${[...retiredForVendor].sort().join(", ")}`);
+    }
+    const newlyRetired = retiredForVendor.filter((id) => activeBaselineSet.has(id));
+    if (newlyRetired.length > 0) {
+      for (const id of newlyRetired) {
+        const current = models[id];
+        if (current && !current.retired) {
+          models[id] = { ...current, retired: true };
+          modified.push(id);
+        }
+      }
+      warnings.push(`${vendor}: keeping retired models: ${[...newlyRetired].sort().join(", ")}`);
     }
 
     for (const [id, incoming] of Object.entries(scraped)) {
@@ -256,6 +274,10 @@ export function mergeModelInfo(existing, vendorScrapes) {
         continue;
       }
       const next = { ...current };
+      // A retired model back on the vendor's page is active again.
+      if (current.retired) {
+        delete next.retired;
+      }
       if (nextIncoming.contextWindow !== undefined && nextIncoming.contextWindow !== current.contextWindow) {
         next.contextWindow = nextIncoming.contextWindow;
       }

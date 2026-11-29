@@ -535,13 +535,60 @@ type ScrapedModels = Record<string, ScrapedModel>;
   assert.equal(drop.modified.length, 0);
   assert.match(drop.warnings[0], /model count dropped from 3 to 1/);
 
-  // Retired models are kept and reported.
+  // An active baseline model missing from the scrape is kept, flagged
+  // retired, reported, and counts as modified.
   const retired = mergeModelInfo(existing, [
     { vendor: "anthropic", baselineIds: ["claude-3-5-sonnet"], models: { "claude-opus-5-5": { contextWindow: 1 } } },
   ]);
   assert.deepEqual(retired.keptRetired, ["claude-3-5-sonnet"]);
+  assert.deepEqual(retired.modified, ["claude-3-5-sonnet"]);
   assert.match(retired.warnings[0], /keeping retired models: claude-3-5-sonnet/);
   assert.ok(retired.data.models["claude-3-5-sonnet"]);
+  assert.equal(retired.data.models["claude-3-5-sonnet"].retired, true);
+
+  // Already-retired models are expected to be absent: no breaker, no
+  // warning, no re-flagging.
+  const alreadyRetired = mergeModelInfo(
+    {
+      schemaVersion: 1,
+      updatedAt: "2026-01-01",
+      models: {
+        "claude-old": { contextWindow: 200000, retired: true },
+        "claude-new": { contextWindow: 200000 },
+      },
+    },
+    [
+      {
+        vendor: "anthropic",
+        baselineIds: ["claude-old", "claude-new"],
+        models: { "claude-new": { contextWindow: 200000 } },
+      },
+    ],
+  );
+  assert.deepEqual(alreadyRetired.keptRetired, ["claude-old"]);
+  assert.equal(alreadyRetired.modified.length, 0);
+  assert.equal(alreadyRetired.warnings.length, 0);
+  assert.equal(alreadyRetired.data.models["claude-old"].retired, true);
+
+  // A retired model back on the vendor's page is active again: the flag is
+  // cleared and the change counts as modified.
+  const revived = mergeModelInfo(
+    {
+      schemaVersion: 1,
+      updatedAt: "2026-01-01",
+      models: { "claude-old": { contextWindow: 200000, retired: true } },
+    },
+    [
+      {
+        vendor: "anthropic",
+        baselineIds: ["claude-old"],
+        models: { "claude-old": { contextWindow: 200000 } },
+      },
+    ],
+  );
+  assert.equal(revived.data.models["claude-old"].retired, undefined);
+  assert.deepEqual(revived.modified, ["claude-old"]);
+  assert.equal(revived.warnings.length, 0);
 }
 
 // --- Guardrail Tests: Model ID & Noise Word Filtering ----------------------
@@ -721,8 +768,14 @@ type ScrapedModels = Record<string, ScrapedModel>;
   // google contributes 3 added models (gemini-4-carbon, gemini-omni-
   // 1.2-flash, gemini-2.5-flash); the baseline has no gemini ids.
   assert.match(output, /added \(26\):/);
-  assert.match(output, /modified \(2\): claude-sonnet-5-5, gpt-5\.6-sol/);
+  // claude-sonnet-5-5 is in the baseline without an effort field, so the
+  // anthropic parser's new supportsReasoningEffort now marks it modified;
+  // gpt-5.6-sol exercises the openai merge path; gpt-4o is active in the
+  // baseline but missing from the scrape, so it gets flagged retired and
+  // counts as modified.
+  assert.match(output, /modified \(3\): claude-sonnet-5-5, gpt-4o, gpt-5\.6-sol/);
   assert.match(output, /kept retired \(1\): gpt-4o/);
+  assert.match(output, /warning: openai: keeping retired models: gpt-4o/);
   assert.match(output, /dry run: not writing any file/);
   // Dry run must not touch the data file.
   assert.equal(readFileSync(dataFile, "utf8"), before);
