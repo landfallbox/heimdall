@@ -146,6 +146,7 @@ function urlToFixtureFile(url) {
   }
   if (parsed.hostname === "ai.google.dev") {
     if (parsed.pathname === "/gemini-api/docs/models") return "google-list.html";
+    if (parsed.pathname === "/gemini-api/docs/thinking.md") return "google-thinking.md";
     const m = /^\/gemini-api\/docs\/models\/([^/]+)$/.exec(parsed.pathname);
     if (m) return `google-${m[1]}.html`;
   }

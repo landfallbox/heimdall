@@ -1,86 +1,145 @@
 // Parser for https://ai.google.dev/gemini-api/docs/models (list) plus the
-// per-model detail pages (https://ai.google.dev/gemini-api/docs/models/<id>).
+// per-model detail pages (https://ai.google.dev/gemini-api/docs/models/<slug>).
 //
-// Two-stage: parse() extracts the live model ids from the list page, then
-// fetches each detail page through ctx.fetchText.
-import { parseTokenValue, splitCells, splitRows, splitTables } from "../lib.mjs";
+// The docs migrated to a JS-rendered site whose real content lives in a
+// <noscript><pre> block: the full page as entity-encoded markdown, with
+// `{% table variant="model" %}` blocks holding the model data.
+// extractListIds / parseDetail read that markdown.
+//
+// Reasoning effort: the per-model "Levels Supported" table on
+// https://ai.google.dev/gemini-api/docs/thinking.md (fetched once per refresh).
+import { decodeEntities, parseTokenValue } from "../lib.mjs";
 
-const CAPABILITY_MAP = {
-  "Function calling": "toolCalling",
-  "Inputs containing image": "vision",
-  Thinking: "thinking",
-};
+const LIST_DETAIL_BASE = "https://ai.google.dev/gemini-api/docs/models/";
+const THINKING_PAGE_URL = "https://ai.google.dev/gemini-api/docs/thinking.md";
+const REASONING_EFFORT_LEVELS = ["none", "low", "medium", "high", "xhigh", "max"];
 
 export async function parse(content, ctx) {
-  const ids = extractListIds(content);
+  const slugs = extractListIds(content);
+  const effort = await fetchEffort(ctx);
   const models = {};
-  for (const id of ids) {
+  for (const slug of slugs) {
     let detail;
     try {
-      detail = await ctx.fetchText(`https://ai.google.dev/gemini-api/docs/models/${id}`);
+      detail = await ctx.fetchText(LIST_DETAIL_BASE + slug);
     } catch (error) {
-      ctx.warn?.(`google: failed to fetch detail page for ${id}: ${error.message}`);
+      ctx.warn?.(`google: failed to fetch detail page for ${slug}: ${error.message}`);
       continue;
     }
-    const model = parseDetail(detail);
-    if (Object.keys(model).length > 0) models[id] = model;
+    const parsed = parseDetail(detail);
+    if (Object.keys(parsed).length === 0) continue;
+    // Multi-endpoint pages (e.g. gemini-omni-flash) name a concrete model
+    // code; prefer it as the data key, fall back to the list-page slug.
+    const id = parsed.id ?? slug;
+    delete parsed.id;
+    const levels = effort.get(id);
+    if (levels) parsed.supportsReasoningEffort = levels;
+    models[id] = parsed;
   }
   return models;
 }
 
-// Live models are the rows whose first cell links to a detail page. Shut-down
-// models have a "(Shut down)" suffix and no link.
+// Fetches the shared "Levels Supported" table once and maps model id ->
+// canonical effort levels. Failures degrade to an empty map (no effort data).
+async function fetchEffort(ctx) {
+  const map = new Map();
+  try {
+    const md = await ctx.fetchText(THINKING_PAGE_URL);
+    for (const [id, levels] of parseLevelsSupported(md)) map.set(id, levels);
+  } catch (error) {
+    ctx.warn?.(`google: failed to fetch thinking page: ${error.message}`);
+  }
+  return map;
+}
+
+// Extracts the entity-encoded markdown from the <noscript><pre> block and
+// decodes it. Returns null when the block is absent (old-format page).
+function extractNoscriptMarkdown(html) {
+  const match = /<noscript>\s*<pre[^>]*>([\s\S]*?)<\/pre>\s*<\/noscript>/i.exec(html);
+  return match ? decodeEntities(match[1]) : null;
+}
+
+// Yields the inner markdown of each `{% table variant="model" %}` block.
+function* tableBlocks(md) {
+  const re = /\{% table variant="model" %\}([\s\S]*?)\{% \/table %\}/g;
+  let match;
+  while ((match = re.exec(md)) !== null) yield match[1];
+}
+
+// Splits one table block into rows of cells. Rows are separated by `  ---`
+// lines; cells are `* ` bullets indented exactly two spaces. Continuation
+// lines (deeper indentation, e.g. 4-space bullets inside a cell value) stay
+// part of the current cell.
+function tableRows(block) {
+  const rows = [];
+  for (const rawRow of block.split(/^  ---$/m)) {
+    const cells = rawRow
+      .split(/\n {2}(?=\* )/)
+      .map((cell) => cell.replace(/^\s*\* /, "").trim())
+      .filter((cell) => cell.length > 0);
+    if (cells.length > 0) rows.push(cells);
+  }
+  return rows;
+}
+
+// Returns the model detail-page slugs from the list page, in document order.
+// Skips header rows and "(Shut down)" models; dedupes slugs that appear in
+// multiple tables (e.g. "All Gemini 4 models" repeats the main rows).
 export function extractListIds(html) {
+  const md = extractNoscriptMarkdown(html);
+  if (md === null) return [];
   const ids = [];
-  for (const table of splitTables(html)) {
-    const rows = splitRows(table);
-    for (const row of rows) {
-      const cells = splitCells(row);
-      if (cells.length === 0) continue;
-      const nameCell = cells[0];
-      if (nameCell.text.includes("Shut down")) continue;
-      // Detail links may be relative ("/gemini-api/...") or absolute
-      // ("https://ai.google.dev/gemini-api/...?hl=...").
-      const linkMatch = /href="(?:https?:\/\/ai\.google\.dev)?\/gemini-api\/docs\/models\/([^"?#]+)/.exec(nameCell.html);
-      if (!linkMatch) continue;
-      const id = linkMatch[1];
-      if (!ids.includes(id)) ids.push(id);
+  const seen = new Set();
+  for (const block of tableBlocks(md)) {
+    for (const row of tableRows(block)) {
+      const nameCell = row[0];
+      if (nameCell === "Model" || /\(Shut down\)/i.test(nameCell)) continue;
+      const slugMatch = /\]\(\/docs\/models\/([a-z0-9][a-z0-9.\-]*)\)/i.exec(nameCell);
+      if (!slugMatch || seen.has(slugMatch[1])) continue;
+      seen.add(slugMatch[1]);
+      ids.push(slugMatch[1]);
     }
   }
   return ids;
 }
 
-// Parse one gemini-api-model-table detail page.
+// Parses one model detail page. Only fields present on the page are set;
+// absent fields stay undefined so the merge keeps existing values.
+// `id` is set when the page names a concrete model code; parse() uses it as
+// the data key and removes it from the returned object.
 export function parseDetail(html) {
+  const md = extractNoscriptMarkdown(html);
+  if (md === null) return {};
   const model = {};
-  for (const table of splitTables(html)) {
-    if (!table.includes("gemini-api-model-table")) continue;
-    for (const row of splitRows(table)) {
-      const cells = splitCells(row);
-      // Label cells embed an aria-hidden icon span whose text pollutes the
-      // label, so match with includes rather than a prefix test.
-      const label = cells[0]?.text ?? "";
-      const valueHtml = cells[1]?.html ?? "";
-      if (label.includes("Token limits")) {
-        const input = sectionValue(valueHtml, "Input token limit");
-        const output = sectionValue(valueHtml, "Output token limit");
-        const contextWindow = input !== null ? parseTokenValue(input) : null;
-        if (contextWindow !== null) model.contextWindow = contextWindow;
-        const maxOutputTokens = output !== null ? parseTokenValue(output) : null;
-        if (maxOutputTokens !== null) model.maxOutputTokens = maxOutputTokens;
-      } else if (label.includes("Supported data types")) {
+  for (const block of tableBlocks(md)) {
+    for (const row of tableRows(block)) {
+      const label = cleanLabel(row[0]);
+      const value = row[1] ?? "";
+      if (label === "Model code") {
+        // Multi-section pages (e.g. gemini-omni-flash lists 1.2 then 1.1)
+        // repeat the row; the first section is the current model code.
+        const code = firstBacktickCode(value);
+        if (code && model.id === undefined) model.id = code;
+      } else if (label === "Token limits" || label === "Limits" || label === "Audio limits") {
+        const context = labelValue(value, "Context window") ?? labelValue(value, "Input token limit");
+        const contextValue = context === null ? null : parseTokenValue(context);
+        if (contextValue !== null) model.contextWindow = contextValue;
+        const output = labelValue(value, "Max output") ?? labelValue(value, "Output token limit");
+        const outputValue = output === null ? null : parseTokenValue(output);
+        if (outputValue !== null) model.maxOutputTokens = outputValue;
+      } else if (label === "Supported data types") {
         // Vision means image *input*; "Image generation" in Capabilities is
         // output-only and must not count.
-        const inputs = sectionValue(valueHtml, "Inputs");
-        if (inputs !== null && /image/i.test(inputs)) {
+        const input = labelValue(value, "Inputs") ?? labelValue(value, "Input");
+        if (input !== null && /image/i.test(input)) {
           model.capabilities = { ...model.capabilities, vision: true };
         }
-      } else if (label.includes("Capabilities")) {
+      } else if (label === "Capabilities") {
         // Merge into existing capabilities: the "Supported data types" row
         // (vision) may have been seen before this row.
         const capabilities = { ...model.capabilities };
-        for (const [sectionLabel, supported] of capabilitySections(valueHtml)) {
-          const key = CAPABILITY_MAP[sectionLabel];
+        for (const { name, supported } of capabilityEntries(value)) {
+          const key = CAPABILITY_MAP[name];
           if (key && !(key in capabilities)) capabilities[key] = supported;
         }
         if (Object.keys(capabilities).length > 0) model.capabilities = capabilities;
@@ -90,26 +149,76 @@ export function parseDetail(html) {
   return model;
 }
 
-// "<p><b>Label</b></p><p>value</p>" -> value (tag-stripped).
-function sectionValue(html, label) {
-  const re = new RegExp(`<b>\\s*${escapeRegExp(label)}\\s*</b>\\s*</p>\\s*<p[^>]*>([\\s\\S]*?)</p>`);
-  const match = re.exec(html);
-  if (!match) return null;
-  const text = match[1].replace(/<[^>]*>/g, "").trim();
-  return text.length > 0 ? text : null;
+// Maps the "Capabilities" table names to data keys. Names without a
+// counterpart in the data schema (audio, grounding, ...) are ignored.
+const CAPABILITY_MAP = {
+  "Function calling": "toolCalling",
+  Thinking: "thinking",
+};
+
+// Strips `{% ... %}` tags, the `[[*]](/...)` sup links, markdown links
+// (keeping the text) and collapses whitespace so label cells compare cleanly.
+function cleanLabel(cell) {
+  return cell
+    .replace(/\{%[^%]*%\}/g, " ")
+    .replace(/\[\[\*\]\]\([^)]*\)/g, " ")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
-// Capability sections: "<p><b><a ...>Label</a></b></p><p><span class="gemini-api-supported|not-supported">...</span></p>".
-function* capabilitySections(html) {
-  const re = /<b>\s*<a[^>]*>([\s\S]*?)<\/a>\s*<\/b>\s*<\/p>\s*<p[^>]*>([\s\S]*?)<\/p>/g;
+// Returns the text following a `**Label**` marker inside a value cell, up to
+// the next `**` marker or end of cell, or null when the label is absent.
+function labelValue(value, label) {
+  const re = new RegExp(`\\*\\*${label}[\\w ()-]*\\*\\*\\s*([^*]+)`, "i");
+  const match = re.exec(value);
+  return match ? match[1].trim() : null;
+}
+
+// Returns the first `code` span in a cell, or null.
+function firstBacktickCode(value) {
+  const match = /`([^`]+)`/.exec(value);
+  return match ? match[1].trim() : null;
+}
+
+// Yields { name, supported } for each capability row: `**Name**](...){% badge
+// ... type="supported|not-supported" %}`.
+function* capabilityEntries(value) {
+  const re = /\*\*([^*]+)\*\*\]\([^)]*\)[\s\S]*?\{% badge [^%]*?type="([^"]+)"/g;
   let match;
-  while ((match = re.exec(html)) !== null) {
-    const label = match[1].replace(/<[^>]*>/g, "").trim();
-    const supported = /gemini-api-supported/.test(match[2]) && !/gemini-api-not-supported/.test(match[2]);
-    yield [label, supported];
+  while ((match = re.exec(value)) !== null) {
+    yield { name: match[1].trim(), supported: match[2] === "supported" };
   }
 }
 
-function escapeRegExp(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// Parses the "Levels Supported" pipe table from the thinking page markdown.
+// Returns [modelId, canonicalLevels] pairs; rows without recognized levels
+// (e.g. "No thinking") are skipped. `minimal` is dropped by the canonical
+// filter.
+export function parseLevelsSupported(md) {
+  const results = [];
+  const lines = md.split(/\r?\n/);
+  let headerSeen = false;
+  for (const line of lines) {
+    if (!line.startsWith("|")) continue;
+    const cells = line
+      .split("|")
+      .map((cell) => cell.trim())
+      .filter((cell) => cell.length > 0);
+    if (cells.length < 3) continue;
+    if (!headerSeen) {
+      if (cells[0].toLowerCase() === "model") headerSeen = true;
+      continue;
+    }
+    if (/^[-: ]+$/.test(cells[0])) continue;
+    const id = cells[0].replace(/\*\*/g, "").trim();
+    if (!id.startsWith("gemini-")) continue;
+    const levels = cells[2]
+      .split(/[,，、]\s*/)
+      .map((level) => level.trim().toLowerCase())
+      .filter((level) => level.length > 0);
+    const canonical = REASONING_EFFORT_LEVELS.filter((level) => levels.includes(level));
+    if (canonical.length > 0) results.push([id, canonical]);
+  }
+  return results;
 }

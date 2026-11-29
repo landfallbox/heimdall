@@ -137,28 +137,63 @@ type ScrapedModels = Record<string, ScrapedModel>;
 // --- google parser (list + detail, fixture-backed fetch) ---
 {
   const listIds = google.extractListIds(fixture("google-list.html"));
-  assert.ok(listIds.includes("gemini-2.5-pro"));
-  assert.ok(!listIds.some((id) => id.includes("Shut down")));
-  // No duplicate ids.
+  // The (Shut down) row's slug is skipped; the rest come back in document
+  // order without duplicates.
+  assert.deepEqual(listIds, ["gemini-4-carbon", "gemini-omni-flash", "gemini-2.5-flash"]);
+  assert.ok(!listIds.includes("gemini-2.0-flash"));
   assert.equal(new Set(listIds).size, listIds.length);
 
-  const detail = google.parseDetail(fixture("google-gemini-2.5-pro.html")) as ScrapedModel;
+  // parseDetail keeps the concrete model code in `id`; parse() deletes it.
+  const detail = google.parseDetail(fixture("google-gemini-4-carbon.html")) as ScrapedModel & { id?: string };
+  assert.equal(detail.id, "gemini-4-carbon");
   assert.equal(detail.contextWindow, 1048576);
   assert.equal(detail.maxOutputTokens, 65536);
   assert.deepEqual(detail.capabilities, { vision: true, toolCalling: true, thinking: true });
 
   const warnings: string[] = [];
+  const thinkingUrls: string[] = [];
   const models = await google.parse(fixture("google-list.html"), {
     fetchText: async (url: string) => {
-      const id = new URL(url).pathname.split("/").pop();
+      const parsed = new URL(url);
+      if (parsed.pathname === "/gemini-api/docs/thinking.md") {
+        thinkingUrls.push(url);
+        return fixture("google-thinking.md");
+      }
+      const id = parsed.pathname.split("/").pop();
       return fixture(`google-${id}.html`);
     },
     warn: (message: string) => warnings.push(message),
   }) as ScrapedModels;
-  // Only gemini-2.5-pro has a detail fixture; the rest warn and are skipped.
-  assert.equal(Object.keys(models).length, 1);
-  assert.equal(models["gemini-2.5-pro"].contextWindow, 1048576);
-  assert.equal(warnings.length, listIds.length - 1);
+  // The omni detail page names a concrete model code, so the scraped entry
+  // is keyed gemini-omni-1.2-flash rather than the list-page slug.
+  assert.deepEqual(Object.keys(models).sort(), [
+    "gemini-2.5-flash",
+    "gemini-4-carbon",
+    "gemini-omni-1.2-flash",
+  ]);
+  assert.equal(models["gemini-4-carbon"].contextWindow, 1048576);
+  assert.equal(models["gemini-omni-1.2-flash"].contextWindow, 131072);
+  assert.equal(models["gemini-omni-1.2-flash"].maxOutputTokens, 65536);
+  // The thinking page is fetched exactly once and maps models to their
+  // supported levels.
+  assert.equal(thinkingUrls.length, 1);
+  assert.deepEqual(models["gemini-4-carbon"].supportsReasoningEffort, ["low", "medium", "high"]);
+  assert.equal(warnings.length, 0);
+
+  // A failed thinking-page fetch degrades to "no effort" without dropping the
+  // model or failing the parse.
+  const degradedWarnings: string[] = [];
+  const degraded = await google.parse(fixture("google-list.html"), {
+    fetchText: async (url: string) => {
+      if (url.includes("/thinking.md")) throw new Error("network down");
+      const id = new URL(url).pathname.split("/").pop();
+      return fixture(`google-${id}.html`);
+    },
+    warn: (message: string) => degradedWarnings.push(message),
+  }) as ScrapedModels;
+  assert.equal(Object.keys(degraded).length, 3);
+  assert.equal("supportsReasoningEffort" in degraded["gemini-4-carbon"], false);
+  assert.match(degradedWarnings.join("\n"), /thinking page/);
 }
 
 // --- kimi parser (models + models-overview effort page, fixture-backed fetch) ---
@@ -683,7 +718,9 @@ type ScrapedModels = Record<string, ScrapedModel>;
   assert.match(output, /mimo: 3 models scraped/);
   assert.match(output, /minimax: 2 models scraped/);
   assert.match(output, /qwen: 2 models scraped/);
-  assert.match(output, /added \(24\):/);
+  // google contributes 3 added models (gemini-4-carbon, gemini-omni-
+  // 1.2-flash, gemini-2.5-flash); the baseline has no gemini ids.
+  assert.match(output, /added \(26\):/);
   assert.match(output, /modified \(2\): claude-sonnet-5-5, gpt-5\.6-sol/);
   assert.match(output, /kept retired \(1\): gpt-4o/);
   assert.match(output, /dry run: not writing any file/);
