@@ -4,7 +4,7 @@ import type { RemotePricingData } from "./usage.ts";
 
 export const BUILTIN_PRICING_DATA: RemotePricingData = {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-27",
+  "updatedAt": "2026-12-01",
   "catalogs": {
     "openai": {
       "sourceUrl": "https://developers.openai.com/api/docs/pricing",
@@ -466,13 +466,13 @@ export const BUILTIN_PRICING_DATA: RemotePricingData = {
     },
     "google": {
       "sourceUrl": "https://ai.google.dev/gemini-api/docs/pricing",
-      "updatedAt": "2026-11-27",
+      "updatedAt": "2026-12-01",
       "models": {
         "gemini-4-argon": {
           "currency": "USD",
-          "inputPerMillion": 2,
-          "cachedInputPerMillion": 0.1,
-          "outputPerMillion": 10
+          "inputPerMillion": 4,
+          "cachedInputPerMillion": 0.2,
+          "outputPerMillion": 20
         },
         "gemini-3.8-flash": {
           "currency": "USD",
@@ -530,9 +530,9 @@ export const BUILTIN_PRICING_DATA: RemotePricingData = {
         },
         "gemini-4-carbon": {
           "currency": "USD",
-          "inputPerMillion": 2,
-          "cachedInputPerMillion": 0.1,
-          "outputPerMillion": 10
+          "inputPerMillion": 4,
+          "cachedInputPerMillion": 0.2,
+          "outputPerMillion": 20
         },
         "gemini-4-neon": {
           "currency": "USD",
@@ -867,7 +867,7 @@ export const BUILTIN_PRICING_DATA: RemotePricingData = {
     },
     "stepfun": {
       "sourceUrl": "https://platform.stepfun.com/docs/zh/guides/pricing/details.md",
-      "updatedAt": "2026-10-27",
+      "updatedAt": "2026-12-01",
       "models": {
         "step-5-preview": {
           "currency": "CNY",
@@ -898,6 +898,12 @@ export const BUILTIN_PRICING_DATA: RemotePricingData = {
           "inputPerMillion": 2.5,
           "cachedInputPerMillion": 0.5,
           "outputPerMillion": 8
+        },
+        "step-5": {
+          "currency": "CNY",
+          "inputPerMillion": 7,
+          "cachedInputPerMillion": 0.7,
+          "outputPerMillion": 20
         }
       }
     },
