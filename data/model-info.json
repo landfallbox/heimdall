@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29",
+  "updatedAt": "2026-12-03",
   "models": {
     "gpt-4o": {
       "displayName": "GPT-4o",
@@ -159,7 +159,13 @@
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "high",
+        "max"
+      ]
     },
     "deepseek-v4-pro": {
       "displayName": "DeepSeek V4 Pro",
@@ -169,7 +175,13 @@
         "toolCalling": true,
         "vision": false,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "high",
+        "max"
+      ]
     },
     "deepseek-v4.1-flash": {
       "displayName": "DeepSeek V4.1 Flash",
@@ -233,7 +245,8 @@
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "gemini-2.5-flash": {
       "displayName": "Gemini 2.5 Flash",
@@ -243,7 +256,8 @@
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "gemini-2.5-flash-lite": {
       "displayName": "Gemini 2.5 Flash Lite",
@@ -253,7 +267,12 @@
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "sensenova-v6.5-pro": {
       "displayName": "SenseNova V6.5 Pro",
@@ -335,28 +354,56 @@
       "maxOutputTokens": 131072,
       "capabilities": {
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     },
     "claude-sonnet-5-5": {
       "contextWindow": 1048576,
       "maxOutputTokens": 131072,
       "capabilities": {
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     },
     "claude-haiku-5-5": {
       "contextWindow": 1048576,
       "maxOutputTokens": 131072,
       "capabilities": {
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     },
     "gemini-4-argon": {
       "capabilities": {
         "vision": true,
         "toolCalling": true,
         "thinking": true
-      }
+      },
+      "contextWindow": 1048576,
+      "maxOutputTokens": 65536,
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "gemini-3.8-flash": {
       "capabilities": {
@@ -365,7 +412,12 @@
         "thinking": true
       },
       "contextWindow": 1048576,
-      "maxOutputTokens": 65536
+      "maxOutputTokens": 65536,
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "gemini-3.8-live": {
       "capabilities": {
@@ -408,7 +460,12 @@
         "thinking": true
       },
       "contextWindow": 1048576,
-      "maxOutputTokens": 65536
+      "maxOutputTokens": 65536,
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "gemini-3.5-flash-lite": {
       "capabilities": {
@@ -417,7 +474,12 @@
         "thinking": true
       },
       "contextWindow": 1048576,
-      "maxOutputTokens": 65536
+      "maxOutputTokens": 65536,
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "gemini-3.1-flash-lite": {
       "capabilities": {
@@ -426,7 +488,12 @@
         "thinking": true
       },
       "contextWindow": 1048576,
-      "maxOutputTokens": 65536
+      "maxOutputTokens": 65536,
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "gemini-nano-banana-2.1": {
       "capabilities": {
@@ -453,7 +520,10 @@
         "thinking": true
       },
       "contextWindow": 65536,
-      "maxOutputTokens": 4096
+      "maxOutputTokens": 4096,
+      "supportsReasoningEffort": [
+        "high"
+      ]
     },
     "gemini-3-pro-image": {
       "capabilities": {
@@ -477,7 +547,12 @@
         "thinking": true
       },
       "contextWindow": 1048576,
-      "maxOutputTokens": 65536
+      "maxOutputTokens": 65536,
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "gemini-3-flash-preview": {
       "capabilities": {
@@ -486,7 +561,12 @@
         "thinking": true
       },
       "contextWindow": 1048576,
-      "maxOutputTokens": 65536
+      "maxOutputTokens": 65536,
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "gemini-3.5-live-translate-preview": {
       "contextWindow": 131072,
@@ -571,16 +651,28 @@
       "contextWindow": 131072
     },
     "deep-research-preview-04-2026": {
-      "maxOutputTokens": 65536
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "vision": true
+      }
     },
     "deep-research-max-preview-04-2026": {
-      "maxOutputTokens": 65536
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "vision": true
+      }
     },
     "antigravity-preview-09-2026": {
-      "maxOutputTokens": 65536
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "vision": true
+      }
     },
     "gemini-embedding-2": {
-      "contextWindow": 8192
+      "contextWindow": 8192,
+      "capabilities": {
+        "vision": true
+      }
     },
     "gemini-embedding-001": {
       "contextWindow": 2048
@@ -1790,7 +1882,98 @@
       "maxOutputTokens": 131072,
       "capabilities": {
         "thinking": true
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "gemini-4-carbon": {
+      "capabilities": {
+        "vision": true,
+        "toolCalling": true,
+        "thinking": true
+      },
+      "contextWindow": 1048576,
+      "maxOutputTokens": 65536,
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "gemini-4-neon": {
+      "capabilities": {
+        "vision": true,
+        "toolCalling": true,
+        "thinking": true
+      },
+      "contextWindow": 1048576,
+      "maxOutputTokens": 65536,
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ]
+    },
+    "gemini-4-hydrogen": {
+      "capabilities": {
+        "vision": true,
+        "toolCalling": true,
+        "thinking": true
+      },
+      "contextWindow": 1048576,
+      "maxOutputTokens": 65536,
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ]
+    },
+    "gemini-4-live": {
+      "capabilities": {
+        "vision": true,
+        "toolCalling": true,
+        "thinking": true
+      },
+      "contextWindow": 131072,
+      "maxOutputTokens": 65536
+    },
+    "gemini-4-live-translate": {
+      "contextWindow": 16384,
+      "maxOutputTokens": 32768,
+      "capabilities": {
+        "toolCalling": false,
+        "thinking": false
       }
+    },
+    "gemini-omni-1.2-flash": {
+      "capabilities": {
+        "vision": true
+      },
+      "contextWindow": 131072,
+      "maxOutputTokens": 65536
+    },
+    "genie-4": {
+      "capabilities": {
+        "vision": true,
+        "toolCalling": false
+      }
+    },
+    "lyria-realtime-exp": {},
+    "gemini-decision-1": {
+      "capabilities": {
+        "vision": true
+      },
+      "contextWindow": 262144
+    },
+    "MiniMax-M4": {
+      "contextWindow": 1000000
     }
   }
 }

@@ -4,7 +4,7 @@ import type { RemoteModelInfoData } from "./model-info.ts";
 
 export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29",
+  "updatedAt": "2026-12-03",
   "models": {
     "gpt-4o": {
       "displayName": "GPT-4o",
@@ -163,7 +163,13 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "high",
+        "max"
+      ]
     },
     "deepseek-v4-pro": {
       "displayName": "DeepSeek V4 Pro",
@@ -173,7 +179,13 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": false,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "high",
+        "max"
+      ]
     },
     "deepseek-v4.1-flash": {
       "displayName": "DeepSeek V4.1 Flash",
@@ -237,7 +249,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "gemini-2.5-flash": {
       "displayName": "Gemini 2.5 Flash",
@@ -247,7 +260,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "gemini-2.5-flash-lite": {
       "displayName": "Gemini 2.5 Flash Lite",
@@ -257,7 +271,12 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "sensenova-v6.5-pro": {
       "displayName": "SenseNova V6.5 Pro",
@@ -339,28 +358,56 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "maxOutputTokens": 131072,
       "capabilities": {
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     },
     "claude-sonnet-5-5": {
       "contextWindow": 1048576,
       "maxOutputTokens": 131072,
       "capabilities": {
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     },
     "claude-haiku-5-5": {
       "contextWindow": 1048576,
       "maxOutputTokens": 131072,
       "capabilities": {
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     },
     "gemini-4-argon": {
+      "contextWindow": 1048576,
+      "maxOutputTokens": 65536,
       "capabilities": {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "gemini-3.8-flash": {
       "contextWindow": 1048576,
@@ -369,7 +416,12 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "gemini-3.8-live": {
       "contextWindow": 131072,
@@ -412,7 +464,12 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "gemini-3.5-flash-lite": {
       "contextWindow": 1048576,
@@ -421,7 +478,12 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "gemini-3.1-flash-lite": {
       "contextWindow": 1048576,
@@ -430,7 +492,12 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "gemini-nano-banana-2.1": {
       "contextWindow": 131072,
@@ -457,7 +524,10 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": false,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "high"
+      ]
     },
     "gemini-3-pro-image": {
       "contextWindow": 65536,
@@ -481,7 +551,12 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "gemini-3-flash-preview": {
       "contextWindow": 1048576,
@@ -490,7 +565,12 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "gemini-3.5-live-translate-preview": {
       "contextWindow": 131072,
@@ -575,16 +655,28 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       }
     },
     "deep-research-preview-04-2026": {
-      "maxOutputTokens": 65536
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "vision": true
+      }
     },
     "deep-research-max-preview-04-2026": {
-      "maxOutputTokens": 65536
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "vision": true
+      }
     },
     "antigravity-preview-09-2026": {
-      "maxOutputTokens": 65536
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "vision": true
+      }
     },
     "gemini-embedding-2": {
-      "contextWindow": 8192
+      "contextWindow": 8192,
+      "capabilities": {
+        "vision": true
+      }
     },
     "gemini-embedding-001": {
       "contextWindow": 2048
@@ -1794,7 +1886,98 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "maxOutputTokens": 131072,
       "capabilities": {
         "thinking": true
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "gemini-4-carbon": {
+      "contextWindow": 1048576,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "gemini-4-neon": {
+      "contextWindow": 1048576,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ]
+    },
+    "gemini-4-hydrogen": {
+      "contextWindow": 1048576,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ]
+    },
+    "gemini-4-live": {
+      "contextWindow": 131072,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
       }
+    },
+    "gemini-4-live-translate": {
+      "contextWindow": 16384,
+      "maxOutputTokens": 32768,
+      "capabilities": {
+        "toolCalling": false,
+        "thinking": false
+      }
+    },
+    "gemini-omni-1.2-flash": {
+      "contextWindow": 131072,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "vision": true
+      }
+    },
+    "genie-4": {
+      "capabilities": {
+        "toolCalling": false,
+        "vision": true
+      }
+    },
+    "lyria-realtime-exp": {},
+    "gemini-decision-1": {
+      "contextWindow": 262144,
+      "capabilities": {
+        "vision": true
+      }
+    },
+    "MiniMax-M4": {
+      "contextWindow": 1000000
     }
   }
 };
