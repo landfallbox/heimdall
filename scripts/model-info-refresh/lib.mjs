@@ -96,6 +96,9 @@ async function fetchTextOnce(url, timeoutMs) {
       if (!response.ok) {
         throw new Error(`GET ${current} -> HTTP ${response.status}`);
       }
+      if (current !== url) {
+        console.log(`[fetch] ${url} -> ${current}`);
+      }
       return await response.text();
     }
     throw new Error(`GET ${url} -> too many redirects`);
@@ -211,18 +214,22 @@ export function mergeModelInfo(existing, vendorScrapes) {
     const activeBaseline = [...baseline].filter((id) => !models[id]?.retired);
     const activeBaselineSet = new Set(activeBaseline);
 
-    // Circuit breaker: an empty result, or a scrape that lost more than half
-    // of the vendor's known active models, means the page layout likely
-    // changed; skip the vendor entirely so we never commit half-written data.
+    // Circuit breaker: an empty result means the page likely failed to render
+    // (or the layout changed); skip the vendor entirely so we never commit
+    // half-written data.
     if (scrapedIds.size === 0) {
       warnings.push(`${vendor}: no models parsed; skipped vendor entirely`);
       continue;
     }
-    if (activeBaselineSet.size > 0 && scrapedIds.size * 2 < activeBaselineSet.size) {
+    // A scrape that lost more than half of the vendor's known active models is
+    // suspicious, but the models it did find are still trustworthy: merge them
+    // (partial merge) and suppress the retire-marking of the missing ones, so
+    // a page anomaly can never retire half the catalog.
+    const countDropped = activeBaselineSet.size > 0 && scrapedIds.size * 2 < activeBaselineSet.size;
+    if (countDropped) {
       warnings.push(
-        `${vendor}: model count dropped from ${activeBaselineSet.size} to ${scrapedIds.size}; skipped vendor entirely`,
+        `${vendor}: model count dropped from ${activeBaselineSet.size} to ${scrapedIds.size}; merged partial results, missing models left unretired`,
       );
-      continue;
     }
 
     // Flood protection: single vendor adding > 5 new unknown models
@@ -241,7 +248,7 @@ export function mergeModelInfo(existing, vendorScrapes) {
     if (retiredForVendor.length > 0) {
       keptRetired.push(...retiredForVendor);
     }
-    const newlyRetired = retiredForVendor.filter((id) => activeBaselineSet.has(id));
+    const newlyRetired = countDropped ? [] : retiredForVendor.filter((id) => activeBaselineSet.has(id));
     if (newlyRetired.length > 0) {
       for (const id of newlyRetired) {
         const current = models[id];
@@ -334,12 +341,16 @@ export function evaluateModelInfoRisk({
     isRed = true;
     reasons.push(`${fetchErrors.length} fetch/parse error(s) occurred`);
   }
-  if (warnings.some((w) => /skipped vendor entirely|model count dropped/i.test(w))) {
+  if (warnings.some((w) => /skipped vendor entirely/i.test(w))) {
     isRed = true;
-    reasons.push("Circuit breaker triggered (vendor skipped or model count dropped)");
+    reasons.push("Circuit breaker triggered (vendor skipped: no models parsed)");
+  }
+  if (warnings.some((w) => /model count dropped/i.test(w))) {
+    isYellow = true;
+    reasons.push("Model count dropped (partial merge applied; missing models left unretired)");
   }
   if (warnings.some((w) => /flood risk/i.test(w))) {
-    isRed = true;
+    isYellow = true;
     reasons.push("Flood risk triggered (>5 new models from single vendor)");
   }
   if (warnings.length > 0) {

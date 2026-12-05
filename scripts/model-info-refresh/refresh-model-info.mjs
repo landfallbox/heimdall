@@ -73,9 +73,16 @@ const VENDORS = {
     parser: glm,
   },
   openai: {
-    url: "https://platform.openai.com/docs/models/all",
+    url: "https://developers.openai.com/api/docs/models/all",
     fixture: "openai-all.html",
-    idPrefixes: ["gpt-", "o1", "o3", "o4"],
+    // Every family OpenAI has ever shipped that still appears in
+    // data/model-info.json; the circuit breaker baseline must cover all of
+    // them or they would be counted as "missing" on every run.
+    idPrefixes: [
+      "gpt-", "o1", "o3", "o4",
+      "text-embedding-", "text-moderation-", "omni-", "chat-", "chatgpt-",
+      "codex-", "computer-use-", "babbage-", "davinci-",
+    ],
     parser: openai,
   },
   mimo: {
@@ -156,9 +163,9 @@ function urlToFixtureFile(url) {
     const m = /^\/cn\/guide\/models\/[a-z-]+\/([a-z0-9._-]+)\.md$/.exec(parsed.pathname);
     if (m) return `glm-${m[1]}.md`;
   }
-  if (parsed.hostname === "platform.openai.com") {
-    if (parsed.pathname === "/docs/models/all") return "openai-all.html";
-    const m = /^\/docs\/models\/([^/]+)$/.exec(parsed.pathname);
+  if (parsed.hostname === "developers.openai.com") {
+    if (parsed.pathname === "/api/docs/models/all") return "openai-all.html";
+    const m = /^\/api\/docs\/models\/([^/]+)$/.exec(parsed.pathname);
     if (m) return `openai-${m[1]}.html`;
   }
   if (parsed.hostname === "help.aliyun.com") {
@@ -217,6 +224,7 @@ async function main() {
     const ctx = {
       fetchText: fetcher,
       warn: (message) => warnings.push(`${vendor}: ${message}`),
+      listUrl: url,
     };
     let models;
     try {
