@@ -528,12 +528,29 @@ type ScrapedModels = Record<string, ScrapedModel>;
   assert.match(zero.warnings[0], /no models parsed/);
   assert.equal(zero.data.models["claude-3-5-sonnet"].contextWindow, 200000);
 
-  // Circuit breaker: more than half of the baseline missing -> vendor skipped.
-  const drop = mergeModelInfo(existing, [
-    { vendor: "anthropic", baselineIds: ["claude-3-5-sonnet", "claude-3-opus", "claude-3-haiku"], models: { "claude-3-5-sonnet": { contextWindow: 1 } } },
-  ]);
-  assert.equal(drop.modified.length, 0);
+  // Circuit breaker: more than half of the baseline missing -> partial merge.
+  // The scraped models are still merged; the missing ones are kept but left
+  // unretired so a page anomaly can never retire half the catalog.
+  const drop = mergeModelInfo(
+    {
+      schemaVersion: 1,
+      updatedAt: "2026-01-01",
+      models: {
+        "claude-3-5-sonnet": { contextWindow: 200000 },
+        "claude-3-opus": { contextWindow: 200000 },
+        "claude-3-haiku": { contextWindow: 200000 },
+      },
+    },
+    [
+      { vendor: "anthropic", baselineIds: ["claude-3-5-sonnet", "claude-3-opus", "claude-3-haiku"], models: { "claude-3-5-sonnet": { contextWindow: 500000 } } },
+    ],
+  );
+  assert.deepEqual(drop.modified, ["claude-3-5-sonnet"]);
+  assert.deepEqual(drop.keptRetired, ["claude-3-opus", "claude-3-haiku"]);
+  assert.equal(drop.data.models["claude-3-opus"].retired, undefined);
+  assert.equal(drop.data.models["claude-3-haiku"].retired, undefined);
   assert.match(drop.warnings[0], /model count dropped from 3 to 1/);
+  assert.match(drop.warnings[0], /merged partial results/);
 
   // An active baseline model missing from the scrape is kept, flagged
   // retired, reported, and counts as modified.
@@ -727,15 +744,26 @@ type ScrapedModels = Record<string, ScrapedModel>;
   assert.equal(redError.riskLevel, "red");
   assert.equal(redError.isSafeForAutoMerge, false);
 
-  // Red light: flood risk warning
-  const redFlood = evaluateModelInfoRisk({
+  // Yellow light: flood risk warning. New models are real (the page parsed
+  // fine), just unusual in volume - worth a look, not a blocker.
+  const yellowFlood = evaluateModelInfoRisk({
     warnings: ["flood risk: abnormally large batch"],
     fetchErrors: [],
     added: [],
     modified: [],
   });
-  assert.equal(redFlood.riskLevel, "red");
-  assert.equal(redFlood.isSafeForAutoMerge, false);
+  assert.equal(yellowFlood.riskLevel, "yellow");
+  assert.equal(yellowFlood.isSafeForAutoMerge, false);
+
+  // Red light: vendor skipped entirely (zero models parsed)
+  const redSkip = evaluateModelInfoRisk({
+    warnings: ["openai: no models parsed; skipped vendor entirely"],
+    fetchErrors: [],
+    added: [],
+    modified: [],
+  });
+  assert.equal(redSkip.riskLevel, "red");
+  assert.equal(redSkip.isSafeForAutoMerge, false);
 }
 
 // --- CLI dry run against fixtures (no network, no writes) ---
