@@ -2021,7 +2021,16 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "vision": true
       }
     },
-    "qwen4-35b-a3b": {},
+    "qwen4-35b-a3b": {
+      "displayName": "Qwen4-35B-A3B",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 262144,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
     "gpt-6.2-astra": {
       "displayName": "GPT-6.2 Astra",
       "contextWindow": 1050000,
