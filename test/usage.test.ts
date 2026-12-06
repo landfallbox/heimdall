@@ -192,9 +192,9 @@ assert.equal(resolveModelPricing("claude-fable-5-1", { mode: "anthropic" })!.out
 
 const geminiPricing = resolveModelPricing("gemini-4-argon", { mode: "google" })!;
 assert.equal(geminiPricing.source, "google");
-assert.equal(geminiPricing.inputPerMillion, 2);
-assert.equal(geminiPricing.cachedInputPerMillion, 0.1);
-assert.equal(geminiPricing.outputPerMillion, 10);
+assert.equal(geminiPricing.inputPerMillion, 4);
+assert.equal(geminiPricing.cachedInputPerMillion, 0.2);
+assert.equal(geminiPricing.outputPerMillion, 20);
 
 // Gemma 4 26B: official MaaS price is built in for both the local and the official model id.
 const gemmaPricing = resolveModelPricing("gemma4-26b-a4b", { mode: "google" })!;

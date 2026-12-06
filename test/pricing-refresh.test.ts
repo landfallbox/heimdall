@@ -78,6 +78,12 @@ const KNOWN_RETIRED = new Set([
   // skips them.
   "gemma4-26b-a4b",
   "gemma-4-26b-a4b-it-maas",
+  // gemini-2.5-pro / gemini-2.5-flash were removed from the official Gemini
+  // API pricing page (deprecated, requests auto-route to Gemini 3). The
+  // refresh keeps them in the catalog by design (retired-keep), so the
+  // round-trip skips them.
+  "gemini-2.5-pro",
+  "gemini-2.5-flash",
 ]);
 
 async function loadParser(vendor: string) {
