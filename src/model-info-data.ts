@@ -196,6 +196,11 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "vision": true,
         "thinking": true
       },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ],
       "retired": true
     },
     "claude-3-5-sonnet": {
