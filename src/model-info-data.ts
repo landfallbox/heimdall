@@ -4,7 +4,7 @@ import type { RemoteModelInfoData } from "./model-info.ts";
 
 export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-04",
+  "updatedAt": "2026-12-05",
   "models": {
     "gpt-4o": {
       "displayName": "GPT-4o",
@@ -58,7 +58,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": false
-      }
+      },
+      "retired": true
     },
     "gpt-4-turbo-2024-04-09": {
       "displayName": "GPT-4 Turbo",
@@ -79,7 +80,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "o1-pro": {
       "displayName": "o1-pro",
@@ -89,7 +91,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "o3": {
       "displayName": "o3",
@@ -110,7 +113,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": false,
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "o4-mini": {
       "displayName": "o4-mini",
@@ -120,7 +124,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "deepseek-chat": {
       "displayName": "DeepSeek V3",
@@ -890,7 +895,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "gpt-realtime-2.1": {
       "displayName": "GPT-Realtime-2.1",
@@ -917,7 +923,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "gpt-realtime-translate": {
       "displayName": "GPT-Realtime-Translate",
@@ -1207,7 +1214,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "gpt-5.2-chat-latest": {
       "displayName": "GPT-5.2 Chat",
@@ -1216,7 +1224,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "gpt-5.2-codex": {
       "displayName": "GPT-5.2-Codex",
@@ -1225,14 +1234,16 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "gpt-image-1": {
       "displayName": "GPT-Image-1",
       "capabilities": {
         "toolCalling": false,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "o3-deep-research": {
       "displayName": "o3-deep-research",
@@ -1241,7 +1252,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": false,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "o4-mini-deep-research": {
       "displayName": "o4-mini-deep-research",
@@ -1250,7 +1262,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": false,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "computer-use-preview": {
       "displayName": "computer-use-preview",
@@ -1259,7 +1272,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "gpt-4o-mini-search-preview": {
       "displayName": "GPT-4o Mini Search Preview",
@@ -1268,7 +1282,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": false,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "gpt-4o-search-preview": {
       "displayName": "GPT-4o Search Preview",
@@ -1277,7 +1292,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": false,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "gpt-4.5-preview": {
       "displayName": "GPT-4.5 Preview",
@@ -1286,7 +1302,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "o1-mini": {
       "displayName": "o1-mini",
@@ -1295,7 +1312,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": false,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "o1-preview": {
       "displayName": "o1 Preview",
@@ -1304,7 +1322,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "gpt-4o-audio-preview": {
       "displayName": "GPT-4o Audio",
@@ -1313,7 +1332,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "gpt-4o-mini-audio-preview": {
       "displayName": "GPT-4o Mini Audio",
@@ -1322,7 +1342,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "gpt-4o-mini-realtime-preview": {
       "displayName": "GPT-4o Mini Realtime",
@@ -1331,7 +1352,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "gpt-4o-realtime-preview": {
       "displayName": "GPT-4o Realtime",
@@ -1340,7 +1362,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "gpt-4-turbo": {
       "displayName": "GPT-4 Turbo",
@@ -1349,7 +1372,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "babbage-002": {
       "displayName": "babbage-002",
@@ -1357,7 +1381,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": false,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "chatgpt-4o-latest": {
       "displayName": "ChatGPT-4o",
@@ -1366,7 +1391,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": false,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "gpt-5.1-codex": {
       "displayName": "GPT-5.1-Codex",
@@ -1375,7 +1401,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "gpt-5.1-codex-max": {
       "displayName": "GPT-5.1-Codex-Max",
@@ -1384,7 +1411,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "gpt-5.1-codex-mini": {
       "displayName": "GPT-5.1-Codex Mini",
@@ -1393,7 +1421,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "gpt-5-codex": {
       "displayName": "GPT-5-Codex",
@@ -1402,7 +1431,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "codex-mini-latest": {
       "displayName": "codex-mini-latest",
@@ -1411,7 +1441,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "davinci-002": {
       "displayName": "davinci-002",
@@ -1419,7 +1450,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": false,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "gpt-3.5-turbo": {
       "displayName": "GPT-3.5 Turbo",
@@ -1428,7 +1460,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": false,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "gpt-4": {
       "displayName": "GPT-4",
@@ -1437,7 +1470,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": false,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "gpt-4-turbo-preview": {
       "displayName": "GPT-4 Turbo Preview",
@@ -1446,7 +1480,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": false,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "gpt-5.1-chat-latest": {
       "displayName": "GPT-5.1 Chat",
@@ -1455,7 +1490,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "gpt-5-chat-latest": {
       "displayName": "GPT-5 Chat",
@@ -1464,21 +1500,24 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "text-moderation-latest": {
       "displayName": "text-moderation",
       "maxOutputTokens": 32768,
       "capabilities": {
         "vision": false
-      }
+      },
+      "retired": true
     },
     "text-moderation-stable": {
       "displayName": "text-moderation-stable",
       "maxOutputTokens": 32768,
       "capabilities": {
         "vision": false
-      }
+      },
+      "retired": true
     },
     "chat-latest": {
       "displayName": "Chat Latest",
@@ -1982,6 +2021,40 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "vision": true
       }
     },
-    "qwen4-35b-a3b": {}
+    "qwen4-35b-a3b": {
+      "displayName": "Qwen4-35B-A3B",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 262144,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "gpt-6.2-astra": {
+      "displayName": "GPT-6.2 Astra",
+      "contextWindow": 1050000,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true
+      }
+    },
+    "gpt-6.2-sol": {
+      "displayName": "GPT-6.2 Sol",
+      "contextWindow": 1050000,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true
+      }
+    },
+    "gpt-live-1.1": {
+      "displayName": "GPT-Live-1.1",
+      "capabilities": {
+        "toolCalling": true,
+        "vision": false
+      }
+    }
   }
 };
