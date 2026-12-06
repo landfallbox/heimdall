@@ -1,4 +1,5 @@
 import { BUILTIN_MODEL_INFO_DATA } from "./model-info-data.ts";
+import { stripModelSnapshotSuffix } from "./model-id.ts";
 
 export type ReasoningEffortLevel = "none" | "low" | "medium" | "high" | "xhigh" | "max";
 
@@ -47,6 +48,12 @@ export function getModelInfo(modelId: unknown): ModelInfo | null {
   if (!key) {
     return null;
   }
+  const entry = findModelInfo(key);
+  const baseKey = stripModelSnapshotSuffix(key);
+  return entry ?? (baseKey !== key ? findModelInfo(baseKey) : null);
+}
+
+function findModelInfo(key: string): ModelInfo | null {
   const entry = MODEL_INFO.models[key] ?? MODEL_INFO.models[key.toLowerCase()];
   if (entry && typeof entry === "object") {
     return entry;

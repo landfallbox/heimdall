@@ -1,4 +1,5 @@
 import { BUILTIN_PRICING_DATA } from "./pricing-data.ts";
+import { stripModelSnapshotSuffix } from "./model-id.ts";
 
 export interface Pricing {
   currency: string;
@@ -304,8 +305,7 @@ function findCatalogPriceModel(catalogModels: Record<string, Pricing | RateCard 
     return model;
   }
 
-  // Dated snapshot suffixes: -YYYY-MM-DD or compact -MMDD (e.g. deepseek-v4-flash-0731).
-  const baseModel = model.replace(/-(\d{4}-\d{2}-\d{2}|\d{4})$/, "");
+  const baseModel = stripModelSnapshotSuffix(model);
   if (catalogModels[baseModel]) {
     return baseModel;
   }
