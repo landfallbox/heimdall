@@ -36,6 +36,8 @@ assert.equal(getModelInfo("deepseek-v4-1-flash")?.displayName, "DeepSeek V4.1 Fl
 assert.equal(getModelInfo("glm-4-7-flash")?.displayName, "GLM-4.7-Flash");
 // Exact match still wins: the dotted id resolves to itself, not a hyphen twin.
 assert.equal(getModelInfo("deepseek-v4.1-flash")?.displayName, "DeepSeek V4.1 Flash");
+assert.equal(getModelInfo("deepseek-v4-1-flash-1017")?.displayName, "DeepSeek V4.1 Flash");
+assert.equal(getModelInfo("deepseek-v4-1-flash-2023"), null);
 // Unknown ids still miss.
 assert.equal(getModelInfo("deepseek-v9-9-flash"), null);
 
