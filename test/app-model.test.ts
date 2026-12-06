@@ -21,7 +21,7 @@ import {
   validateVendorBaseUrl,
 } from "../gui/src/app-model.ts";
 import type { Draft, VendorDraft, VendorModelDraft } from "../gui/src/config-draft.ts";
-import type { ModelInfo } from "../src/model-info.ts";
+import { getModelInfo, type ModelInfo } from "../src/model-info.ts";
 
 assert.equal(validateVendorBaseUrl(""), "Base URL is required.");
 assert.equal(validateVendorBaseUrl("ftp://example.com"), "Base URL must start with http:// or https://.");
@@ -149,6 +149,11 @@ const fresh = applyModelSwitch({ id: "model-a", enabled: true, pricingMode: "ope
 assert.equal(fresh.vscode?.name, "Model B");
 assert.equal(fresh.inputPerMillion, "");
 assert.equal(fresh.vscodeModelCache, undefined);
+
+const flashSnapshotId = "deepseek-v4-1-flash-1017";
+const newFlash = applyModelSwitch({ id: "", enabled: true }, flashSnapshotId, getModelInfo(flashSnapshotId));
+assert.deepEqual(newFlash.vscode?.supportsReasoningEffort, ["low", "high", "max"]);
+assert.deepEqual(buildBulkVendorModels([flashSnapshotId])[0]?.vscode?.supportsReasoningEffort, ["low", "high", "max"]);
 
 // Unknown model (info null): vscode cleared, no cache entry created.
 const unknown = applyModelSwitch(baseRowA, "model-x", null);
