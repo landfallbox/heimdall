@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-05",
+  "updatedAt": "2026-12-10",
   "models": {
     "gpt-4o": {
       "displayName": "GPT-4o",
@@ -2056,6 +2056,19 @@
         "toolCalling": true,
         "vision": false
       }
+    },
+    "gemini-nano-banana-3": {
+      "capabilities": {
+        "vision": true,
+        "toolCalling": false,
+        "thinking": true
+      },
+      "contextWindow": 131072,
+      "maxOutputTokens": 65536,
+      "supportsReasoningEffort": [
+        "medium",
+        "high"
+      ]
     }
   }
 }
