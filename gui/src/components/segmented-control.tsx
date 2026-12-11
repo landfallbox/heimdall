@@ -13,13 +13,26 @@ interface SegmentedControlProps<T extends string> {
   value: T;
   onChange: (value: T) => void;
   disabled?: boolean;
+  size?: "sm" | "default";
   className?: string;
 }
 
-export function SegmentedControl<T extends string>({ options, value, onChange, disabled = false, className }: SegmentedControlProps<T>) {
+export function SegmentedControl<T extends string>({
+  options,
+  value,
+  onChange,
+  disabled = false,
+  size = "default",
+  className,
+}: SegmentedControlProps<T>) {
   const layoutId = useId();
   return (
-    <div className={cn("flex w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-white/5 bg-muted/25 p-0.5", className)}>
+    <div
+      className={cn(
+        "flex w-full items-center gap-0.5 overflow-x-auto rounded-full border border-border/80 bg-surface-recessed p-1",
+        className,
+      )}
+    >
       {options.map((option) => {
         const active = option.value === value;
         return (
@@ -30,15 +43,16 @@ export function SegmentedControl<T extends string>({ options, value, onChange, d
             onClick={() => onChange(option.value)}
             aria-pressed={active}
             className={cn(
-              "relative h-7 flex-1 min-w-max whitespace-nowrap rounded-md px-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-55",
-              active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+              "relative flex-1 min-w-max cursor-pointer whitespace-nowrap rounded-full font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45",
+              size === "sm" ? "h-7 px-2.5 text-[11.5px]" : "h-7.5 px-3 text-xs",
+              active ? "font-semibold text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >
             {active && (
               <motion.span
                 layoutId={layoutId}
-                transition={{ type: "spring", stiffness: 480, damping: 40 }}
-                className="absolute inset-0 rounded-md bg-accent shadow-[0_1px_2px_rgba(0,0,0,0.35)]"
+                transition={{ type: "spring", stiffness: 520, damping: 42 }}
+                className="absolute inset-0 rounded-full border border-border/80 bg-card"
               />
             )}
             <span className="relative z-10">{option.label}</span>

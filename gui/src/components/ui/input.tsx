@@ -8,12 +8,13 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
       type={type}
       data-slot="input"
       className={cn(
-        "flex h-9 w-full min-w-0 rounded-lg border border-input bg-card px-3 py-1 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none",
-        "placeholder:text-muted-foreground",
-        "focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40",
-        "disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-55",
-        "read-only:cursor-default read-only:bg-muted/40 read-only:text-muted-foreground",
-        "aria-invalid:border-destructive aria-invalid:ring-destructive/20",
+        "flex h-8 w-full min-w-0 rounded-[10px] border border-input bg-card px-3 py-1 text-[13px] text-foreground transition-[border-color,box-shadow,background-color] outline-none",
+        "placeholder:text-muted-foreground/65",
+        "hover:border-foreground/18 hover:bg-surface-elevated",
+        "focus-visible:border-input focus-visible:border-b-primary focus-visible:bg-card focus-visible:shadow-[inset_0_-1.5px_0_0_var(--primary)]",
+        "disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-45",
+        "read-only:cursor-default read-only:bg-surface-recessed read-only:text-muted-foreground",
+        "aria-invalid:border-destructive aria-invalid:border-b-destructive aria-invalid:shadow-[inset_0_-1.5px_0_0_var(--destructive)]",
         className,
       )}
       {...props}

@@ -1477,7 +1477,7 @@ async function quitApplication(): Promise<void> {
 function updateTitleBarOverlay() {
   if (!mainWindow || mainWindow.isDestroyed() || process.platform === "darwin") return;
   const symbolColor = nativeTheme.shouldUseDarkColors ? "#94A3B8" : "#475569";
-  mainWindow.setTitleBarOverlay({ color: "#00000000", symbolColor, height: 34 });
+  mainWindow.setTitleBarOverlay({ color: "#00000000", symbolColor, height: 50 });
 }
 
 let shellTheme: "system" | "light" | "dark" = "system";
@@ -1512,7 +1512,7 @@ function createWindow({ showWhenReady = true }: { showWhenReady?: boolean } = {}
     titleBarStyle: "hidden",
     ...(isMac
       ? {
-          trafficLightPosition: { x: 18, y: 16 },
+          trafficLightPosition: { x: 18, y: 18 },
           vibrancy: "under-window",
           visualEffectState: "active",
         }
@@ -1521,8 +1521,8 @@ function createWindow({ showWhenReady = true }: { showWhenReady?: boolean } = {}
           titleBarOverlay: {
             color: "#00000000",
             symbolColor: nativeTheme.shouldUseDarkColors ? "#94A3B8" : "#475569",
-            // 与 .electron-shell .app-shell 的 34px 顶部拖拽条对齐
-            height: 34,
+            // 与 .electron-shell .app-shell 的 50px 一体化顶部标题栏对齐
+            height: 50,
           },
         }),
     webPreferences: {

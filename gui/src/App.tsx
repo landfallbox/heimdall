@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { arrayMove } from "@dnd-kit/sortable";
-import { FileWarning, Layers, Plus, Save, Server, Undo2, X, XCircle } from "lucide-react";
+import { XCircle } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -9,6 +9,7 @@ import {
   canLoadVendorModels,
   cloneVendor,
   endpointsFromDraft,
+  findVendorHealth,
   formatUserErrorMessage,
   getVendorModelsErrorField,
   getVendorModelsLoadMessage,
@@ -27,30 +28,28 @@ import {
   type VendorDraft,
   getVendorModels,
 } from "./config-draft.ts";
+import { buildDraftFromPreset, type VendorPreset } from "./data/vendor-presets.ts";
 import { applyTheme, setKnownOsDark } from "./theme.ts";
 import { useLogsController, useModelInfoCache, usePricingCache, useUpdateController, useUsageController } from "./app-controllers.ts";
 import { getDesktopApi, type DataDirState, type SaveConfigResult } from "./desktop-api.ts";
 import type { HealthState } from "./types.ts";
-import { Sidebar, type PageId } from "./components/sidebar.tsx";
-import { EndpointRow } from "./components/endpoint-row.tsx";
+import {
+  SchemeBTopChrome,
+  type PageId,
+} from "./components/winui-shell.tsx";
+import { getVendorModelOptions } from "./app-model.ts";
+import { VendorPresetDialog } from "./components/upstream-drawer.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./components/ui/dialog.tsx";
 import { Toaster } from "./components/ui/sonner.tsx";
 import { AppSettingsPage } from "./pages/application-page.tsx";
-import { RouterPage } from "./pages/router-page.tsx";
-import { AddVendorModelsDialog, VendorEditorPage } from "./pages/vendor-editor-page.tsx";
-import { VendorsRail } from "./components/vendors-rail.tsx";
+import { FlowPage } from "./pages/flow-page.tsx";
+import { UpstreamsPage } from "./pages/upstreams-page.tsx";
+import { AddVendorModelsDialog } from "./pages/vendor-editor-page.tsx";
 import { UsagePage } from "./pages/usage-page.tsx";
 import { LogsPage } from "./pages/logs-page.tsx";
 
 const defaultAppName = "Heimdall";
-
-const RAIL_STORAGE_KEY = "heimdall-rail-width";
-const RAIL_MIN_WIDTH = 200;
-const RAIL_MAX_WIDTH = 500;
-const RAIL_DEFAULT_WIDTH = 280;
-const RAIL_SEPARATOR_WIDTH = 4;
-const EDITOR_MIN_WIDTH = 480;
 
 type Page = PageId;
 
@@ -59,10 +58,12 @@ type ModalState =
   | { type: "deleteVendorModel"; index: number; name: string }
   | { type: "addVendorModels"; models: string[] }
   | { type: "revertVendor" }
+  | { type: "discardVendor" }
   | { type: "enableThinking"; modelIndex: number }
   | { type: "reloadConfig" }
   | { type: "close" }
-  | { type: "changeDataDir"; target: string }
+  | { type: "changeDataDirMenu" }
+  | { type: "changeDataDir"; target: string; isReset?: boolean }
   | null;
 
 interface StatusView {
@@ -120,17 +121,9 @@ function vsCodeSyncToast(result: SaveConfigResult["vsCodeSync"]) {
   return `Synced ${result.modelCount} model${result.modelCount === 1 ? "" : "s"} to VS Code.${created}${removed}`;
 }
 
-function titleForPage(page: Page) {
-  return {
-    application: "Application",
-    router: "Router",
-    usage: "Token Usage",
-    logs: "Runtime Logs",
-  }[page];
-}
-
 export default function App() {
-  const [page, setPage] = useState<Page>("application");
+  const [page, setPage] = useState<Page>("flow");
+  const [presetPickerOpen, setPresetPickerOpen] = useState(false);
   const [draft, setDraft] = useState<Draft>(defaultDraft);
   const [persistedDraft, setPersistedDraft] = useState<Draft>(defaultDraft);
   const [health, setHealth] = useState<HealthState | null>(null);
@@ -142,6 +135,7 @@ export default function App() {
   const [vendorEditorDraft, setVendorEditorDraft] = useState<VendorDraft | null>(null);
   const [vendorEditorOriginal, setVendorEditorOriginal] = useState<VendorDraft | null>(null);
   const [vendorEditorIsNew, setVendorEditorIsNew] = useState(false);
+  const [vendorEditorModelIndex, setVendorEditorModelIndex] = useState<number | null>(null);
   const [availableVendorModels, setAvailableVendorModels] = useState<string[]>([]);
   const [vendorModelsError, setVendorModelsError] = useState<{ field: string; message: string } | null>(null);
   const [restartRequired, setRestartRequired] = useState(false);
@@ -151,45 +145,9 @@ export default function App() {
   const [configChanged, setConfigChanged] = useState(false);
   const [dataDirState, setDataDirState] = useState<DataDirState | null>(null);
   const syncHashFromUrlRef = useRef<() => void>(() => {});
+  const pendingDiscardActionRef = useRef<(() => void) | null>(null);
   const vendorModelsRequestRef = useRef(0);
   const vendorModelsSourceKeyRef = useRef("");
-  const [railWidth, setRailWidth] = useState<number>(() => {
-    try {
-      const saved = localStorage.getItem(RAIL_STORAGE_KEY);
-      const parsed = saved ? parseInt(saved, 10) : NaN;
-      return Number.isFinite(parsed) ? Math.max(RAIL_MIN_WIDTH, Math.min(RAIL_MAX_WIDTH, parsed)) : RAIL_DEFAULT_WIDTH;
-    } catch {
-      return RAIL_DEFAULT_WIDTH;
-    }
-  });
-  const vendorsSectionRef = useRef<HTMLElement>(null);
-  const railWidthRef = useRef(railWidth);
-  railWidthRef.current = railWidth;
-
-  const commitRailWidth = useCallback((width: number) => {
-    setRailWidth(width);
-    try {
-      localStorage.setItem(RAIL_STORAGE_KEY, String(width));
-    } catch {
-      // 存储不可用时仅保留内存宽度，跳过持久化
-    }
-  }, []);
-
-  // 窗口变窄时把已保存的宽度收回容器可容纳范围，保证编辑区最小宽度
-  useEffect(() => {
-    const container = vendorsSectionRef.current;
-    if (!container || page !== "router") return;
-    const clampToContainer = () => {
-      const max = container.clientWidth - RAIL_SEPARATOR_WIDTH - EDITOR_MIN_WIDTH;
-      if (max < railWidthRef.current) {
-        setRailWidth(Math.max(RAIL_MIN_WIDTH, Math.round(max)));
-      }
-    };
-    clampToContainer();
-    const observer = new ResizeObserver(clampToContainer);
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, [page]);
 
   const notify = useCallback((message: string, kind: "info" | "error" = "info") => {
     if (!message) {
@@ -219,49 +177,6 @@ export default function App() {
     [notify],
   );
 
-  const handleRailDragStart = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    const container = vendorsSectionRef.current;
-    if (!container) return;
-    const containerRect = container.getBoundingClientRect();
-    const minW = RAIL_MIN_WIDTH;
-    const maxW = Math.min(RAIL_MAX_WIDTH, Math.max(minW, containerRect.width - RAIL_SEPARATOR_WIDTH - EDITOR_MIN_WIDTH));
-    document.body.style.cursor = "col-resize";
-    document.body.style.userSelect = "none";
-    const onMove = (ev: MouseEvent) => {
-      const w = Math.max(minW, Math.min(maxW, ev.clientX - containerRect.left));
-      setRailWidth(w);
-    };
-    const onUp = () => {
-      document.removeEventListener("mousemove", onMove);
-      document.removeEventListener("mouseup", onUp);
-      document.body.style.cursor = "";
-      document.body.style.userSelect = "";
-      commitRailWidth(railWidthRef.current);
-    };
-    document.addEventListener("mousemove", onMove);
-    document.addEventListener("mouseup", onUp);
-  }, [commitRailWidth]);
-
-  const handleRailSeparatorKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      const step = e.shiftKey ? 20 : 5;
-      let next: number | null = null;
-      if (e.key === "ArrowLeft") next = railWidthRef.current - step;
-      else if (e.key === "ArrowRight") next = railWidthRef.current + step;
-      else if (e.key === "Home") next = RAIL_MIN_WIDTH;
-      else if (e.key === "End") next = RAIL_MAX_WIDTH;
-      if (next === null) return;
-      e.preventDefault();
-      const container = vendorsSectionRef.current;
-      const max = container
-        ? Math.min(RAIL_MAX_WIDTH, Math.max(RAIL_MIN_WIDTH, container.clientWidth - RAIL_SEPARATOR_WIDTH - EDITOR_MIN_WIDTH))
-        : RAIL_MAX_WIDTH;
-      commitRailWidth(Math.max(RAIL_MIN_WIDTH, Math.min(max, next)));
-    },
-    [commitRailWidth],
-  );
-
   const endpoints = useMemo(() => endpointsFromDraft(draft), [draft]);
   const status = useMemo(() => getStatus(health), [health]);
   const routerValidation = useMemo(() => validateRouter(draft.router), [draft.router]);
@@ -272,7 +187,7 @@ export default function App() {
     loadOlderLogs,
     filterState: logsFilterState,
     updateFilterState: updateLogsFilterState,
-  } = useLogsController({ busy, run, active: page === "logs" });
+  } = useLogsController({ busy, run, active: page === "inspector" });
   const logVendorOptions = useMemo(() => draft.vendors.map((vendor) => vendor.name).filter((name): name is string => Boolean(name)), [draft.vendors]);
   const logModelOptions = useMemo(() => {
     const models = new Set<string>();
@@ -300,20 +215,23 @@ export default function App() {
   syncHashFromUrlRef.current = () => {
     if (typeof window === "undefined") return;
     const hash = window.location.hash.toLowerCase();
-    if (hash.includes("router")) {
-      setPage("router");
+    if (hash.includes("upstream") || hash.includes("vendor")) {
+      setPage("flow");
       if (draft.vendors.length > 0 && vendorEditorIndex === null) {
         openVendorEditor(0);
       }
-    } else if (hash.includes("usage")) {
+    } else if (hash.includes("usage") || hash.includes("analytics")) {
       closeVendorEditor();
-      setPage("usage");
-    } else if (hash.includes("logs")) {
+      setPage("analytics");
+    } else if (hash.includes("logs") || hash.includes("inspector")) {
       closeVendorEditor();
-      setPage("logs");
-    } else if (hash.includes("app") || hash === "#/") {
+      setPage("inspector");
+    } else if (hash.includes("app") || hash.includes("setting")) {
       closeVendorEditor();
       setPage("application");
+    } else if (hash.includes("router") || hash.includes("routing") || hash.includes("flow") || hash === "#/") {
+      closeVendorEditor();
+      setPage("flow");
     }
   };
 
@@ -372,16 +290,42 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (page === "logs") {
+    if (page === "inspector") {
       void run("logs", refreshLogs);
     }
-    if (page === "usage") {
+    if (page === "analytics") {
       void run("usage", refreshUsage);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page]);
 
-  async function loadState({ toastMessage = "" }: { toastMessage?: string } = {}) {
+  // Upstreams 三栏支持 Esc 逐级收起：先收起模型列，再收起供应商列回到满屏队列
+  useEffect(() => {
+    if (page !== "upstreams" || modal || presetPickerOpen) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) {
+        return;
+      }
+      if (document.querySelector('[role="listbox"]')) {
+        return;
+      }
+      if (vendorEditorModelIndex !== null) {
+        event.preventDefault();
+        setVendorEditorModelIndex(null);
+        return;
+      }
+      if (vendorEditorDraft !== null) {
+        event.preventDefault();
+        requestCloseVendorEditor();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
+  async function loadState({ toastMessage = "", keepPage }: { toastMessage?: string; keepPage?: Page } = {}) {
     let configLoaded = false;
     setBusy("load");
     try {
@@ -396,14 +340,34 @@ export default function App() {
       setRestartRequired(false);
       setConfigChanged(false);
       configLoaded = true;
-      if (typeof window !== "undefined" && (window.location.hash.toLowerCase().includes("router") || window.location.search.toLowerCase().includes("router"))) {
-        setPage("router");
-        if (loadedDraft.vendors.length > 0) {
-          const firstVendor = cloneVendor(loadedDraft.vendors[0]);
-          setVendorEditorIndex(0);
-          setVendorEditorDraft(firstVendor);
-          setVendorEditorOriginal(cloneVendor(firstVendor));
-          setVendorEditorIsNew(false);
+      if (typeof window !== "undefined") {
+        const hash = window.location.hash.toLowerCase();
+        const search = window.location.search.toLowerCase();
+        const wantsUpstream =
+          hash.includes("upstream") || hash.includes("vendor") || search.includes("upstream");
+        const targetPage: Page = keepPage
+          ? keepPage
+          : wantsUpstream
+            ? "upstreams"
+            : hash.includes("usage") || hash.includes("analytics")
+              ? "analytics"
+              : hash.includes("logs") || hash.includes("inspector")
+                ? "inspector"
+                : hash.includes("app") || hash.includes("setting") || search.includes("app")
+                  ? "application"
+                  : "flow";
+        setPage(targetPage);
+        if (targetPage === "upstreams") {
+          if (wantsUpstream && loadedDraft.vendors.length > 0) {
+            const firstVendor = cloneVendor(loadedDraft.vendors[0]);
+            setVendorEditorIndex(0);
+            setVendorEditorDraft(firstVendor);
+            setVendorEditorOriginal(cloneVendor(firstVendor));
+            setVendorEditorIsNew(false);
+            setVendorEditorModelIndex(null);
+          } else {
+            closeVendorEditor();
+          }
         }
       }
       if (toastMessage) {
@@ -423,6 +387,7 @@ export default function App() {
 
     if (configLoaded) {
       void refreshHealth({ silent: true, fast: true });
+      void refreshUsage().catch(() => null);
     }
   }
 
@@ -434,7 +399,7 @@ export default function App() {
     }
   }
 
-  async function requestChangeDataDir() {
+  async function pickNewDataDir() {
     await run("pickDataDir", async () => {
       const picked = await getDesktopApi().pickDataDir();
       if (!picked.canceled && picked.path) {
@@ -443,11 +408,19 @@ export default function App() {
     });
   }
 
+  function requestChangeDataDir() {
+    if (dataDirState?.isCustom) {
+      setModal({ type: "changeDataDirMenu" });
+      return;
+    }
+    void pickNewDataDir();
+  }
+
   function requestResetDataDir() {
     if (!dataDirState) {
       return;
     }
-    setModal({ type: "changeDataDir", target: dataDirState.defaultDataDir });
+    setModal({ type: "changeDataDir", target: dataDirState.defaultDataDir, isReset: true });
   }
 
   async function openDataDir() {
@@ -494,7 +467,7 @@ export default function App() {
     if (routerActive) {
       await restartRouter();
     }
-    await loadState();
+    await loadState({ keepPage: page });
     setConfigChanged(false);
   }
 
@@ -504,7 +477,7 @@ export default function App() {
       setHealth(result.health);
       setRestartRequired(false);
       notify(result.health?.ok ? "Router started." : result.error || result.health?.error || "Router failed to start.", result.health?.ok ? "info" : "error");
-      if (page === "logs") {
+      if (page === "inspector") {
         await refreshLogs();
       }
     });
@@ -516,7 +489,7 @@ export default function App() {
       setHealth(result.health);
       setRestartRequired(false);
       notify("Router stopped.");
-      if (page === "logs") {
+      if (page === "inspector") {
         await refreshLogs();
       }
     });
@@ -536,7 +509,7 @@ export default function App() {
       setHealth(result.health);
       setRestartRequired(false);
       notify(result.health?.ok ? "Router restarted." : result.error || result.health?.error || "Router failed to restart.", result.health?.ok ? "info" : "error");
-      if (page === "logs") {
+      if (page === "inspector") {
         await refreshLogs();
       }
     });
@@ -658,32 +631,56 @@ export default function App() {
     }
   }
 
-  function updateVendor(index: number, field: string, value: unknown) {
-    const nextVendor: VendorDraft = { ...draft.vendors[index], [field]: value };
-    if (field === "enabled" && value && validateVendor(nextVendor).hasErrors) {
+  function updateVendor(index: number, field: keyof VendorDraft, value: unknown) {
+    const prevSaved = draft.vendors[index];
+    if (!prevSaved) {
+      return;
+    }
+    const nextVendor: VendorDraft = { ...prevSaved, [field]: value };
+    const isEditingSelected = vendorEditorIndex === index && !vendorEditorIsNew && vendorEditorDraft !== null;
+    const candidateForValidation = isEditingSelected
+      ? { ...vendorEditorDraft, [field]: value }
+      : nextVendor;
+    if (field === "enabled" && value && validateVendor(candidateForValidation).hasErrors) {
       notify("Fix the red Vendor errors before enabling it.", "error");
       return;
     }
 
     const vendors = draft.vendors.map((vendor, vendorIndex) => (vendorIndex === index ? nextVendor : vendor));
     setDraft((current) => ({ ...current, vendors }));
-    void run("vendors", () => persistVendorList(vendors));
+
+    // 同步当前选中供应商的右侧编辑草稿与基线，避免左右双开关状态脱节
+    const prevDraftField = isEditingSelected ? vendorEditorDraft[field] : undefined;
+    const prevOriginalField = isEditingSelected && vendorEditorOriginal ? vendorEditorOriginal[field] : undefined;
+    if (isEditingSelected) {
+      setVendorEditorDraft((current) => (current ? { ...current, [field]: value } : current));
+      setVendorEditorOriginal((current) => (current ? { ...current, [field]: value } : current));
+    }
+
+    void run("vendors", async () => {
+      try {
+        await persistVendorList(vendors);
+      } catch (error) {
+        if (isEditingSelected) {
+          setVendorEditorDraft((current) => (current ? { ...current, [field]: prevDraftField } : current));
+          setVendorEditorOriginal((current) => (current ? { ...current, [field]: prevOriginalField } : current));
+        }
+        throw error;
+      }
+    });
   }
 
-  function addVendor() {
-    const vendor: VendorDraft = {
-      name: "new-vendor",
-      baseUrl: "https://example.com/v1",
-      models: [],
-      authentication: "none",
-      requestFormat: "chat-completions",
-      enabled: false,
-    };
+  function addVendorFromPreset(preset: VendorPreset | null) {
+    const existingNames = draft.vendors.map((v) => v.name || "").filter(Boolean);
+    const vendor = buildDraftFromPreset(preset, existingNames);
 
+    setPresetPickerOpen(false);
+    setPage("upstreams");
     setVendorEditorIndex(draft.vendors.length);
     setVendorEditorDraft(cloneVendor(vendor));
     setVendorEditorOriginal(cloneVendor(vendor));
     setVendorEditorIsNew(true);
+    setVendorEditorModelIndex(null);
     setShowVendorKey(false);
     clearVendorModelOptions();
   }
@@ -699,6 +696,13 @@ export default function App() {
     const vendors = draft.vendors.filter((_vendor, vendorIndex) => vendorIndex !== index);
     setDraft((current) => ({ ...current, vendors }));
     setModal(null);
+    if (vendorEditorIndex !== null && !vendorEditorIsNew) {
+      if (vendorEditorIndex === index) {
+        closeVendorEditor();
+      } else if (vendorEditorIndex > index) {
+        setVendorEditorIndex(vendorEditorIndex - 1);
+      }
+    }
     void run("vendors", () => persistVendorList(vendors, "Vendor deleted."));
   }
 
@@ -715,15 +719,29 @@ export default function App() {
 
     const vendors = arrayMove(draft.vendors, sourceIndex, targetIndex);
     setDraft((current) => ({ ...current, vendors }));
+    if (vendorEditorIndex !== null) {
+      if (vendorEditorIndex === sourceIndex) {
+        setVendorEditorIndex(targetIndex);
+      } else if (sourceIndex < vendorEditorIndex && targetIndex >= vendorEditorIndex) {
+        setVendorEditorIndex(vendorEditorIndex - 1);
+      } else if (sourceIndex > vendorEditorIndex && targetIndex <= vendorEditorIndex) {
+        setVendorEditorIndex(vendorEditorIndex + 1);
+      }
+    }
     void run("vendors", () => persistVendorList(vendors));
   }
 
-  function openVendorEditor(index: number) {
+  function openVendorEditor(index: number, focusModelId?: string) {
     const vendor = cloneVendor(draft.vendors[index]);
+    const models = getVendorModels(vendor);
+    const matchedIndex = focusModelId
+      ? models.findIndex((model) => String(model.id || "").trim() === focusModelId.trim())
+      : -1;
     setVendorEditorIndex(index);
     setVendorEditorDraft(vendor);
     setVendorEditorOriginal(cloneVendor(vendor));
     setVendorEditorIsNew(false);
+    setVendorEditorModelIndex(matchedIndex >= 0 ? matchedIndex : null);
     setShowVendorKey(false);
     clearVendorModelOptions();
   }
@@ -733,6 +751,7 @@ export default function App() {
     setVendorEditorDraft(null);
     setVendorEditorOriginal(null);
     setVendorEditorIsNew(false);
+    setVendorEditorModelIndex(null);
     setShowVendorKey(false);
     clearVendorModelOptions();
   }
@@ -766,10 +785,12 @@ export default function App() {
   }
 
   function addVendorEditorModel() {
+    const nextIndex = getVendorModels(vendorEditorDraft).length;
     setVendorEditorDraft((current) => ({
       ...current,
       models: [...getVendorModels(current), { id: "", enabled: true }],
     }));
+    setVendorEditorModelIndex(nextIndex);
   }
 
   async function loadVendorModels(
@@ -895,6 +916,11 @@ export default function App() {
       const models = getVendorModels(current).filter((_model, index) => index !== modelIndex);
       return { ...current, models };
     });
+    setVendorEditorModelIndex((curr) => {
+      if (curr === null) return null;
+      if (curr === modelIndex) return null;
+      return curr > modelIndex ? curr - 1 : curr;
+    });
   }
 
   function requestRemoveVendorEditorModel(modelIndex: number) {
@@ -932,12 +958,15 @@ export default function App() {
       setVendorEditorDraft(persistedVendor);
       setVendorEditorOriginal(cloneVendor(persistedVendor));
       setVendorEditorIsNew(false);
+      setVendorEditorModelIndex((curr) => (curr !== null && curr >= getVendorModels(persistedVendor).length ? null : curr));
       notify(configSaveMessage(saveResult, "Vendor saved to config.json."));
     });
   }
 
   function revertVendorEditor() {
-    setVendorEditorDraft(cloneVendor(vendorEditorOriginal) ?? null);
+    const reverted = cloneVendor(vendorEditorOriginal) ?? null;
+    setVendorEditorDraft(reverted);
+    setVendorEditorModelIndex((curr) => (curr !== null && curr >= getVendorModels(reverted).length ? null : curr));
     notify("Vendor changes reverted.");
   }
 
@@ -1012,233 +1041,195 @@ export default function App() {
     await getDesktopApi().quitAndStop();
   }
 
-  function navigateTo(target: PageId) {
-    if (target === "router" && draft.vendors.length > 0) {
-      openVendorEditor(0);
-    } else {
-      closeVendorEditor();
+  function performWithDirtyGuard(action: () => void) {
+    if (page === "upstreams" && (vendorEditorDirty || vendorEditorIsNew)) {
+      pendingDiscardActionRef.current = action;
+      setModal({ type: "discardVendor" });
+      return;
     }
-    setPage(target);
+    action();
+  }
+
+  function openUpstreamsPage(preferredIndex = 0, focusModelId?: string) {
+    setPage("upstreams");
+    if (draft.vendors.length === 0) {
+      closeVendorEditor();
+      return;
+    }
+    const boundedIndex = Math.max(0, Math.min(preferredIndex, draft.vendors.length - 1));
+    openVendorEditor(boundedIndex, focusModelId);
+  }
+
+  function requestSelectVendor(index: number, focusModelId?: string) {
+    if (index === vendorEditorIndex && !vendorEditorIsNew) {
+      if (focusModelId) {
+        const models = getVendorModels(vendorEditorDraft);
+        const matchedIndex = models.findIndex((m) => String(m.id || "").trim() === focusModelId.trim());
+        setVendorEditorModelIndex(matchedIndex >= 0 ? matchedIndex : null);
+      } else if (vendorEditorModelIndex !== null) {
+        setVendorEditorModelIndex(null);
+      }
+      return;
+    }
+    performWithDirtyGuard(() => openVendorEditor(index, focusModelId));
+  }
+
+  function requestCloseVendorEditor() {
+    performWithDirtyGuard(() => closeVendorEditor());
+  }
+
+  function requestOpenPresetPicker(preset: VendorPreset | null) {
+    performWithDirtyGuard(() => {
+      if (preset) {
+        addVendorFromPreset(preset);
+      } else {
+        setPresetPickerOpen(true);
+      }
+    });
+  }
+
+  function navigateTo(target: PageId) {
+    if (target === page) {
+      return;
+    }
+    performWithDirtyGuard(() => {
+      closeVendorEditor();
+      setPage(target);
+    });
+  }
+
+  function confirmDiscardVendorDrawer() {
+    const pending = pendingDiscardActionRef.current;
+    pendingDiscardActionRef.current = null;
+    setModal(null);
+    closeVendorEditor();
+    pending?.();
+  }
+
+  async function copyModelIdQuick(modelId: string) {
+    await getDesktopApi().writeClipboard(modelId);
+    notify(`Copied model ID: ${modelId}`);
   }
 
   const activePage: PageId = page;
+  const vendorEditorDirty = useMemo(
+    () => Boolean(vendorEditorDraft && vendorEditorOriginal && JSON.stringify(vendorEditorDraft) !== JSON.stringify(vendorEditorOriginal)),
+    [vendorEditorDraft, vendorEditorOriginal],
+  );
+  const vendorModelOptions = useMemo(
+    () => (vendorEditorDraft ? getVendorModelOptions(vendorEditorDraft, availableVendorModels) : []),
+    [vendorEditorDraft, availableVendorModels],
+  );
+
   return (
-    <div className="app-shell flex h-screen overflow-hidden">
-      <div className="hidden h-full shrink-0 md:block">
-        <Sidebar
-          appName={appName}
-          page={activePage}
-          onNavigate={navigateTo}
-          status={status}
-          restartRequired={restartRequired}
-          routerActive={routerActive}
-          busy={busy}
-          updateState={updateState}
-          onCheckUpdate={checkAppUpdate}
-          onDownloadUpdate={downloadAppUpdate}
-          onInstallUpdate={installAppUpdate}
-          onToggleRouter={toggleRouter}
-          onRestartRouter={restartRouter}
-        />
-      </div>
+    <div className="app-shell flex h-screen flex-col overflow-hidden">
+      <SchemeBTopChrome
+        appName={appName}
+        appVersion={appVersion}
+        page={activePage}
+        onNavigate={navigateTo}
+        status={status}
+        restartRequired={restartRequired}
+        routerActive={routerActive}
+        configChanged={configChanged}
+        busy={busy}
+        updateState={updateState}
+        onCheckUpdate={checkAppUpdate}
+        onDownloadUpdate={downloadAppUpdate}
+        onInstallUpdate={installAppUpdate}
+        onReloadConfig={() => setModal({ type: "reloadConfig" })}
+        onDismissConfigChanged={() => setConfigChanged(false)}
+        onToggleRouter={toggleRouter}
+        onRestartRouter={restartRouter}
+      />
 
-      <main className="inset-canvas m-2 ml-0 flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/70 bg-canvas shadow-card">
-        <header className="canvas-header shrink-0 border-b border-border/60">
-          <div className="flex items-center justify-between px-8 py-3">
-            {vendorEditorDraft ? (
-              <h1 className="flex min-w-0 items-center gap-2 text-xl font-bold tracking-tight">
-                <Layers size={17} className="shrink-0 text-primary" aria-hidden="true" />
-                <span className="truncate">{vendorEditorDraft.name || "Vendor Settings"}</span>
-              </h1>
-            ) : (
-              <h1 className="text-xl font-bold tracking-tight">{titleForPage(page)}</h1>
-            )}
-            <div className="flex min-w-0 items-center gap-2">
-              {configChanged && (
-                <div
-                  role="alert"
-                  className="flex h-8 shrink-0 items-center gap-2 rounded-full border border-warning/35 bg-muted/40 pl-3 pr-1.5 text-xs text-warning"
-                >
-                  <FileWarning size={14} className="shrink-0" />
-                  <span className="truncate">Config changed on disk</span>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    className="h-6 rounded-full px-2 text-xs"
-                    onClick={() => setModal({ type: "reloadConfig" })}
-                  >
-                    {routerActive ? "Restart" : "Reload"}
-                  </Button>
-                  <button
-                    type="button"
-                    aria-label="Dismiss"
-                    className="rounded-full p-1 opacity-60 transition hover:opacity-100"
-                    onClick={() => setConfigChanged(false)}
-                  >
-                    <X size={12} />
-                  </button>
-                </div>
-              )}
-              {vendorEditorDraft && (
-                <>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={requestRevertVendorEditor}
-                    title="Revert unsaved changes"
-                  >
-                    <Undo2 size={14} />
-                    Revert
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => void saveVendorEditor()}
-                    disabled={busy === "save"}
-                    title="Save vendor"
-                  >
-                    <Save size={14} />
-                    Save
-                  </Button>
-                </>
-              )}
-          </div>
-          </div>
-        </header>
-
-        <div className="flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-[1280px] px-8 py-6">
-          {page === "router" && (
-            <motion.section
-              aria-label="Router endpoints"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.18, ease: "easeOut" }}
-              className="mb-4 grid grid-cols-1 gap-3"
-            >
-              <EndpointRow label="Chat Completions" endpoint={endpoints.chatCompletions} onCopy={(endpoint, label) => void copyEndpoint(endpoint, label)} />
-              <EndpointRow label="Responses" endpoint={endpoints.responses} onCopy={(endpoint, label) => void copyEndpoint(endpoint, label)} />
-            </motion.section>
-          )}
-
+      <main className="flex min-w-0 min-h-0 flex-1 flex-col overflow-hidden border-t border-border/80 bg-canvas">
+        <div
+          className={
+            page === "inspector" || page === "upstreams"
+              ? "flex min-h-0 flex-1 flex-col overflow-hidden"
+              : "flex-1 overflow-y-auto"
+          }
+        >
           <AnimatePresence mode="wait">
             <motion.div
               key={page}
-              initial={{ opacity: 0, y: 10 }}
+              initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.16, ease: "easeOut" }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.14, ease: "easeOut" }}
+              className={page === "inspector" || page === "upstreams" ? "flex min-h-0 flex-1 flex-col" : "w-full"}
             >
-              {page === "application" && (
-                <AppSettingsPage
-                  app={draft.app}
-                  appVersion={appVersion}
-                  updateState={updateState}
-                  onSetAppSetting={setAppSetting}
-                  onSyncNow={syncVsCodeModelsNow}
-                  onCheckUpdate={checkAppUpdate}
-                  onDownloadUpdate={downloadAppUpdate}
-                  onInstallUpdate={installAppUpdate}
-                  dataDirState={dataDirState}
-                  onChangeDataDir={() => void requestChangeDataDir()}
-                  onOpenDataDir={() => void openDataDir()}
-                  onResetDataDir={requestResetDataDir}
+              {page === "flow" && (
+                <FlowPage
+                  draft={draft}
+                  persistedRouter={persistedDraft.router}
+                  endpoints={endpoints}
+                  health={health}
+                  usage={usage}
+                  routerActive={routerActive}
+                  showRouterKey={showRouterKey}
+                  validation={routerValidation}
+                  editingVendorIndex={vendorEditorIndex}
                   busy={busy}
+                  onSetShowRouterKey={setShowRouterKey}
+                  onUpdateRouter={updateRouter}
+                  onSaveRouter={saveRouter}
+                  onCopyRouterApiKey={copyRouterApiKey}
+                  onCopyEndpoint={(endpoint, label) => void copyEndpoint(endpoint, label)}
+                  onCopyModelId={(modelId) => void copyModelIdQuick(modelId)}
+                  onSyncVsCodeNow={syncVsCodeModelsNow}
+                  onOpenVendorDrawer={(index, focusModelId) => openUpstreamsPage(index, focusModelId)}
+                  onAddWithPreset={(preset) => requestOpenPresetPicker(preset)}
+                  onToggleSyncVsCode={(enabled) => void setAppSetting("syncVsCodeModels", enabled)}
+                  onNavigateUpstreams={() => navigateTo("upstreams")}
                 />
               )}
-              {page === "router" && (
-                <div className="flex flex-col gap-4">
-                  <RouterPage
-                    draft={draft}
-                    onUpdateRouter={updateRouter}
-                    showRouterKey={showRouterKey}
-                    onSetShowRouterKey={setShowRouterKey}
-                    onCopyRouterApiKey={copyRouterApiKey}
-                    onSaveRouter={saveRouter}
-                    busy={busy}
-                    validation={routerValidation}
-                  />
-                  <section
-                    ref={vendorsSectionRef}
-                    aria-label="Vendors"
-                    style={{ "--rail-width": `${railWidth}px` } as React.CSSProperties}
-                    className="grid grid-cols-1 overflow-hidden rounded-xl border border-border bg-card/40 xl:grid-cols-[var(--rail-width)_4px_minmax(0,1fr)]"
-                  >
-                    <div className="border-b border-border bg-muted/20 xl:border-b-0">
-                      <VendorsRail
-                        vendors={draft.vendors}
-                        selectedIndex={vendorEditorIndex}
-                        hasUnsavedNew={vendorEditorIsNew}
-                        unsavedName={vendorEditorDraft?.name ?? ""}
-                        onAddVendor={addVendor}
-                        onRemoveVendor={removeVendor}
-                        onReorderVendors={reorderVendors}
-                        onSelectVendor={openVendorEditor}
-                        onEnableChange={(index, enabled) => updateVendor(index, "enabled", enabled)}
-                        busy={busy === "vendors"}
-                      />
-                    </div>
-                    <div
-                      className="hidden w-1 cursor-col-resize bg-border transition-colors hover:bg-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 xl:block"
-                      onMouseDown={handleRailDragStart}
-                      onKeyDown={handleRailSeparatorKeyDown}
-                      role="separator"
-                      aria-orientation="vertical"
-                      aria-label="Resize vendor list"
-                      aria-valuemin={RAIL_MIN_WIDTH}
-                      aria-valuemax={RAIL_MAX_WIDTH}
-                      aria-valuenow={railWidth}
-                      aria-valuetext={`${railWidth}px`}
-                      tabIndex={0}
-                    />
-                    <div className="min-w-0 p-5">
-                      {vendorEditorDraft ? (
-                        <VendorEditorPage
-                          vendor={vendorEditorDraft}
-                          onUpdateVendor={updateVendorEditor}
-                          onUpdateVendorModel={updateVendorEditorModel}
-                          onAddVendorModel={addVendorEditorModel}
-                          onAddAllVendorModels={() => void openAddVendorModelsDialog()}
-                          onRemoveVendorModel={requestRemoveVendorEditorModel}
-                          availableModels={availableVendorModels}
-                          vendorModelsError={vendorModelsError}
-                          onRefreshVendorModels={refreshVendorModels}
-                          onLoadVendorModelsOnSelect={loadVendorModelsOnSelect}
-                          showVendorKey={showVendorKey}
-                          onSetShowVendorKey={setShowVendorKey}
-                          onCopyVendorApiKey={copyVendorApiKey}
-                          onSaveVendor={saveVendorEditor}
-                          onRevertVendor={requestRevertVendorEditor}
-                          onOpenRepo={openRepo}
-                          busy={busy}
-                        />
-                      ) : (
-                        <div className="flex h-full min-h-[420px] flex-col items-center justify-center gap-2 text-muted-foreground">
-                          <Server size={22} className="opacity-50" aria-hidden="true" />
-                          <p className="text-sm">Select a vendor to edit its settings</p>
-                          <Button variant="outline" size="sm" onClick={addVendor}>
-                            <Plus size={14} />
-                            Add vendor
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  </section>
-                </div>
+
+              {page === "upstreams" && (
+                <UpstreamsPage
+                  vendors={draft.vendors}
+                  health={health}
+                  selectedVendorIndex={vendorEditorIndex}
+                  editorDraft={vendorEditorDraft}
+                  isEditorDirty={vendorEditorDirty}
+                  isEditorNew={vendorEditorIsNew}
+                  selectedModelIndex={vendorEditorModelIndex}
+                  vendorModelOptions={vendorModelOptions}
+                  vendorModelsError={vendorModelsError}
+                  showVendorKey={showVendorKey}
+                  busy={busy}
+                  onSelectVendor={requestSelectVendor}
+                  onCloseVendor={requestCloseVendorEditor}
+                  onEnableVendorChange={(index, enabled) => updateVendor(index, "enabled", enabled)}
+                  onRemoveVendor={removeVendor}
+                  onReorderVendors={reorderVendors}
+                  onAddWithPreset={(preset) => requestOpenPresetPicker(preset)}
+                  onSelectModel={setVendorEditorModelIndex}
+                  onUpdateVendor={updateVendorEditor}
+                  onUpdateVendorModel={updateVendorEditorModel}
+                  onAddVendorModel={addVendorEditorModel}
+                  onAddAllVendorModels={() => void openAddVendorModelsDialog()}
+                  onRemoveVendorModel={requestRemoveVendorEditorModel}
+                  onRefreshVendorModels={refreshVendorModels}
+                  onLoadVendorModelsOnSelect={loadVendorModelsOnSelect}
+                  onSetShowVendorKey={setShowVendorKey}
+                  onCopyVendorApiKey={copyVendorApiKey}
+                  onSaveVendor={saveVendorEditor}
+                  onRevertVendor={requestRevertVendorEditor}
+                />
               )}
-              {page === "usage" && <UsagePage usage={usage} onRefreshUsage={(options) => void run("usage", () => refreshUsage(options))} busy={busy} />}
-              {page === "logs" && (
+
+              {page === "analytics" && (
+                <UsagePage usage={usage} onRefreshUsage={(options) => void run("usage", () => refreshUsage(options))} busy={busy} />
+              )}
+
+              {page === "inspector" && (
                 <LogsPage
                   logs={logs}
+                  routerActive={routerActive}
                   onRefreshLogs={() => run("logs", refreshLogs)}
                   onLoadOlderLogs={loadOlderLogs}
-                  onOpenLog={() => run("openLog", async () => {
-                    const result = await getDesktopApi().openLog();
-                    if (!result.ok) notify("Could not open the log file.", "error");
-                  })}
-                  onOpenConfig={() => run("openConfig", async () => {
-                    const result = await getDesktopApi().openConfig();
-                    if (!result.ok) notify("Could not open the config file.", "error");
-                  })}
                   busy={busy}
                   filterState={logsFilterState}
                   onFilterChange={updateLogsFilterState}
@@ -1246,11 +1237,33 @@ export default function App() {
                   modelOptions={logModelOptions}
                 />
               )}
+
+              {page === "application" && (
+                <AppSettingsPage
+                  app={draft.app}
+                  appVersion={appVersion}
+                  updateState={updateState}
+                  onSetAppSetting={setAppSetting}
+                  onCheckUpdate={checkAppUpdate}
+                  onDownloadUpdate={downloadAppUpdate}
+                  onInstallUpdate={installAppUpdate}
+                  onOpenRepo={() => void openRepo()}
+                  dataDirState={dataDirState}
+                  onChangeDataDir={requestChangeDataDir}
+                  onOpenDataDir={() => void openDataDir()}
+                  busy={busy}
+                />
+              )}
             </motion.div>
           </AnimatePresence>
-          </div>
         </div>
       </main>
+
+      <VendorPresetDialog
+        open={presetPickerOpen}
+        onOpenChange={setPresetPickerOpen}
+        onSelectPreset={addVendorFromPreset}
+      />
 
       <Dialog open={modal?.type === "delete"} onOpenChange={(open) => { if (!open) setModal(null); }}>
         <DialogContent>
@@ -1310,6 +1323,40 @@ export default function App() {
         </DialogContent>
       </Dialog>
 
+      <Dialog
+        open={modal?.type === "discardVendor"}
+        onOpenChange={(open) => {
+          if (!open) {
+            pendingDiscardActionRef.current = null;
+            setModal(null);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Discard unsaved changes?</DialogTitle>
+            <DialogDescription>
+              Leaving or switching provider will discard unsaved edits to{" "}
+              {vendorEditorDraft?.name || "this provider"}.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                pendingDiscardActionRef.current = null;
+                setModal(null);
+              }}
+            >
+              Keep editing
+            </Button>
+            <Button variant="destructive" onClick={confirmDiscardVendorDrawer}>
+              Discard
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={modal?.type === "enableThinking"} onOpenChange={(open) => { if (!open) setModal(null); }}>
         <DialogContent>
           <DialogHeader>
@@ -1348,13 +1395,52 @@ export default function App() {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={modal?.type === "changeDataDirMenu"} onOpenChange={(open) => { if (!open) setModal(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Change data directory</DialogTitle>
+            <DialogDescription>
+              Choose a new folder for config, logs, and usage data, or restore the default location.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-2 text-xs">
+            <div className="rounded-md border border-border bg-muted/35 px-3 py-2">
+              <span className="block text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">Current</span>
+              <span className="mt-0.5 block break-all font-mono text-foreground">{dataDirState?.dataDir || ""}</span>
+            </div>
+            <div className="rounded-md border border-border bg-muted/35 px-3 py-2">
+              <span className="block text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">Default</span>
+              <span className="mt-0.5 block break-all font-mono text-muted-foreground">{dataDirState?.defaultDataDir || ""}</span>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setModal(null)}>
+              Cancel
+            </Button>
+            <Button variant="outline" onClick={requestResetDataDir}>
+              Restore default
+            </Button>
+            <Button
+              onClick={() => {
+                setModal(null);
+                void pickNewDataDir();
+              }}
+            >
+              Choose folder…
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={modal?.type === "changeDataDir"} onOpenChange={(open) => { if (!open) setModal(null); }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Move the data directory</DialogTitle>
+            <DialogTitle>
+              {modal?.type === "changeDataDir" && modal.isReset ? "Restore default data directory" : "Move the data directory"}
+            </DialogTitle>
             <DialogDescription>
-              Heimdall will stop the Router, copy the config, logs and usage data to the new
-              location, then restart from there.
+              Heimdall will stop the Router, copy the config, logs and usage data to the
+              destination, then restart from there.
             </DialogDescription>
           </DialogHeader>
           <p className="break-all rounded-md border border-border bg-muted/40 px-3 py-2 font-mono text-[12px]">
@@ -1400,7 +1486,7 @@ export default function App() {
         </DialogContent>
       </Dialog>
 
-      <Toaster />
+      <Toaster theme={draft.app.theme} />
     </div>
   );
 }
