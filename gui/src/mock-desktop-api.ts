@@ -144,10 +144,12 @@ const health = (): HealthState => {
     const vendors = config.vendors
       .filter((vendor) => vendor.enabled)
       .map((vendor, index) => ({
+        name: vendor.name,
         priority: index,
+        enabled: vendor.enabled,
         models: vendor.models
           .filter((model) => model.enabled)
-          .map((model) => ({ id: model.id, circuit: { state: "closed" } })),
+          .map((model) => ({ id: model.id, enabled: model.enabled, circuit: { state: "closed" } })),
       }));
     return {
       ok: true,
@@ -180,16 +182,113 @@ const vscodeSync = () => ({
   removedCount: 0,
 });
 
-const emptyPeriod = () => ({
-  totalTokens: 0,
-  inputTokens: 0,
-  cachedInputTokens: 0,
-  outputTokens: 0,
-  requestCount: 0,
-  usageCoverage: 0,
-  priceCoverage: 0,
-  costs: [],
-});
+const buildMockUsageSummary = (options?: { vendor?: string; model?: string }): UsageSummary => {
+  const vendorFilter = String(options?.vendor || "").trim();
+  const modelFilter = String(options?.model || "").trim();
+  const vendors = ["DeepSeek Official", "Qwen DashScope", "Demo (Pricing Demo)"];
+  const models = ["deepseek-chat", "qwen3.8-max-0902", "deepseek-reasoner", "gpt-5-mini"];
+
+  const now = new Date();
+  const daily = Array.from({ length: 30 }, (_, i) => {
+    const date = new Date(now);
+    date.setDate(now.getDate() - (29 - i));
+    const dateKey = date.toISOString().slice(0, 10);
+    const wave = 0.65 + ((i * 7) % 10) * 0.08;
+    const byModel = [
+      { name: "deepseek-chat", vendor: "DeepSeek Official", tokens: Math.round(180000 * wave), cost: 0.08 * wave },
+      { name: "qwen3.8-max-0902", vendor: "Qwen DashScope", tokens: Math.round(62000 * wave), cost: 0.24 * wave },
+      { name: "deepseek-reasoner", vendor: "DeepSeek Official", tokens: Math.round(28000 * wave), cost: 0.06 * wave },
+      { name: "gpt-5-mini", vendor: "Demo (Pricing Demo)", tokens: Math.round(11000 * wave), cost: 0.02 * wave },
+    ].filter((m) => (!vendorFilter || m.vendor === vendorFilter) && (!modelFilter || m.name === modelFilter));
+    const totalTokens = byModel.reduce((s, m) => s + m.tokens, 0);
+    const inputTokens = Math.round(totalTokens * 0.76);
+    const outputTokens = totalTokens - inputTokens;
+    const costAmount = Number(byModel.reduce((s, m) => s + m.cost, 0).toFixed(4));
+    return {
+      date: dateKey,
+      totalTokens,
+      inputTokens,
+      cachedInputTokens: Math.round(inputTokens * 0.35),
+      outputTokens,
+      requestCount: Math.max(1, byModel.length * 4),
+      costs: costAmount > 0 ? [{ currency: "USD", amount: costAmount }] : [],
+      models: byModel.map((m) => ({ name: m.name, totalTokens: m.tokens })),
+    };
+  });
+
+  const sumSlice = (slice: typeof daily) => {
+    const totalTokens = slice.reduce((s, d) => s + d.totalTokens, 0);
+    const inputTokens = slice.reduce((s, d) => s + d.inputTokens, 0);
+    const cachedInputTokens = slice.reduce((s, d) => s + (d.cachedInputTokens || 0), 0);
+    const outputTokens = slice.reduce((s, d) => s + d.outputTokens, 0);
+    const requestCount = slice.reduce((s, d) => s + (d.requestCount || 0), 0);
+    const amount = Number(slice.reduce((s, d) => s + (d.costs[0]?.amount || 0), 0).toFixed(4));
+    return {
+      totalTokens,
+      inputTokens,
+      cachedInputTokens,
+      outputTokens,
+      requestCount,
+      usageCoverage: totalTokens > 0 ? 1 : 0,
+      priceCoverage: amount > 0 ? 1 : 0,
+      costs: amount > 0 ? [{ currency: "USD", amount }] : [],
+    };
+  };
+
+  const month = sumSlice(daily);
+  const vendorGroups = [
+    { name: "DeepSeek Official", totalTokens: Math.round(month.totalTokens * 0.64), cost: 0.68, reqs: 192 },
+    { name: "Qwen DashScope", totalTokens: Math.round(month.totalTokens * 0.28), cost: 1.44, reqs: 84 },
+    { name: "Demo (Pricing Demo)", totalTokens: Math.round(month.totalTokens * 0.08), cost: 0.14, reqs: 36 },
+  ]
+    .filter((v) => !vendorFilter || v.name === vendorFilter)
+    .map((v) => ({
+      name: v.name,
+      totalTokens: v.totalTokens,
+      inputTokens: Math.round(v.totalTokens * 0.76),
+      cachedInputTokens: Math.round(v.totalTokens * 0.24),
+      outputTokens: Math.round(v.totalTokens * 0.24),
+      requestCount: v.reqs,
+      usageCoverage: 1,
+      priceCoverage: 1,
+      costs: v.totalTokens > 0 ? [{ currency: "USD", amount: v.cost }] : [],
+    }));
+
+  const modelGroups = [
+    { name: "deepseek-chat", vendor: "DeepSeek Official", share: 0.54, cost: 0.51, reqs: 150 },
+    { name: "qwen3.8-max-0902", vendor: "Qwen DashScope", share: 0.28, cost: 1.44, reqs: 84 },
+    { name: "deepseek-reasoner", vendor: "DeepSeek Official", share: 0.1, cost: 0.17, reqs: 42 },
+    { name: "gpt-5-mini", vendor: "Demo (Pricing Demo)", share: 0.08, cost: 0.14, reqs: 36 },
+  ]
+    .filter((m) => (!vendorFilter || m.vendor === vendorFilter) && (!modelFilter || m.name === modelFilter))
+    .map((m) => {
+      const total = Math.round(month.totalTokens * m.share);
+      return {
+        name: m.name,
+        totalTokens: total,
+        inputTokens: Math.round(total * 0.76),
+        cachedInputTokens: Math.round(total * 0.24),
+        outputTokens: Math.round(total * 0.24),
+        requestCount: m.reqs,
+        usageCoverage: 1,
+        priceCoverage: 1,
+        costs: total > 0 ? [{ currency: "USD", amount: m.cost }] : [],
+      };
+    });
+
+  return {
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "local",
+    filters: { vendor: vendorFilter, model: modelFilter, vendors, models },
+    periods: {
+      day: sumSlice(daily.slice(-1)),
+      week: sumSlice(daily.slice(-7)),
+      month,
+    },
+    daily,
+    vendors: vendorGroups,
+    models: modelGroups,
+  };
+};
 
 const idleUpdateState = () => ({
   status: "idle",
@@ -296,11 +395,7 @@ if (!hasRealPreload) {
         hasMore: start > 0,
       };
     },
-    readUsageSummary: async (): Promise<UsageSummary> => ({
-      filters: { vendor: "", model: "", vendors: [], models: [] },
-      periods: { day: emptyPeriod(), week: emptyPeriod(), month: emptyPeriod() },
-      daily: [],
-    }),
+    readUsageSummary: async (options): Promise<UsageSummary> => buildMockUsageSummary(options),
     loadPricingCache: async () => ({ ok: false, data: null }),
     loadModelInfoCache: async () => ({ ok: false, data: null }),
     openConfig: async () => ({ ok: true }),

@@ -1,7 +1,7 @@
 import { getVendorModels, type ConfigVendorInput, type Draft, type PricingMode, type VendorDraft, type VendorModelDraft, type VendorModelVsCodeDraft, type VendorModelVsCodeModelCache } from "./config-draft.ts";
 import { getCatalogPriceView, isPricingCatalogKey, PRICING_CATALOG_KEYS } from "../../src/usage.ts";
 import { getModelInfo, type ModelInfo } from "../../src/model-info.ts";
-import type { LogEntry, LogFilter, Tone, VendorHealth } from "./types.ts";
+import type { HealthState, LogEntry, LogFilter, Tone, VendorHealth } from "./types.ts";
 
 export interface FieldIssue {
   tone: "error" | "warning";
@@ -105,10 +105,44 @@ export function validateRouter(router: Draft["router"]): ValidationResult {
     addError("port", portError);
   }
 
+  if (router.host !== undefined && !String(router.host).trim()) {
+    addError("host", "Host is required.");
+  }
+
+  if (router.requestTimeoutMs !== undefined) {
+    const timeoutError = validateInteger(router.requestTimeoutMs, "Request timeout", { min: 100, max: 3600000 });
+    if (timeoutError) {
+      addError("requestTimeoutMs", timeoutError);
+    }
+  }
+
+  if (router.maxBodyMb !== undefined) {
+    const rawMb = String(router.maxBodyMb).trim();
+    const mb = Number(rawMb);
+    if (!rawMb || !Number.isFinite(mb) || mb < 0.001) {
+      addError("maxBodyMb", "Max body size must be a positive number (MB).");
+    }
+  }
+
+  if (router.fallbackStatusCodesText !== undefined) {
+    const codesText = String(router.fallbackStatusCodesText).trim();
+    const parts = codesText.split(",").map((s) => s.trim()).filter(Boolean);
+    if (!parts.length) {
+      addError("fallbackStatusCodesText", "At least one fallback status code is required.");
+    } else {
+      const parsed = parts.map(Number);
+      if (parsed.some((c) => !Number.isInteger(c) || c < 100 || c > 599)) {
+        addError("fallbackStatusCodesText", "Fallback status codes must be integers between 100 and 599.");
+      } else if (new Set(parsed).size !== parsed.length) {
+        addError("fallbackStatusCodesText", "Fallback status codes must be unique.");
+      }
+    }
+  }
+
   return { errors, warnings: [], fields, hasErrors: errors.length > 0, firstError: errors[0] || "" };
 }
 
-export function endpointsFromDraft(draft: Draft): { chatCompletions: string; responses: string } {
+export function endpointsFromDraft(draft: Draft): { chatCompletions: string; responses: string; embeddings: string } {
   const rawHost = draft.router.host.trim() || "127.0.0.1";
   const host = rawHost.includes(":") && !rawHost.startsWith("[") ? `[${rawHost}]` : rawHost;
   const port = numberValue(draft.router.port, 4000);
@@ -116,6 +150,7 @@ export function endpointsFromDraft(draft: Draft): { chatCompletions: string; res
   return {
     chatCompletions: `${baseUrl}/chat/completions`,
     responses: `${baseUrl}/responses`,
+    embeddings: `${baseUrl}/embeddings`,
   };
 }
 
@@ -268,6 +303,38 @@ export function buildBulkVendorModels(modelIds: string[]): VendorModelDraft[] {
     rows.push(row);
   }
   return rows;
+}
+
+export function findVendorHealth(
+  health: HealthState | null | undefined,
+  vendor: VendorLike,
+  index: number,
+): VendorHealth | undefined {
+  const vendors = health?.ok && Array.isArray(health.body?.vendors) ? health.body.vendors : [];
+  if (!vendors.length) {
+    return undefined;
+  }
+  return vendors.find((item) => item.priority === index) ?? (vendor?.name ? vendors.find((item) => item.name === vendor.name) : undefined);
+}
+
+export function resolveVendorTargetPreview(vendor: VendorLike): string {
+  const baseUrl = String(vendor?.baseUrl || "").trim().replace(/\/+$/, "");
+  if (!baseUrl) {
+    return "";
+  }
+  const format = vendor?.requestFormat || "chat-completions";
+  if (format === "custom") {
+    return baseUrl;
+  }
+  const customPath =
+    format === "responses"
+      ? String(vendor?.responsesPath || "").trim()
+      : format === "embeddings"
+        ? String(vendor?.embeddingsPath || "").trim()
+        : String(vendor?.chatCompletionsPath || "").trim();
+  const suffix = customPath || (format === "responses" ? "/responses" : format === "embeddings" ? "/embeddings" : "/chat/completions");
+  const normalizedSuffix = suffix.startsWith("/") ? suffix : `/${suffix}`;
+  return `${baseUrl}${normalizedSuffix}`;
 }
 
 export function getVendorCircuitSummary(vendorHealth: VendorHealth | undefined): { tone: Tone; label: string } | null {
