@@ -4,7 +4,7 @@ import type { RemotePricingData } from "./usage.ts";
 
 export const BUILTIN_PRICING_DATA: RemotePricingData = {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-05",
+  "updatedAt": "2026-12-11",
   "catalogs": {
     "openai": {
       "sourceUrl": "https://developers.openai.com/api/docs/pricing",
@@ -832,7 +832,7 @@ export const BUILTIN_PRICING_DATA: RemotePricingData = {
     },
     "minimax": {
       "sourceUrl": "https://platform.minimaxi.com/document/pricing",
-      "updatedAt": "2026-12-05",
+      "updatedAt": "2026-12-11",
       "models": {
         "MiniMax-M3.1-Flash": {
           "currency": "CNY",
@@ -870,6 +870,12 @@ export const BUILTIN_PRICING_DATA: RemotePricingData = {
           "outputPerMillion": 23
         },
         "MiniMax-M4": {
+          "currency": "CNY",
+          "inputPerMillion": 5,
+          "cachedInputPerMillion": 0.3,
+          "outputPerMillion": 20
+        },
+        "MiniMax-Internal-Model": {
           "currency": "CNY",
           "inputPerMillion": 5,
           "cachedInputPerMillion": 0.3,
