@@ -4,7 +4,7 @@ import type { RemoteModelInfoData } from "./model-info.ts";
 
 export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-05",
+  "updatedAt": "2026-12-12",
   "models": {
     "gpt-4o": {
       "displayName": "GPT-4o",
@@ -2060,6 +2060,43 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": false
       }
+    },
+    "gemini-nano-banana-3": {
+      "contextWindow": 131072,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": false,
+        "vision": true,
+        "thinking": true
+      },
+      "supportsReasoningEffort": [
+        "medium",
+        "high"
+      ]
+    },
+    "gemini-transcribe-1": {
+      "capabilities": {
+        "toolCalling": false,
+        "thinking": false
+      }
+    },
+    "gemini-transcribe-live-1": {
+      "capabilities": {
+        "toolCalling": false,
+        "thinking": false
+      }
+    },
+    "gpt-6.3-astra": {
+      "displayName": "GPT-6.3 Astra",
+      "contextWindow": 1050000,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true
+      }
+    },
+    "MiniMax-Internal-Model": {
+      "contextWindow": 1000000
     }
   }
 };
