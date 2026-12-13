@@ -1,5 +1,5 @@
-// Parser for https://platform.minimaxi.com/document/pricing (server-rendered
-// HTML, redirects to platform.minimax.cn).
+// Parser for https://platform.minimax.cn/docs/pricing/overview (server-rendered
+// HTML; legacy minimaxi.com/document/pricing now redirects to /docs guide).
 //
 // Token-priced models live in HTML tables whose header row contains both
 // "输入价格" and "输出价格". Two column layouts appear:

@@ -450,20 +450,21 @@ export function mergePricing(existing, vendorScrapes) {
   const acceptedVendors = [];
   const priceDeltaAnomalies = [];
 
-  for (const { vendor, models, baselineIds } of vendorScrapes) {
+  for (const { vendor, models, baselineIds, activeBaselineIds } of vendorScrapes) {
     const scrapedIds = new Set(Object.keys(models));
     const baseline = new Set(baselineIds ?? []);
+    const activeBaseline = new Set(activeBaselineIds ?? baselineIds ?? []);
 
     // Circuit breaker: an empty result, or a scrape that lost more than half
-    // of the vendor's known models, means the page layout likely changed; skip
-    // the vendor entirely so we never commit half-written data.
+    // of the vendor's active (non-retired) models, means the page layout likely
+    // changed; skip the vendor entirely so we never commit half-written data.
     if (scrapedIds.size === 0) {
       warnings.push(`${vendor}: no models parsed; skipped vendor entirely`);
       continue;
     }
-    if (baseline.size > 0 && scrapedIds.size * 2 < baseline.size) {
+    if (activeBaseline.size > 0 && scrapedIds.size * 2 < activeBaseline.size) {
       warnings.push(
-        `${vendor}: model count dropped from ${baseline.size} to ${scrapedIds.size}; skipped vendor entirely`,
+        `${vendor}: model count dropped from ${activeBaseline.size} to ${scrapedIds.size}; skipped vendor entirely`,
       );
       continue;
     }

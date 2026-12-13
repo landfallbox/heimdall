@@ -1,4 +1,4 @@
-// Parser for https://mimo.mi.com/static/docs/price/pay-as-you-go.md
+// Parser for https://mimo.mi.com/docs/en-US/price/pay-as-you-go.md
 //
 // The page has a "### Domestic Pricing" section (CNY, ¥) and an "### Overseas
 // Pricing" section (USD, $). Only the Domestic "Language Models" table is

@@ -94,11 +94,17 @@ async function main() {
   const runId = process.env.GITHUB_RUN_ID || data.runId;
   const runUrl = runId ? `https://github.com/${repo}/actions/runs/${runId}` : null;
 
-  const hasIssues = Boolean(data.hasErrors);
   const fetchErrors = data.fetchErrors ?? [];
   const severeWarnings = (data.warnings ?? []).filter((w) => /skipped vendor entirely/i.test(w));
+  const sanityWarnings = (data.warnings ?? []).filter((w) => /rejected price sanity violation/i.test(w));
   const priceDeltaAnomalies = data.priceDeltaAnomalies ?? [];
   const floodWarnings = (data.warnings ?? []).filter((w) => /flood risk/i.test(w));
+  const hasIssues =
+    fetchErrors.length > 0 ||
+    severeWarnings.length > 0 ||
+    sanityWarnings.length > 0 ||
+    floodWarnings.length > 0 ||
+    priceDeltaAnomalies.length > 0;
 
   // Find any existing open alert issue.
   let openIssues = [];
@@ -125,6 +131,7 @@ async function main() {
       ...new Set([
         ...fetchErrors.map((e) => e.split(":")[0].trim()),
         ...severeWarnings.map((w) => w.split(":")[0].trim()),
+        ...sanityWarnings.map((w) => w.split(":")[0].trim().split("/")[0].trim()),
         ...floodWarnings.map((w) => w.split(":")[0].trim()),
         ...priceDeltaAnomalies.map((a) => a.vendor),
       ]),
@@ -160,6 +167,9 @@ async function main() {
     }
     if (floodWarnings.length > 0) {
       for (const f of floodWarnings) bodyLines.push(`- ⚠️ 新增泛滥: \`${f}\``);
+    }
+    if (sanityWarnings.length > 0) {
+      for (const s of sanityWarnings) bodyLines.push(`- ⚠️ 价格校验拒绝: \`${s}\``);
     }
     if (priceDeltaAnomalies.length > 0) {
       bodyLines.push("");

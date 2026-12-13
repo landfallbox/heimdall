@@ -95,7 +95,7 @@ const VENDORS = {
     parser: openai,
   },
   mimo: {
-    url: "https://mimo.mi.com/static/docs/quick-start/summary/model.md",
+    url: "https://mimo.mi.com/docs/en-US/quick-start/summary/model.md",
     fixture: "mimo-models.md",
     idPrefixes: ["mimo-"],
     parser: mimo,
