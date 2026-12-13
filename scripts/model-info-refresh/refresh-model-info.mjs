@@ -7,7 +7,7 @@
 // Options:
 //   --only <vendor>        Only refresh the given vendor (repeatable).
 //                          Vendors: anthropic, deepseek, google, kimi, glm,
-//                          openai, mimo, minimax.
+//                          openai, mimo, minimax, qwen.
 //   --dry-run              Print the report without writing any file.
 //   --from-gist            Read baseline model info from the configured GitHub Gist.
 //   --publish-gist         Read baseline from Gist and publish updates directly to Gist
@@ -44,6 +44,7 @@ import * as kimi from "./parsers/kimi.mjs";
 import * as mimo from "./parsers/mimo.mjs";
 import * as minimax from "./parsers/minimax.mjs";
 import * as openai from "./parsers/openai.mjs";
+import * as qwen from "./parsers/qwen.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const DATA_FILE = path.join(ROOT, "data/model-info.json");
@@ -81,9 +82,16 @@ const VENDORS = {
     parser: glm,
   },
   openai: {
-    url: "https://platform.openai.com/docs/models/all",
+    url: "https://developers.openai.com/api/docs/models/all",
     fixture: "openai-all.html",
-    idPrefixes: ["gpt-", "o1", "o3", "o4"],
+    // Every family OpenAI has ever shipped that still appears in
+    // data/model-info.json; the circuit breaker baseline must cover all of
+    // them or they would be counted as "missing" on every run.
+    idPrefixes: [
+      "gpt-", "o1", "o3", "o4",
+      "text-embedding-", "text-moderation-", "omni-", "chat-", "chatgpt-",
+      "codex-", "computer-use-", "babbage-", "davinci-",
+    ],
     parser: openai,
   },
   mimo: {
@@ -97,6 +105,12 @@ const VENDORS = {
     fixture: "minimax-text-generation.md",
     idPrefixes: ["MiniMax-"],
     parser: minimax,
+  },
+  qwen: {
+    url: "https://help.aliyun.com/zh/model-studio/model-list-text-generation",
+    fixture: "qwen-index.html",
+    idPrefixes: ["qwen"],
+    parser: qwen,
   },
 };
 
@@ -161,25 +175,45 @@ function makeFixtureFetcher(dir) {
 
 function urlToFixtureFile(url) {
   const parsed = new URL(url);
-  if (parsed.hostname === "platform.claude.com") return "anthropic.html";
-  if (parsed.hostname === "api-docs.deepseek.com") return "deepseek.html";
-  if (parsed.hostname === "platform.kimi.ai") return "kimi-models.md";
+  if (parsed.hostname === "platform.claude.com") {
+    if (parsed.pathname === "/docs/en/build-with-claude/effort.md") return "anthropic-effort.md";
+    return "anthropic.html";
+  }
+  if (parsed.hostname === "api-docs.deepseek.com") {
+    if (parsed.pathname === "/api/create-chat-completion/") return "deepseek-api.html";
+    return "deepseek.html";
+  }
+  if (parsed.hostname === "platform.kimi.ai") {
+    if (parsed.pathname === "/docs/api/models-overview.md") return "kimi-models-overview.md";
+    return "kimi-models.md";
+  }
   if (parsed.hostname === "ai.google.dev") {
     if (parsed.pathname === "/gemini-api/docs/models") return "google-list.html";
+    if (parsed.pathname === "/gemini-api/docs/thinking.md") return "google-thinking.md";
     const m = /^\/gemini-api\/docs\/models\/([^/]+)$/.exec(parsed.pathname);
     if (m) return `google-${m[1]}.html`;
   }
   if (parsed.hostname === "docs.bigmodel.cn") {
     if (parsed.pathname === "/cn/guide/models") return "glm-index.html";
+    if (parsed.pathname === "/openapi/openapi.json") return "glm-openapi.json";
     const m = /^\/cn\/guide\/models\/[a-z-]+\/([a-z0-9._-]+)\.md$/.exec(parsed.pathname);
     if (m) return `glm-${m[1]}.md`;
   }
-  if (parsed.hostname === "platform.openai.com") {
-    if (parsed.pathname === "/docs/models/all") return "openai-all.html";
-    const m = /^\/docs\/models\/([^/]+)$/.exec(parsed.pathname);
+  if (parsed.hostname === "developers.openai.com") {
+    if (parsed.pathname === "/api/docs/models/all") return "openai-all.html";
+    const m = /^\/api\/docs\/models\/([^/]+)$/.exec(parsed.pathname);
     if (m) return `openai-${m[1]}.html`;
   }
-  if (parsed.hostname === "mimo.mi.com") return "mimo-models.md";
+  if (parsed.hostname === "help.aliyun.com") {
+    if (parsed.pathname === "/zh/model-studio/model-list-text-generation") return "qwen-index.html";
+    if (parsed.pathname === "/zh/model-studio/qwen-api-via-openai-responses") return "qwen-responses.html";
+    const m = /^\/zh\/model-studio\/([a-z0-9.\-]+)$/.exec(parsed.pathname);
+    if (m) return `qwen-${m[1]}.html`;
+  }
+  if (parsed.hostname === "mimo.mi.com") {
+    if (parsed.pathname === "/static/docs/api/chat/responses-post.md") return "mimo-responses.md";
+    return "mimo-models.md";
+  }
   if (parsed.hostname === "platform.minimaxi.com" || parsed.hostname === "platform.minimax.cn") {
     if (parsed.pathname === "/docs/guides/text-generation.md") return "minimax-text-generation.md";
   }
@@ -262,6 +296,7 @@ async function main() {
     const ctx = {
       fetchText: fetcher,
       warn: (message) => warnings.push(`${vendor}: ${message}`),
+      listUrl: url,
     };
     let models;
     try {

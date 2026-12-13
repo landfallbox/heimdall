@@ -1,14 +1,27 @@
-import { Code2, Download, ExternalLink, FolderOpen, Info, RefreshCw, Rocket, RotateCcw, Settings2 } from "lucide-react";
+import { useState } from "react";
+import {
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  FolderOpen,
+  Monitor,
+  Moon,
+  RefreshCw,
+  Rocket,
+  RotateCcw,
+  Settings2,
+  Sun,
+} from "lucide-react";
 
 import { Field } from "../components/field.tsx";
 import { SegmentedControl } from "../components/segmented-control.tsx";
 import { ToggleRow } from "../components/toggle-row.tsx";
+import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from "../components/ui/card.tsx";
-import { Separator } from "../components/ui/separator.tsx";
-import type { DataDirState } from "../desktop-api.ts";
-import type { CloseBehavior, ThemeMode } from "../config-draft.ts";
-import type { Draft } from "../config-draft.ts";
+import { getDesktopApi, type DataDirState } from "../desktop-api.ts";
+import { cn } from "../lib/utils.ts";
+import type { CloseBehavior, Draft, ThemeMode } from "../config-draft.ts";
 import type { UpdateState } from "../types.ts";
 
 const closeBehaviorOptions = [
@@ -17,25 +30,27 @@ const closeBehaviorOptions = [
   { value: "ask" as CloseBehavior, label: "Ask every time" },
 ];
 
-const themeOptions: Array<{ value: ThemeMode; label: string }> = [
-  { value: "system", label: "Follow system" },
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
+const themeChoices: Array<{ value: ThemeMode; label: string; icon: typeof Monitor }> = [
+  { value: "system", label: "System", icon: Monitor },
+  { value: "light", label: "Light", icon: Sun },
+  { value: "dark", label: "Dark", icon: Moon },
 ];
 
 interface AppSettingsPageProps {
   app: Draft["app"];
   appVersion: string;
   updateState: UpdateState;
-  onSetAppSetting: (field: "closeBehavior" | "startAtLogin" | "syncVsCodeModels" | "theme", value: CloseBehavior | boolean | ThemeMode) => Promise<void>;
-  onSyncNow: () => Promise<void>;
+  onSetAppSetting: (
+    field: "closeBehavior" | "startAtLogin" | "syncVsCodeModels" | "theme",
+    value: CloseBehavior | boolean | ThemeMode,
+  ) => Promise<void>;
   onCheckUpdate: () => void;
   onDownloadUpdate: () => void;
   onInstallUpdate: () => void;
+  onOpenRepo: () => void;
   dataDirState: DataDirState | null;
   onChangeDataDir: () => void;
   onOpenDataDir: () => void;
-  onResetDataDir: () => void;
   busy: string;
 }
 
@@ -44,53 +59,103 @@ export function AppSettingsPage({
   appVersion,
   updateState,
   onSetAppSetting,
-  onSyncNow,
   onCheckUpdate,
   onDownloadUpdate,
   onInstallUpdate,
+  onOpenRepo,
   dataDirState,
   onChangeDataDir,
   onOpenDataDir,
-  onResetDataDir,
   busy,
 }: AppSettingsPageProps) {
+  const [copiedPath, setCopiedPath] = useState(false);
   const saving = busy === "saveApp";
   const { status, supported } = updateState;
   const checking = status === "checking";
   const downloading = status === "downloading";
   const newVersion = updateState.availableVersion ? `v${updateState.availableVersion}` : "";
   const showsNewVersion = Boolean(newVersion) && ["available", "downloading", "downloaded", "error"].includes(status);
+
   const statusPhrase = !supported
-    ? "Updates are only available in packaged builds."
+    ? "Packaged build only"
     : status === "checking"
-      ? "Checking for updates…"
+      ? "Checking…"
       : status === "available"
-        ? "is ready to download"
+        ? "Ready to download"
         : status === "downloading"
-          ? `is downloading · ${Math.round(updateState.progress?.percent || 0)}%`
+          ? `${Math.round(updateState.progress?.percent || 0)}%`
           : status === "downloaded"
-            ? "is ready to install"
+            ? "Ready to install"
             : status === "not-available"
-              ? "You are on the latest version"
+              ? "Up to date"
               : status === "error"
-                ? (updateState.availableVersion ? "Update download failed" : "Update check failed")
-                : updateState.lastCheckedAt
-                  ? `Last checked ${new Date(updateState.lastCheckedAt).toLocaleTimeString()}`
-                  : "Not checked yet";
+                ? (updateState.availableVersion ? "Download failed" : "Check failed")
+                : "Not checked";
+
+  async function copyDataDirPath() {
+    if (!dataDirState?.dataDir) {
+      return;
+    }
+    try {
+      await getDesktopApi().writeClipboard(dataDirState.dataDir);
+      setCopiedPath(true);
+      window.setTimeout(() => setCopiedPath(false), 1400);
+    } catch {
+      // 忽略剪贴板权限受限情况
+    }
+  }
 
   return (
-    <div className="flex flex-col gap-4">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2.5 text-[15px] font-semibold">
-            <span className="flex size-8 items-center justify-center rounded-lg bg-primary/12 text-primary">
-              <Settings2 size={16} />
-            </span>
-            Window
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-5">
-          <Field label="Close button">
+    <div className="mx-auto flex w-full max-w-[780px] flex-col gap-3 px-8 py-6">
+      {/* 外观与主题 —— Windows 11 Settings 单列宽裕卡片节奏 */}
+      <section className="flex flex-col gap-4 rounded-[14px] border border-border bg-card p-5 shadow-card">
+        <div className="flex items-center gap-3">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-accent text-accent-ink">
+            <Settings2 size={15.5} />
+          </span>
+          <div>
+            <h2 className="text-[14px] font-semibold text-foreground">Appearance</h2>
+            <p className="text-xs text-muted-foreground">Color mode</p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2.5" role="radiogroup" aria-label="Theme">
+          {themeChoices.map((choice) => {
+            const Icon = choice.icon;
+            const active = app.theme === choice.value;
+            return (
+              <button
+                key={choice.value}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                disabled={saving}
+                onClick={() => void onSetAppSetting("theme", choice.value)}
+                className={cn(
+                  "flex cursor-pointer flex-col gap-2 rounded-[10px] border p-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-55",
+                  active
+                    ? "border-primary bg-accent/55"
+                    : "border-border bg-surface-recessed/55 hover:border-foreground/20 hover:bg-surface-recessed",
+                )}
+              >
+                <ThemePreview mode={choice.value} />
+                <div className="flex items-center justify-between gap-1">
+                  <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+                    <Icon size={12.5} className={active ? "text-accent-ink" : "text-muted-foreground"} />
+                    <span>{choice.label}</span>
+                  </span>
+                  {active && <Check size={12.5} className="shrink-0 text-accent-ink" />}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 窗口行为 —— 标准 WinUI SettingsRow 分组 */}
+      <section className="flex flex-col divide-y divide-border/70 rounded-[14px] border border-border bg-card px-5 shadow-card">
+        <div className="py-4">
+          <Field label="Close window">
             <SegmentedControl
               options={closeBehaviorOptions}
               value={app.closeBehavior}
@@ -98,147 +163,110 @@ export function AppSettingsPage({
               disabled={saving}
             />
           </Field>
-          <Separator />
-          <Field label="Theme">
-            <SegmentedControl
-              options={themeOptions}
-              value={app.theme}
-              onChange={(value) => void onSetAppSetting("theme", value)}
-              disabled={saving}
-            />
-          </Field>
-          <Separator />
+        </div>
+
+        <div className="py-4">
           <ToggleRow
             label="Start at login"
+            description="Open automatically on sign-in"
             checked={app.startAtLogin === true}
             onCheckedChange={(checked) => void onSetAppSetting("startAtLogin", checked)}
             disabled={saving}
-            title="Start Heimdall after signing in"
           />
-        </CardContent>
-      </Card>
+        </div>
+      </section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2.5 text-[15px] font-semibold">
-            <span className="flex size-8 items-center justify-center rounded-lg bg-primary/12 text-primary">
-              <Code2 size={16} />
+      {/* 版本与更新 */}
+      <section className="flex flex-col gap-3 rounded-[14px] border border-border bg-card px-5 py-4 shadow-card">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-accent text-accent-ink">
+              <Rocket size={15.5} />
             </span>
-            VS Code sync
-          </CardTitle>
-          <CardAction>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void onSyncNow()}
-              disabled={busy === "vsCodeSync"}
-              title="Merge enabled models into VS Code now."
-            >
-              {busy === "vsCodeSync" ? <RefreshCw className="animate-spin" size={14} /> : <RefreshCw size={14} />}
-              Sync now
-            </Button>
-          </CardAction>
-        </CardHeader>
-        <CardContent>
-          <ToggleRow
-            label="Sync models to VS Code"
-            checked={app.syncVsCodeModels === true}
-            onCheckedChange={(checked) => void onSetAppSetting("syncVsCodeModels", checked)}
-            disabled={saving}
-            description="On every save, sync enabled models into VS Code's chatLanguageModels.json (disabled or removed models are dropped) without touching other providers or VS Code secrets."
-          />
-        </CardContent>
-      </Card>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[13.5px] font-medium text-foreground">Updates</span>
+                <span className="font-mono text-xs text-muted-foreground">v{appVersion || "dev"}</span>
+                {showsNewVersion && (
+                  <>
+                    <span className="text-xs text-muted-foreground/60">→</span>
+                    <span className="font-mono text-xs font-semibold text-accent-ink">{newVersion}</span>
+                  </>
+                )}
+              </div>
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <span>{statusPhrase}</span>
+                <span>·</span>
+                <button
+                  type="button"
+                  onClick={onOpenRepo}
+                  className="inline-flex cursor-pointer items-center gap-1 text-accent-ink hover:underline"
+                >
+                  <span>GitHub</span>
+                  <ExternalLink size={11} />
+                </button>
+              </div>
+            </div>
+          </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2.5 text-[15px] font-semibold">
-            <span className="flex size-8 items-center justify-center rounded-lg bg-primary/12 text-primary">
-              <Rocket size={16} />
-            </span>
-            Updates
-          </CardTitle>
-          <CardAction className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             {(status === "available" || (status === "error" && Boolean(updateState.availableVersion))) && (
-              <Button
-                type="button"
-                size="sm"
-                onClick={onDownloadUpdate}
-                disabled={downloading}
-                title={status === "error" ? updateState.error || "Retry downloading the update." : "Download the new version now."}
-              >
-                {downloading ? <RefreshCw className="animate-spin" size={14} /> : status === "error" ? <RefreshCw size={14} /> : <Download size={14} />}
-                {status === "error" ? "Retry download" : "Update now"}
+              <Button type="button" size="sm" onClick={onDownloadUpdate} disabled={downloading}>
+                {downloading ? <RefreshCw className="animate-spin" size={12.5} /> : <Download size={12.5} />}
+                <span>{status === "error" ? "Retry" : "Update"}</span>
               </Button>
             )}
             {status === "downloaded" && (
-              <Button type="button" size="sm" onClick={onInstallUpdate} title="Restart Heimdall to install the new version.">
-                <RotateCcw size={14} />
-                Restart to update
+              <Button type="button" size="sm" onClick={onInstallUpdate}>
+                <RotateCcw size={12.5} />
+                <span>Restart</span>
               </Button>
             )}
+            <Button type="button" variant="outline" size="sm" onClick={onCheckUpdate} disabled={!supported || checking}>
+              <RefreshCw size={12.5} className={checking ? "animate-spin" : undefined} />
+              <span>{checking ? "Checking…" : "Check"}</span>
+            </Button>
+          </div>
+        </div>
+
+        {downloading && (
+          <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+            <div
+              className="h-full rounded-full bg-primary transition-[width] duration-300"
+              style={{ width: `${Math.max(2, Math.round(updateState.progress?.percent || 0))}%` }}
+            />
+          </div>
+        )}
+      </section>
+
+      {/* 数据目录 —— 上行标题+操作按钮，下行路径全宽可折行完整展示 */}
+      <section className="flex flex-col gap-2 rounded-[14px] border border-border bg-card px-5 py-4 shadow-card">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-accent text-accent-ink">
+              <FolderOpen size={15.5} />
+            </span>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="text-[13.5px] font-medium text-foreground">Data directory</span>
+              {dataDirState?.editable && dataDirState?.isCustom && <Badge variant="secondary">Custom</Badge>}
+              {dataDirState && !dataDirState.editable && (
+                <span className="text-xs text-muted-foreground">Packaged build only</span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              onClick={onCheckUpdate}
-              disabled={!supported || checking}
-              title={supported ? "Check GitHub for a newer version now." : "Updates are only available in packaged builds."}
+              onClick={onOpenDataDir}
+              disabled={!dataDirState?.dataDir}
+              aria-label="Open data directory"
             >
-              <RefreshCw size={14} className={checking ? "animate-spin" : undefined} />
-              {checking ? "Checking…" : "Check for updates"}
+              <ExternalLink size={12.5} />
+              <span>Open</span>
             </Button>
-          </CardAction>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="shrink-0 text-[13px] font-medium">Current version</span>
-            <span className="shrink-0 rounded-md border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-[12px]">
-              v{appVersion || "dev"}
-            </span>
-            {showsNewVersion && <span className="shrink-0 text-[13px] text-muted-foreground/50">→</span>}
-            {showsNewVersion && <span className="shrink-0 font-mono text-[13px] font-medium text-foreground">{newVersion}</span>}
-            <span className="truncate text-[13px] text-muted-foreground" title={status === "error" ? updateState.error : undefined}>{statusPhrase}</span>
-          </div>
-          {downloading && (
-            <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full rounded-full bg-primary transition-[width] duration-300"
-                style={{ width: `${Math.max(2, Math.round(updateState.progress?.percent || 0))}%` }}
-              />
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2.5 text-[15px] font-semibold">
-            <span className="flex size-8 items-center justify-center rounded-lg bg-primary/12 text-primary">
-              <FolderOpen size={16} />
-            </span>
-            Data directory
-            {dataDirState?.isCustom && (
-              <span className="rounded-md border border-border bg-muted/40 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
-                Custom
-              </span>
-            )}
-          </CardTitle>
-          <CardAction className="flex items-center gap-2">
-            {dataDirState?.isCustom && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={onResetDataDir}
-                disabled={busy !== "" || dataDirState?.editable !== true}
-                title={`Restore the default location: ${dataDirState.defaultDataDir}`}
-              >
-                <RotateCcw size={14} />
-                Reset
-              </Button>
-            )}
             <Button
               type="button"
               variant="outline"
@@ -247,46 +275,69 @@ export function AppSettingsPage({
               disabled={busy !== "" || dataDirState?.editable !== true}
               title={
                 dataDirState?.editable === true
-                  ? "Move config, logs and usage data to another folder."
-                  : "Only the installed app can move its data to another folder."
+                  ? dataDirState?.isCustom
+                    ? "Change folder or restore default"
+                    : "Move data folder"
+                  : "Available in installed builds only"
               }
             >
-              <FolderOpen size={14} />
-              {busy === "pickDataDir" ? "Choosing…" : busy === "changeDataDir" ? "Moving…" : "Change…"}
-            </Button>
-          </CardAction>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-2">
-          <div className="flex items-center gap-1.5 rounded-lg border border-border bg-black/25 pl-3 pr-1.5">
-            <span
-              className="min-w-0 flex-1 truncate py-2 font-mono text-[12px] text-muted-foreground"
-              title={dataDirState?.dataDir || ""}
-            >
-              {dataDirState?.dataDir || "Loading…"}
-            </span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="size-7 shrink-0"
-              onClick={onOpenDataDir}
-              disabled={!dataDirState?.dataDir}
-              title="Open the data directory in the file manager"
-            >
-              <ExternalLink size={13} />
+              <span>{busy === "pickDataDir" ? "Choosing…" : busy === "changeDataDir" ? "Moving…" : "Change…"}</span>
             </Button>
           </div>
-          {dataDirState?.warning && (
-            <p className="text-[12px] text-amber-500">{dataDirState.warning}</p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void copyDataDirPath()}
+          disabled={!dataDirState?.dataDir}
+          title={dataDirState?.dataDir ? "Click to copy path" : ""}
+          aria-label="Copy data directory path"
+          className="group/path flex w-full cursor-pointer items-start gap-2 pl-11 text-left font-mono text-xs leading-relaxed text-muted-foreground transition-colors hover:text-foreground disabled:cursor-default"
+        >
+          <span className="min-w-0 flex-1 break-all">{dataDirState?.dataDir || "Loading…"}</span>
+          {copiedPath ? (
+            <Check size={12} className="mt-0.5 shrink-0 text-success" />
+          ) : (
+            <Copy size={12} className="mt-0.5 shrink-0 opacity-0 transition-opacity group-hover/path:opacity-75" />
           )}
-          {dataDirState && dataDirState.editable !== true && (
-            <p className="flex items-center gap-1.5 text-[12px] text-muted-foreground/70">
-              <Info size={12} className="shrink-0" />
-              Only the installed app can move its data to another folder.
-            </p>
-          )}
-        </CardContent>
-      </Card>
+        </button>
+
+        {dataDirState?.warning && <p className="pl-11 text-xs text-warning">{dataDirState.warning}</p>}
+      </section>
+    </div>
+  );
+}
+
+function ThemePreview({ mode }: { mode: ThemeMode }) {
+  if (mode === "system") {
+    return (
+      <div className="grid h-10 w-full grid-cols-2 overflow-hidden rounded-[6px] border border-border">
+        <div className="flex flex-col gap-1 bg-[#f3f3f3] p-1.5">
+          <div className="h-1.5 w-5 rounded-full bg-[#005fb8]/80" />
+          <div className="h-2.5 w-full rounded-[2px] bg-white" />
+        </div>
+        <div className="flex flex-col gap-1 bg-[#202020] p-1.5">
+          <div className="h-1.5 w-5 rounded-full bg-[#60cdff]/85" />
+          <div className="h-2.5 w-full rounded-[2px] bg-[#2e2e2e]" />
+        </div>
+      </div>
+    );
+  }
+  const dark = mode === "dark";
+  return (
+    <div
+      className={cn(
+        "flex h-10 w-full gap-1.5 overflow-hidden rounded-[6px] border border-border p-1.5",
+        dark ? "bg-[#202020]" : "bg-[#f3f3f3]",
+      )}
+    >
+      <div className={cn("flex w-3.5 shrink-0 flex-col gap-1 rounded-[2px] p-0.5", dark ? "bg-[#202020]" : "bg-[#f3f3f3]")}>
+        <div className={cn("h-2.5 w-0.5 rounded-full", dark ? "bg-[#60cdff]" : "bg-[#005fb8]")} />
+      </div>
+      <div className={cn("flex flex-1 flex-col gap-1 rounded-[3px] p-1", dark ? "bg-[#272727]" : "bg-[#f9f9f9]")}>
+        <div className={cn("h-1.5 w-8 rounded-full", dark ? "bg-[#60cdff]/85" : "bg-[#005fb8]/85")} />
+        <div className={cn("flex-1 rounded-[2px]", dark ? "bg-[#2e2e2e]" : "bg-white")} />
+      </div>
     </div>
   );
 }

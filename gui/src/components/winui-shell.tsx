@@ -1,0 +1,390 @@
+import { useState } from "react";
+import { motion } from "motion/react";
+import {
+  BarChart3,
+  Check,
+  Copy,
+  Download,
+  FileWarning,
+  Home,
+  Info,
+  Loader2,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  ScrollText,
+  Server,
+  Settings,
+  Square,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+
+import appIcon from "../../../build/icon.svg";
+import { getDesktopApi } from "../desktop-api.ts";
+import { cn } from "../lib/utils.ts";
+import { Button } from "./ui/button.tsx";
+import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.tsx";
+import { StatusDot, type StatusTone } from "./status-dot.tsx";
+import type { UpdateState } from "../types.ts";
+
+export type PageId = "flow" | "upstreams" | "analytics" | "inspector" | "application";
+
+interface NavTabMeta {
+  id: PageId;
+  label: string;
+  icon: LucideIcon;
+}
+
+export const primaryNavItems: NavTabMeta[] = [
+  { id: "flow", label: "Home", icon: Home },
+  { id: "upstreams", label: "Providers", icon: Server },
+  { id: "analytics", label: "Usage", icon: BarChart3 },
+  { id: "inspector", label: "Logs", icon: ScrollText },
+];
+
+export interface TopBarStatus {
+  label: string;
+  tone: StatusTone;
+  detail?: string;
+}
+
+interface SchemeBTopChromeProps {
+  appName: string;
+  appVersion: string;
+  page: PageId;
+  onNavigate: (page: PageId) => void;
+  status: TopBarStatus;
+  restartRequired: boolean;
+  routerActive: boolean;
+  configChanged: boolean;
+  busy: string;
+  updateState: UpdateState;
+  onCheckUpdate: () => Promise<void>;
+  onDownloadUpdate: () => Promise<void>;
+  onInstallUpdate: () => Promise<void>;
+  onReloadConfig: () => void;
+  onDismissConfigChanged: () => void;
+  onToggleRouter: () => Promise<void>;
+  onRestartRouter: () => Promise<void>;
+}
+
+/** 方案 B 单层一体化顶部标题与命令栏（50px）：品牌+版本、居中导航、右侧启停与设置，取消冗余双层 */
+export function SchemeBTopChrome({
+  appName,
+  appVersion,
+  page,
+  onNavigate,
+  status,
+  restartRequired,
+  routerActive,
+  configChanged,
+  busy,
+  updateState,
+  onCheckUpdate,
+  onDownloadUpdate,
+  onInstallUpdate,
+  onReloadConfig,
+  onDismissConfigChanged,
+  onToggleRouter,
+  onRestartRouter,
+}: SchemeBTopChromeProps) {
+  return (
+    <header className="shrink-0 bg-background select-none">
+      {/* 单层 50px 原生 Mica 标题控制栏：Windows 右侧留 148px 系统按钮 / macOS 左侧留 78px 交通灯 */}
+      <div className="titlebar-strip relative flex items-center justify-between pl-7 pr-4 text-xs">
+        <div className="flex min-w-0 items-center gap-2">
+          <img src={appIcon} alt="" draggable={false} className="size-4.5 shrink-0 rounded-[5px]" />
+          <span className="truncate text-[13px] font-semibold tracking-tight text-foreground">{appName}</span>
+          <VersionUpdateBadge
+            appVersion={appVersion}
+            updateState={updateState}
+            busy={busy}
+            onCheckUpdate={onCheckUpdate}
+            onDownloadUpdate={onDownloadUpdate}
+            onInstallUpdate={onInstallUpdate}
+          />
+        </div>
+
+        {/* 居中流畅胶囊主导航（相对整个窗口水平居中，与下方画布对齐） */}
+        <nav
+          aria-label="Primary navigation"
+          className="absolute left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-border/80 bg-surface-recessed p-1"
+        >
+          {primaryNavItems.map((item) => {
+            const Icon = item.icon;
+            const active = page === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onNavigate(item.id)}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "relative flex h-7.5 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[12.5px] transition-colors",
+                  active ? "font-semibold text-foreground" : "font-medium text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="scheme-b-nav-pill"
+                    transition={{ type: "spring", stiffness: 520, damping: 42 }}
+                    className="absolute inset-0 rounded-full border border-border/80 bg-card"
+                  />
+                )}
+                <Icon size={13.5} className={cn("relative z-10 shrink-0", active && "text-accent-ink")} />
+                <span className="relative z-10 whitespace-nowrap">{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* 右侧：单一动态启停按钮 + Settings 齿轮 */}
+        <div className="flex items-center justify-end gap-2">
+          {status.detail && <StatusDetailPopover detail={status.detail} />}
+
+          {restartRequired && routerActive && (
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => void onRestartRouter()}
+              disabled={busy === "restart"}
+              title="Restart router to apply saved changes"
+              aria-label="Restart router"
+              className="rounded-full"
+            >
+              {busy === "restart" ? <Loader2 className="animate-spin" size={12} /> : <RotateCcw size={12} />}
+              <span>Restart</span>
+            </Button>
+          )}
+
+          {routerActive ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void onToggleRouter()}
+              disabled={busy === "start" || busy === "stop"}
+              title={busy === "stop" ? "Stopping router…" : "Running · Click to stop router"}
+              aria-label={busy === "stop" ? "Stopping router" : "Stop router"}
+              className={cn(
+                "group rounded-full px-3.5 transition-colors",
+                status.tone === "warning"
+                  ? "border-warning/35 bg-warning-soft text-warning hover:border-destructive/40 hover:bg-destructive-soft hover:text-destructive"
+                  : "border-success/35 bg-success-soft text-success hover:border-destructive/40 hover:bg-destructive-soft hover:text-destructive",
+              )}
+            >
+              {busy === "stop" ? (
+                <Loader2 className="animate-spin" size={12.5} />
+              ) : (
+                <>
+                  <StatusDot tone={status.tone} pulse={status.tone === "success"} className="group-hover:hidden" />
+                  <Square size={11} className="hidden group-hover:block" />
+                </>
+              )}
+              <span className="grid place-items-center">
+                <span className={cn("col-start-1 row-start-1", busy !== "stop" && "group-hover:invisible")}>
+                  {busy === "stop" ? "Stopping…" : status.tone === "warning" ? status.label : "Running"}
+                </span>
+                {busy !== "stop" && (
+                  <span className="invisible col-start-1 row-start-1 group-hover:visible">Stop</span>
+                )}
+              </span>
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              variant="default"
+              onClick={() => void onToggleRouter()}
+              disabled={busy === "start" || busy === "stop"}
+              title="Start router"
+              className="rounded-full px-4"
+            >
+              {busy === "start" ? <Loader2 className="animate-spin" size={12.5} /> : <Play size={11.5} />}
+              <span>{busy === "start" ? "Starting…" : "Start"}</span>
+            </Button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => onNavigate(page === "application" ? "flow" : "application")}
+            aria-label="Settings"
+            aria-current={page === "application" ? "page" : undefined}
+            title="Settings"
+            className={cn(
+              "flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-colors",
+              page === "application"
+                ? "border-primary/40 bg-accent text-accent-ink"
+                : "border-transparent text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground",
+            )}
+          >
+            <Settings size={15.5} />
+          </button>
+        </div>
+      </div>
+
+      {configChanged && (
+        <div
+          role="alert"
+          className="flex items-center justify-center gap-2 border-t border-warning/25 bg-warning-soft px-4 py-1 text-xs font-medium text-warning"
+        >
+          <FileWarning size={13} className="shrink-0" />
+          <span>Configuration file changed on disk</span>
+          <Button size="xs" variant="outline" className="h-5 rounded-full px-2.5 text-[10.5px]" onClick={onReloadConfig}>
+            {routerActive ? "Restart & reload" : "Reload"}
+          </Button>
+          <button
+            type="button"
+            aria-label="Dismiss"
+            className="cursor-pointer rounded-full p-0.5 opacity-70 hover:opacity-100"
+            onClick={onDismissConfigChanged}
+          >
+            <X size={12} />
+          </button>
+        </div>
+      )}
+    </header>
+  );
+}
+
+/** 将软件当前版本号与更新状态收敛到同一胶囊，避免标题栏两侧重复展示版本号 */
+function VersionUpdateBadge({
+  appVersion,
+  updateState,
+  busy,
+  onCheckUpdate,
+  onDownloadUpdate,
+  onInstallUpdate,
+}: {
+  appVersion: string;
+  updateState: UpdateState;
+  busy: string;
+  onCheckUpdate: () => Promise<void>;
+  onDownloadUpdate: () => Promise<void>;
+  onInstallUpdate: () => Promise<void>;
+}) {
+  const currentLabel = appVersion ? `v${appVersion}` : "";
+  const isChecking = busy === "updateCheck" || updateState.status === "checking";
+  const isDownloading = busy === "updateDownload" || updateState.status === "downloading";
+  const isInstalling = busy === "updateInstall";
+  const percent = Math.round(updateState.progress?.percent || 0);
+  const hasNewVersion = updateState.supported && Boolean(updateState.availableVersion);
+  const downloadFailed = updateState.status === "error" && hasNewVersion;
+  const nextLabel = hasNewVersion ? `v${updateState.availableVersion}` : "";
+
+  if (!updateState.supported) {
+    return currentLabel ? (
+      <span className="rounded-full bg-foreground/[0.06] px-2 py-0.5 font-mono text-[10.5px] text-muted-foreground">
+        {currentLabel}
+      </span>
+    ) : null;
+  }
+
+  if (updateState.status === "downloaded") {
+    return (
+      <button
+        type="button"
+        onClick={() => void onInstallUpdate()}
+        disabled={isInstalling}
+        title={nextLabel ? `Restart Heimdall to install ${nextLabel}` : "Restart to update"}
+        className="inline-flex h-5.5 cursor-pointer items-center gap-1.5 rounded-full border border-primary/40 bg-primary px-2.5 font-mono text-[10.5px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+      >
+        {isInstalling ? <Loader2 className="animate-spin" size={10.5} /> : <RotateCcw size={10.5} />}
+        <span>{currentLabel ? `${currentLabel} → ${nextLabel} · Restart` : `Install ${nextLabel}`}</span>
+      </button>
+    );
+  }
+
+  if (updateState.status === "available" || downloadFailed || isDownloading) {
+    return (
+      <button
+        type="button"
+        onClick={() => void onDownloadUpdate()}
+        disabled={isDownloading}
+        title={updateState.error || `Download Heimdall ${nextLabel}`}
+        className={cn(
+          "inline-flex h-5.5 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 font-mono text-[10.5px] font-medium transition-colors disabled:opacity-60",
+          downloadFailed
+            ? "border-destructive/35 bg-destructive-soft text-destructive hover:brightness-95"
+            : "border-primary/30 bg-accent/55 text-accent-ink hover:bg-accent/80",
+        )}
+      >
+        {isDownloading ? <Loader2 className="animate-spin" size={10.5} /> : <Download size={10.5} />}
+        <span>
+          {isDownloading
+            ? `${currentLabel ? `${currentLabel} · ` : ""}${percent}%`
+            : downloadFailed
+              ? `${currentLabel ? `${currentLabel} · ` : ""}Retry ${nextLabel}`
+              : currentLabel
+                ? `${currentLabel} → ${nextLabel}`
+                : `Update ${nextLabel}`}
+        </span>
+      </button>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => void onCheckUpdate()}
+      disabled={isChecking}
+      title={updateState.error || "Check for updates"}
+      className={cn(
+        "inline-flex h-5.5 cursor-pointer items-center gap-1 rounded-full px-2 font-mono text-[10.5px] transition-colors disabled:opacity-50",
+        updateState.status === "error"
+          ? "bg-destructive-soft text-destructive"
+          : "bg-foreground/[0.06] text-muted-foreground hover:bg-foreground/[0.1] hover:text-foreground",
+      )}
+    >
+      {isChecking && <RefreshCw className="animate-spin" size={10} />}
+      <span>
+        {isChecking
+          ? `${currentLabel ? `${currentLabel} · ` : ""}Checking…`
+          : updateState.status === "error"
+            ? `${currentLabel ? `${currentLabel} · ` : ""}Retry check`
+            : currentLabel || "Check updates"}
+      </span>
+    </button>
+  );
+}
+
+function StatusDetailPopover({ detail }: { detail: string }) {
+  const [copied, setCopied] = useState(false);
+
+  async function copyDetail() {
+    try {
+      await getDesktopApi().writeClipboard(detail);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1400);
+    } catch {
+      // 忽略剪贴板权限限制
+    }
+  }
+
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="inline-flex size-4 cursor-pointer items-center justify-center rounded-full text-destructive/80 transition-colors hover:bg-destructive-soft hover:text-destructive"
+          aria-label="Router error details"
+          title="View error details"
+        >
+          <Info size={12} />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-80 p-3">
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold tracking-wider text-destructive uppercase">Gateway diagnostic</span>
+            <Button type="button" variant="ghost" size="icon-xs" onClick={() => void copyDetail()} aria-label="Copy diagnostic">
+              {copied ? <Check size={12} className="text-success" /> : <Copy size={12} />}
+            </Button>
+          </div>
+          <p className="rounded-[8px] border border-destructive/30 bg-destructive-soft px-2.5 py-2 font-mono text-[11.5px] leading-relaxed break-all text-destructive">
+            {detail}
+          </p>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}

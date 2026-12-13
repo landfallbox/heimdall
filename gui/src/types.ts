@@ -2,17 +2,30 @@ export type Tone = "neutral" | "success" | "warning" | "danger";
 
 export interface VendorHealthModel {
   id: string;
-  circuit?: { state?: string };
+  enabled?: boolean;
+  circuit?: {
+    state?: string;
+    consecutiveFailures?: number;
+    ejectionCount?: number;
+    retryAt?: string;
+    probeInFlight?: boolean;
+  };
 }
 
 export interface VendorHealth {
+  name?: string;
   priority?: number;
+  enabled?: boolean;
   models?: VendorHealthModel[];
 }
 
 export interface HealthBody {
   model?: string;
   instanceId?: string;
+  configRevision?: string;
+  restartRequired?: boolean;
+  restartFields?: string[];
+  vendorCount?: number;
   vendors?: VendorHealth[];
 }
 
@@ -113,14 +126,22 @@ export interface UsageCost {
 }
 
 export interface UsagePeriod {
+  startsAt?: string;
   totalTokens: number;
   inputTokens: number;
   cachedInputTokens: number;
   outputTokens: number;
+  reasoningTokens?: number;
   requestCount: number;
+  usageKnownCount?: number;
   usageCoverage: number;
+  pricedRequestCount?: number;
   priceCoverage: number;
   costs: UsageCost[];
+}
+
+export interface UsageGroup extends UsagePeriod {
+  name: string;
 }
 
 export interface UsageDailyModel {
@@ -133,11 +154,17 @@ export interface UsageDaily {
   totalTokens: number;
   inputTokens: number;
   outputTokens: number;
+  cachedInputTokens?: number;
+  reasoningTokens?: number;
+  requestCount?: number;
   costs: UsageCost[];
   models?: UsageDailyModel[];
 }
 
 export interface UsageSummary {
+  generatedAt?: string;
+  timeZone?: string;
+  ignoredLines?: number;
   filters: {
     vendor: string;
     model: string;
@@ -150,6 +177,8 @@ export interface UsageSummary {
     month: UsagePeriod;
   };
   daily: UsageDaily[];
+  vendors?: UsageGroup[];
+  models?: UsageGroup[];
 }
 
 export interface ChartSegment {

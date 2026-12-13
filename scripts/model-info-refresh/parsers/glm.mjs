@@ -9,7 +9,9 @@
 import { parseTokenValue } from "../lib.mjs";
 
 const BASE = "https://docs.bigmodel.cn";
+const OPENAPI_URL = "https://docs.bigmodel.cn/openapi/openapi.json";
 const HREF_RE = /\/cn\/guide\/models\/(?:text|vlm|image-generation|audio|embedding|rerank|ocr)\/[a-z0-9._-]+/g;
+const REASONING_EFFORT_LEVELS = ["none", "low", "medium", "high", "xhigh", "max"];
 
 export async function parse(content, ctx) {
   // Normalize to extension-less paths: live sidebar hrefs carry a ".md"
@@ -29,7 +31,49 @@ export async function parse(content, ctx) {
       if (!(id in models)) models[id] = model;
     }
   }
+  // Effort is per-series and documented in the OpenAPI spec, not on the
+  // detail pages. Fetch it once and apply the per-series mapping to each
+  // thinking-capable model.
+  const universe = await extractEffortUniverse(ctx);
+  for (const [id, model] of Object.entries(models)) {
+    if (!model.capabilities?.thinking) continue;
+    const levels = effortForModelId(id, universe);
+    if (levels.length) model.supportsReasoningEffort = levels;
+  }
   return models;
+}
+
+// Fetch the OpenAPI spec once and return the valid reasoning-effort level
+// universe in canonical order (`minimal` filtered out). Empty on failure,
+// which degrades to "no effort" for every model.
+async function extractEffortUniverse(ctx) {
+  if (!ctx?.fetchText) return [];
+  let spec;
+  try {
+    spec = JSON.parse(await ctx.fetchText(OPENAPI_URL));
+  } catch (error) {
+    ctx.warn?.(`glm: failed to fetch OpenAPI spec ${OPENAPI_URL}: ${error.message}`);
+    return [];
+  }
+  const schema = spec?.components?.schemas?.ChatCompletionTextRequest?.properties?.reasoning_effort;
+  if (!Array.isArray(schema?.enum)) return [];
+  return REASONING_EFFORT_LEVELS.filter((level) => schema.enum.includes(level));
+}
+
+// Per-series effort mapping, derived from the OpenAPI `reasoning_effort`
+// description:
+//   - GLM-5.3 / GLM-5.3-FLASH series: thinking always on, only low/high/max.
+//   - GLM-5.2 series: none (=off); low/medium map to high; xhigh maps to max.
+//     Distinct effective levels: none / high / max.
+//   - GLM-4.x and below: forced thinking, effort not supported.
+// The `universe` confirms each level is actually valid in the current spec.
+function effortForModelId(modelId, universe) {
+  const id = modelId.toLowerCase();
+  let series;
+  if (/^glm-5\.3/.test(id)) series = ["low", "high", "max"];
+  else if (/^glm-5\.2/.test(id)) series = ["none", "high", "max"];
+  else return [];
+  return series.filter((level) => universe.includes(level));
 }
 
 export function parseDetail(markdown, path) {

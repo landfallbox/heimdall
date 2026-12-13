@@ -1,4 +1,5 @@
 import { BUILTIN_MODEL_INFO_DATA } from "./model-info-data.ts";
+import { stripModelSnapshotSuffix } from "./model-id.ts";
 
 export type ReasoningEffortLevel = "none" | "low" | "medium" | "high" | "xhigh" | "max";
 
@@ -18,6 +19,11 @@ export interface ModelInfo {
   maxOutputTokens?: number;
   capabilities?: ModelInfoCapabilities;
   supportsReasoningEffort?: ReasoningEffortLevel[];
+  /**
+   * The vendor no longer lists this model. Kept in the data so existing user
+   * configs still resolve, but excluded from the refresh circuit breaker.
+   */
+  retired?: boolean;
 }
 
 export interface RemoteModelInfoData {
@@ -42,8 +48,26 @@ export function getModelInfo(modelId: unknown): ModelInfo | null {
   if (!key) {
     return null;
   }
+  const entry = findModelInfo(key);
+  const baseKey = stripModelSnapshotSuffix(key);
+  return entry ?? (baseKey !== key ? findModelInfo(baseKey) : null);
+}
+
+function findModelInfo(key: string): ModelInfo | null {
   const entry = MODEL_INFO.models[key] ?? MODEL_INFO.models[key.toLowerCase()];
-  return entry && typeof entry === "object" ? entry : null;
+  if (entry && typeof entry === "object") {
+    return entry;
+  }
+  // Dot/hyphen fallback: some provider gateways rewrite model ids
+  // (e.g. deepseek-v4.1-flash -> deepseek-v4-1-flash). Only reached when the
+  // exact and lowercase lookups both miss, so existing ids are unaffected.
+  const normalized = key.toLowerCase().replace(/\./g, "-");
+  for (const [id, candidate] of Object.entries(MODEL_INFO.models)) {
+    if (id.toLowerCase().replace(/\./g, "-") === normalized) {
+      return candidate && typeof candidate === "object" ? candidate : null;
+    }
+  }
+  return null;
 }
 
 export function getModelInfoUpdatedAt(): string {

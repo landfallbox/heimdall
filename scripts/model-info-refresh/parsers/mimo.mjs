@@ -5,9 +5,18 @@
 // Quick Selection tables are skipped (chat-only scope). The first data row
 // lists two model ids in one cell and carries a rowspan="2" capability cell
 // that the second row inherits.
+//
+// Reasoning effort comes from the responses API doc
+// (https://mimo.mi.com/static/docs/api/chat/responses-post.md): the effort
+// field's description lists the applicable model ids and the available
+// options (none, minimal, low, medium, high, xhigh, max, ultra). Only the
+// canonical levels are kept; minimal maps to low, ultra maps to high.
 import { parseTokenValue, splitCells, splitRows, splitTables } from "../lib.mjs";
 
-export async function parse(content) {
+const EFFORT_PAGE_URL = "https://mimo.mi.com/static/docs/api/chat/responses-post.md";
+const REASONING_EFFORT_LEVELS = ["none", "low", "medium", "high", "xhigh", "max"];
+
+export async function parse(content, ctx) {
   const section = textGenerationSection(content);
   const tables = splitTables(section);
   if (tables.length === 0) throw new Error("no table found in Text Generation section");
@@ -39,7 +48,55 @@ export async function parse(content) {
     const model = buildModel(grid[1], grid[2]);
     for (const id of ids) models[id] = model;
   }
+
+  const effort = await fetchEffort(ctx);
+  for (const [id, levels] of effort) {
+    if (models[id] && levels.length > 0) models[id].supportsReasoningEffort = levels;
+  }
   return models;
+}
+
+// Fetch and reduce the responses API doc into a per-model level lookup. A
+// missing ctx, a fetch failure, or an unparseable schema degrades to "no
+// effort" rather than failing the whole vendor.
+async function fetchEffort(ctx) {
+  const empty = new Map();
+  if (!ctx?.fetchText) return empty;
+
+  let markdown;
+  try {
+    markdown = await ctx.fetchText(EFFORT_PAGE_URL);
+  } catch (error) {
+    ctx.warn?.(`mimo: failed to fetch responses API doc: ${error.message}`);
+    return empty;
+  }
+
+  const levels = parseEffortSchema(markdown);
+  if (levels.size === 0) ctx.warn?.("mimo: no reasoning effort found in responses API doc");
+  return levels;
+}
+
+// The effort field appears once as `"name": "effort"`; its description
+// names the applicable models in <code> tags and ends with an
+// "Available options:" list of <code>-wrapped values. Returns a Map of
+// model id -> canonical effort levels.
+function parseEffortSchema(markdown) {
+  const levels = new Map();
+  const start = markdown.indexOf('"name": "effort"');
+  if (start === -1) return levels;
+  const end = markdown.indexOf('"name":', start + '"name": "effort"'.length);
+  const block = markdown.slice(start, end === -1 ? undefined : end);
+  const optionsIndex = block.indexOf("Available options:");
+  if (optionsIndex === -1) return levels;
+
+  const options = [...block.slice(optionsIndex).matchAll(/<code[^>]*>([^<]+)<\/code>/g)].map((m) => m[1]);
+  const canonical = REASONING_EFFORT_LEVELS.filter((level) => options.includes(level));
+  if (canonical.length === 0) return levels;
+
+  for (const m of block.matchAll(/<code[^>]*>(mimo-[^<]+)<\/code>/g)) {
+    levels.set(m[1], canonical);
+  }
+  return levels;
 }
 
 // The section runs from the "### Text Generation Model" heading to the next

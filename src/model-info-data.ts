@@ -4,7 +4,7 @@ import type { RemoteModelInfoData } from "./model-info.ts";
 
 export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-06",
+  "updatedAt": "2026-12-13",
   "models": {
     "gpt-4o": {
       "displayName": "GPT-4o",
@@ -14,7 +14,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": false
-      }
+      },
+      "retired": true
     },
     "gpt-4o-mini": {
       "displayName": "GPT-4o mini",
@@ -24,7 +25,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": false
-      }
+      },
+      "retired": true
     },
     "gpt-4.1": {
       "displayName": "GPT-4.1",
@@ -34,7 +36,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": false
-      }
+      },
+      "retired": true
     },
     "gpt-4.1-mini": {
       "displayName": "GPT-4.1 mini",
@@ -44,7 +47,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": false
-      }
+      },
+      "retired": true
     },
     "gpt-4.1-nano": {
       "displayName": "GPT-4.1 nano",
@@ -54,7 +58,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": false
-      }
+      },
+      "retired": true
     },
     "gpt-4-turbo-2024-04-09": {
       "displayName": "GPT-4 Turbo",
@@ -64,7 +69,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": false
-      }
+      },
+      "retired": true
     },
     "o1": {
       "displayName": "o1",
@@ -74,7 +80,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "o1-pro": {
       "displayName": "o1-pro",
@@ -84,7 +91,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "o3": {
       "displayName": "o3",
@@ -94,7 +102,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "o3-mini": {
       "displayName": "o3-mini",
@@ -104,7 +113,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": false,
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "o4-mini": {
       "displayName": "o4-mini",
@@ -114,7 +124,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "deepseek-chat": {
       "displayName": "DeepSeek V3",
@@ -124,7 +135,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": false,
         "thinking": false
-      }
+      },
+      "retired": true
     },
     "deepseek-reasoner": {
       "displayName": "DeepSeek R1",
@@ -134,7 +146,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": false,
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "deepseek-v4-flash": {
       "displayName": "DeepSeek V4 Flash",
@@ -144,7 +157,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "deepseek-flash": {
       "displayName": "DeepSeek Flash",
@@ -154,7 +168,13 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "high",
+        "max"
+      ]
     },
     "deepseek-v4-pro": {
       "displayName": "DeepSeek V4 Pro",
@@ -164,7 +184,13 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": false,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "high",
+        "max"
+      ]
     },
     "deepseek-v4.1-flash": {
       "displayName": "DeepSeek V4.1 Flash",
@@ -174,7 +200,13 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ],
+      "retired": true
     },
     "claude-3-5-sonnet": {
       "displayName": "Claude 3.5 Sonnet",
@@ -184,7 +216,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": false
-      }
+      },
+      "retired": true
     },
     "claude-3-opus": {
       "displayName": "Claude 3 Opus",
@@ -194,7 +227,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": false
-      }
+      },
+      "retired": true
     },
     "claude-3-haiku": {
       "displayName": "Claude 3 Haiku",
@@ -204,6 +238,17 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": false
+      },
+      "retired": true
+    },
+    "gemma4-26b-a4b": {
+      "displayName": "Gemma 4 26B A4B",
+      "contextWindow": 262144,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
       }
     },
     "gemini-2.5-pro": {
@@ -214,7 +259,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "gemini-2.5-flash": {
       "displayName": "Gemini 2.5 Flash",
@@ -224,7 +270,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "gemini-2.5-flash-lite": {
       "displayName": "Gemini 2.5 Flash Lite",
@@ -234,7 +281,12 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "sensenova-v6.5-pro": {
       "displayName": "SenseNova V6.5 Pro",
@@ -308,35 +360,64 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "maxOutputTokens": 131072,
       "capabilities": {
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "claude-opus-5-5": {
       "contextWindow": 1048576,
       "maxOutputTokens": 131072,
       "capabilities": {
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     },
     "claude-sonnet-5-5": {
       "contextWindow": 1048576,
       "maxOutputTokens": 131072,
       "capabilities": {
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     },
     "claude-haiku-5-5": {
       "contextWindow": 1048576,
       "maxOutputTokens": 131072,
       "capabilities": {
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     },
     "gemini-4-argon": {
+      "contextWindow": 1048576,
+      "maxOutputTokens": 65536,
       "capabilities": {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "gemini-3.8-flash": {
       "contextWindow": 1048576,
@@ -345,7 +426,12 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "gemini-3.8-live": {
       "contextWindow": 131072,
@@ -388,7 +474,12 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "gemini-3.5-flash-lite": {
       "contextWindow": 1048576,
@@ -397,7 +488,12 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "gemini-3.1-flash-lite": {
       "contextWindow": 1048576,
@@ -406,7 +502,12 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "gemini-nano-banana-2.1": {
       "contextWindow": 131072,
@@ -433,7 +534,10 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": false,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "high"
+      ]
     },
     "gemini-3-pro-image": {
       "contextWindow": 65536,
@@ -457,7 +561,12 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "gemini-3-flash-preview": {
       "contextWindow": 1048576,
@@ -466,7 +575,12 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "gemini-3.5-live-translate-preview": {
       "contextWindow": 131072,
@@ -551,16 +665,28 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       }
     },
     "deep-research-preview-04-2026": {
-      "maxOutputTokens": 65536
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "vision": true
+      }
     },
     "deep-research-max-preview-04-2026": {
-      "maxOutputTokens": 65536
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "vision": true
+      }
     },
     "antigravity-preview-09-2026": {
-      "maxOutputTokens": 65536
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "vision": true
+      }
     },
     "gemini-embedding-2": {
-      "contextWindow": 8192
+      "contextWindow": 8192,
+      "capabilities": {
+        "vision": true
+      }
     },
     "gemini-embedding-001": {
       "contextWindow": 2048
@@ -569,25 +695,45 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "contextWindow": 1048576,
       "capabilities": {
         "vision": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
     },
-    "kimi-k3.1-pro-highspeed": {},
+    "kimi-k3.1-pro-highspeed": {
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
+    },
     "kimi-k3": {
       "contextWindow": 1048576,
       "capabilities": {
         "vision": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
     },
     "kimi-k2.7-code": {
-      "contextWindow": 262144
+      "contextWindow": 262144,
+      "retired": true
     },
-    "kimi-k2.7-code-highspeed": {},
+    "kimi-k2.7-code-highspeed": {
+      "retired": true
+    },
     "kimi-k2.6": {
       "contextWindow": 262144,
       "capabilities": {
         "vision": true,
         "thinking": true
-      }
+      },
+      "retired": true
     },
     "glm-5.3-flash": {
       "contextWindow": 1048576,
@@ -596,7 +742,12 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
     },
     "glm-5.3-flashx": {
       "contextWindow": 1048576,
@@ -605,7 +756,12 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
     },
     "glm-5.3-flashx-legal": {
       "contextWindow": 1048576,
@@ -614,16 +770,36 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
     },
     "glm-5.3": {
       "capabilities": {
         "toolCalling": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
     },
     "glm-5.2": {
       "contextWindow": 1048576
+    },
+    "glm-4.7-flash": {
+      "displayName": "GLM-4.7-Flash",
+      "contextWindow": 204800,
+      "maxOutputTokens": 131072,
+      "capabilities": {
+        "toolCalling": true,
+        "thinking": true
+      },
+      "retired": true
     },
     "glm-ocr": {},
     "glm-image": {},
@@ -716,14 +892,16 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": false,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "gpt-live-1": {
       "displayName": "GPT-Live 1",
       "capabilities": {
         "toolCalling": true,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "gpt-realtime-2.1": {
       "displayName": "GPT-Realtime-2.1",
@@ -750,7 +928,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "gpt-realtime-translate": {
       "displayName": "GPT-Realtime-Translate",
@@ -1040,7 +1219,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "gpt-5.2-chat-latest": {
       "displayName": "GPT-5.2 Chat",
@@ -1049,7 +1229,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "gpt-5.2-codex": {
       "displayName": "GPT-5.2-Codex",
@@ -1058,14 +1239,16 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "gpt-image-1": {
       "displayName": "GPT-Image-1",
       "capabilities": {
         "toolCalling": false,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "o3-deep-research": {
       "displayName": "o3-deep-research",
@@ -1074,7 +1257,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": false,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "o4-mini-deep-research": {
       "displayName": "o4-mini-deep-research",
@@ -1083,7 +1267,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": false,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "computer-use-preview": {
       "displayName": "computer-use-preview",
@@ -1092,7 +1277,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "gpt-4o-mini-search-preview": {
       "displayName": "GPT-4o Mini Search Preview",
@@ -1101,7 +1287,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": false,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "gpt-4o-search-preview": {
       "displayName": "GPT-4o Search Preview",
@@ -1110,7 +1297,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": false,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "gpt-4.5-preview": {
       "displayName": "GPT-4.5 Preview",
@@ -1119,7 +1307,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "o1-mini": {
       "displayName": "o1-mini",
@@ -1128,7 +1317,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": false,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "o1-preview": {
       "displayName": "o1 Preview",
@@ -1137,7 +1327,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "gpt-4o-audio-preview": {
       "displayName": "GPT-4o Audio",
@@ -1146,7 +1337,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "gpt-4o-mini-audio-preview": {
       "displayName": "GPT-4o Mini Audio",
@@ -1155,7 +1347,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "gpt-4o-mini-realtime-preview": {
       "displayName": "GPT-4o Mini Realtime",
@@ -1164,7 +1357,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "gpt-4o-realtime-preview": {
       "displayName": "GPT-4o Realtime",
@@ -1173,7 +1367,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "gpt-4-turbo": {
       "displayName": "GPT-4 Turbo",
@@ -1182,7 +1377,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "babbage-002": {
       "displayName": "babbage-002",
@@ -1190,7 +1386,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": false,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "chatgpt-4o-latest": {
       "displayName": "ChatGPT-4o",
@@ -1199,7 +1396,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": false,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "gpt-5.1-codex": {
       "displayName": "GPT-5.1-Codex",
@@ -1208,7 +1406,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "gpt-5.1-codex-max": {
       "displayName": "GPT-5.1-Codex-Max",
@@ -1217,7 +1416,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "gpt-5.1-codex-mini": {
       "displayName": "GPT-5.1-Codex Mini",
@@ -1226,7 +1426,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "gpt-5-codex": {
       "displayName": "GPT-5-Codex",
@@ -1235,7 +1436,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "codex-mini-latest": {
       "displayName": "codex-mini-latest",
@@ -1244,7 +1446,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "davinci-002": {
       "displayName": "davinci-002",
@@ -1252,7 +1455,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": false,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "gpt-3.5-turbo": {
       "displayName": "GPT-3.5 Turbo",
@@ -1261,7 +1465,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": false,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "gpt-4": {
       "displayName": "GPT-4",
@@ -1270,7 +1475,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": false,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "gpt-4-turbo-preview": {
       "displayName": "GPT-4 Turbo Preview",
@@ -1279,7 +1485,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": false,
         "vision": false
-      }
+      },
+      "retired": true
     },
     "gpt-5.1-chat-latest": {
       "displayName": "GPT-5.1 Chat",
@@ -1288,7 +1495,8 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "gpt-5-chat-latest": {
       "displayName": "GPT-5 Chat",
@@ -1297,21 +1505,24 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       "capabilities": {
         "toolCalling": true,
         "vision": true
-      }
+      },
+      "retired": true
     },
     "text-moderation-latest": {
       "displayName": "text-moderation",
       "maxOutputTokens": 32768,
       "capabilities": {
         "vision": false
-      }
+      },
+      "retired": true
     },
     "text-moderation-stable": {
       "displayName": "text-moderation-stable",
       "maxOutputTokens": 32768,
       "capabilities": {
         "vision": false
-      }
+      },
+      "retired": true
     },
     "chat-latest": {
       "displayName": "Chat Latest",
@@ -1329,7 +1540,15 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     },
     "mimo-v2.6-flash": {
       "contextWindow": 1048576,
@@ -1338,7 +1557,15 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     },
     "mimo-v2.6-pro-ultraspeed": {
       "contextWindow": 1048576,
@@ -1347,7 +1574,15 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     },
     "MiniMax-M3.1-Flash": {
       "contextWindow": 1000000,
@@ -1389,6 +1624,479 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
         "toolCalling": true,
         "vision": true
       }
+    },
+    "qwen3.8-max": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 131072,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "xhigh"
+      ]
+    },
+    "qwen3.7-max": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 131072,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": false,
+        "thinking": true
+      }
+    },
+    "qwen-max": {
+      "contextWindow": 32768,
+      "maxOutputTokens": 8192,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": false,
+        "thinking": false
+      }
+    },
+    "qwen3.7-plus": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 131072,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen3.6-plus": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen3.5-plus": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen-plus": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 32768,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": false,
+        "thinking": true
+      }
+    },
+    "qwen3.8-flash": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 131072,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "xhigh"
+      ]
+    },
+    "qwen3.7-flash": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 131072,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen3.6-flash": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen3.5-flash": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen-flash": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 32768,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": false,
+        "thinking": false
+      }
+    },
+    "qwen-plus-character": {
+      "contextWindow": 32768,
+      "maxOutputTokens": 4096,
+      "capabilities": {
+        "toolCalling": false,
+        "vision": false,
+        "thinking": false
+      }
+    },
+    "qwen-plus-character-ja": {
+      "contextWindow": 8192,
+      "maxOutputTokens": 4096,
+      "capabilities": {
+        "toolCalling": false,
+        "vision": false,
+        "thinking": false
+      }
+    },
+    "qwen-flash-character": {
+      "contextWindow": 8192,
+      "maxOutputTokens": 4096,
+      "capabilities": {
+        "toolCalling": false,
+        "vision": false,
+        "thinking": false
+      }
+    },
+    "qwen-long": {
+      "contextWindow": 10000000,
+      "maxOutputTokens": 8192,
+      "capabilities": {
+        "toolCalling": false,
+        "vision": false,
+        "thinking": false
+      }
+    },
+    "qwen3-coder-flash": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": false,
+        "thinking": false
+      }
+    },
+    "qwen-mt-uni": {
+      "capabilities": {
+        "toolCalling": false,
+        "vision": true
+      }
+    },
+    "qwen-mt-plus": {
+      "contextWindow": 16384,
+      "maxOutputTokens": 8192,
+      "capabilities": {
+        "toolCalling": false,
+        "vision": false,
+        "thinking": false
+      }
+    },
+    "qwen-mt-flash": {
+      "contextWindow": 16384,
+      "maxOutputTokens": 8192,
+      "capabilities": {
+        "toolCalling": false,
+        "vision": false,
+        "thinking": false
+      }
+    },
+    "qwen-mt-lite": {
+      "contextWindow": 16384,
+      "maxOutputTokens": 8192,
+      "capabilities": {
+        "toolCalling": false,
+        "vision": false,
+        "thinking": false
+      }
+    },
+    "qwen-doc-turbo": {
+      "contextWindow": 262144,
+      "maxOutputTokens": 8192,
+      "capabilities": {
+        "toolCalling": false,
+        "vision": false,
+        "thinking": false
+      }
+    },
+    "qwen-deep-research": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 32768,
+      "capabilities": {
+        "toolCalling": false,
+        "vision": false,
+        "thinking": false
+      }
+    },
+    "qwen3.8-2.4t-a95b": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 131072,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": false,
+        "thinking": true
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "xhigh"
+      ]
+    },
+    "qwen3.8-27b": {
+      "contextWindow": 1000000,
+      "maxOutputTokens": 131072,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      },
+      "supportsReasoningEffort": [
+        "none",
+        "low",
+        "medium",
+        "xhigh"
+      ]
+    },
+    "qwen3.6-27b": {
+      "contextWindow": 262144,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen3.6-35b-a3b": {
+      "contextWindow": 262144,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen3.5-122b-a10b": {
+      "contextWindow": 262144,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen3.5-27b": {
+      "contextWindow": 262144,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen3.5-35b-a3b": {
+      "contextWindow": 262144,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen3.5-397b-a17b": {
+      "contextWindow": 262144,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "claude-fable-5-2": {
+      "contextWindow": 1048576,
+      "maxOutputTokens": 131072,
+      "capabilities": {
+        "thinking": true
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "gemini-4-carbon": {
+      "contextWindow": 1048576,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "gemini-4-neon": {
+      "contextWindow": 1048576,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ]
+    },
+    "gemini-4-hydrogen": {
+      "contextWindow": 1048576,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ]
+    },
+    "gemini-4-live": {
+      "contextWindow": 131072,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "gemini-4-live-translate": {
+      "contextWindow": 16384,
+      "maxOutputTokens": 32768,
+      "capabilities": {
+        "toolCalling": false,
+        "thinking": false
+      }
+    },
+    "gemini-omni-1.2-flash": {
+      "contextWindow": 131072,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "vision": true
+      }
+    },
+    "genie-4": {
+      "capabilities": {
+        "toolCalling": false,
+        "vision": true
+      }
+    },
+    "lyria-realtime-exp": {},
+    "gemini-decision-1": {
+      "contextWindow": 262144,
+      "capabilities": {
+        "vision": true
+      }
+    },
+    "MiniMax-M4": {
+      "contextWindow": 1000000,
+      "capabilities": {
+        "vision": true
+      }
+    },
+    "qwen4-35b-a3b": {
+      "displayName": "Qwen4-35B-A3B",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 262144,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "gpt-6.2-astra": {
+      "displayName": "GPT-6.2 Astra",
+      "contextWindow": 1050000,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true
+      }
+    },
+    "gpt-6.2-sol": {
+      "displayName": "GPT-6.2 Sol",
+      "contextWindow": 1050000,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true
+      }
+    },
+    "gpt-live-1.1": {
+      "displayName": "GPT-Live-1.1",
+      "capabilities": {
+        "toolCalling": true,
+        "vision": false
+      }
+    },
+    "gemini-nano-banana-3": {
+      "contextWindow": 131072,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": false,
+        "vision": true,
+        "thinking": true
+      },
+      "supportsReasoningEffort": [
+        "medium",
+        "high"
+      ]
+    },
+    "gemini-transcribe-1": {
+      "capabilities": {
+        "toolCalling": false,
+        "thinking": false
+      }
+    },
+    "gemini-transcribe-live-1": {
+      "capabilities": {
+        "toolCalling": false,
+        "thinking": false
+      }
+    },
+    "gpt-6.3-astra": {
+      "displayName": "GPT-6.3 Astra",
+      "contextWindow": 1050000,
+      "maxOutputTokens": 128000,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true
+      }
+    },
+    "MiniMax-Internal-Model": {
+      "contextWindow": 1000000
     }
   }
 };

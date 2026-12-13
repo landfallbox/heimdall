@@ -4,7 +4,7 @@ import type { RemotePricingData } from "./usage.ts";
 
 export const BUILTIN_PRICING_DATA: RemotePricingData = {
   "schemaVersion": 1,
-  "updatedAt": "2026-10-30",
+  "updatedAt": "2026-12-12",
   "catalogs": {
     "openai": {
       "sourceUrl": "https://developers.openai.com/api/docs/pricing",
@@ -298,7 +298,7 @@ export const BUILTIN_PRICING_DATA: RemotePricingData = {
     },
     "anthropic": {
       "sourceUrl": "https://platform.claude.com/docs/en/about-claude/pricing",
-      "updatedAt": "2026-10-30",
+      "updatedAt": "2026-11-27",
       "models": {
         "claude-opus-5-5": {
           "currency": "USD",
@@ -449,18 +449,30 @@ export const BUILTIN_PRICING_DATA: RemotePricingData = {
           "inputPerMillion": 10,
           "cachedInputPerMillion": 1,
           "outputPerMillion": 50
+        },
+        "claude-fable-5-2": {
+          "currency": "USD",
+          "inputPerMillion": 8,
+          "cachedInputPerMillion": 0.2,
+          "outputPerMillion": 40
+        },
+        "claude-mythos-5-2": {
+          "currency": "USD",
+          "inputPerMillion": 8,
+          "cachedInputPerMillion": 0.2,
+          "outputPerMillion": 40
         }
       }
     },
     "google": {
       "sourceUrl": "https://ai.google.dev/gemini-api/docs/pricing",
-      "updatedAt": "2026-10-30",
+      "updatedAt": "2026-12-05",
       "models": {
         "gemini-4-argon": {
           "currency": "USD",
-          "inputPerMillion": 2,
-          "cachedInputPerMillion": 0.1,
-          "outputPerMillion": 10
+          "inputPerMillion": 4,
+          "cachedInputPerMillion": 0.2,
+          "outputPerMillion": 20
         },
         "gemini-3.8-flash": {
           "currency": "USD",
@@ -515,6 +527,36 @@ export const BUILTIN_PRICING_DATA: RemotePricingData = {
           "inputPerMillion": 0.5,
           "cachedInputPerMillion": 0.05,
           "outputPerMillion": 3
+        },
+        "gemini-4-carbon": {
+          "currency": "USD",
+          "inputPerMillion": 4,
+          "cachedInputPerMillion": 0.2,
+          "outputPerMillion": 20
+        },
+        "gemini-4-neon": {
+          "currency": "USD",
+          "inputPerMillion": 3,
+          "cachedInputPerMillion": 0.15,
+          "outputPerMillion": 15
+        },
+        "gemini-4-hydrogen": {
+          "currency": "USD",
+          "inputPerMillion": 1.5,
+          "cachedInputPerMillion": 0.075,
+          "outputPerMillion": 7.5
+        },
+        "gemma4-26b-a4b": {
+          "currency": "USD",
+          "inputPerMillion": 0.15,
+          "cachedInputPerMillion": 0.015,
+          "outputPerMillion": 0.6
+        },
+        "gemma-4-26b-a4b-it-maas": {
+          "currency": "USD",
+          "inputPerMillion": 0.15,
+          "cachedInputPerMillion": 0.015,
+          "outputPerMillion": 0.6
         }
       }
     },
@@ -574,7 +616,7 @@ export const BUILTIN_PRICING_DATA: RemotePricingData = {
     },
     "glm": {
       "sourceUrl": "https://docs.bigmodel.cn/cn/guide/start/pricing.md",
-      "updatedAt": "2026-10-30",
+      "updatedAt": "2026-12-05",
       "models": {
         "glm-5.3": {
           "currency": "CNY",
@@ -641,6 +683,12 @@ export const BUILTIN_PRICING_DATA: RemotePricingData = {
           "inputPerMillion": 0.5,
           "cachedInputPerMillion": 0.1,
           "outputPerMillion": 3
+        },
+        "glm-4.7-flash": {
+          "currency": "CNY",
+          "inputPerMillion": 0,
+          "cachedInputPerMillion": 0,
+          "outputPerMillion": 0
         },
         "glm-5.3-flashx-legal": {
           "currency": "CNY",
@@ -737,6 +785,12 @@ export const BUILTIN_PRICING_DATA: RemotePricingData = {
           "inputPerMillion": 2,
           "cachedInputPerMillion": null,
           "outputPerMillion": 2
+        },
+        "glm-5.4": {
+          "currency": "CNY",
+          "inputPerMillion": 8,
+          "cachedInputPerMillion": 2,
+          "outputPerMillion": 28
         }
       }
     },
@@ -778,7 +832,7 @@ export const BUILTIN_PRICING_DATA: RemotePricingData = {
     },
     "minimax": {
       "sourceUrl": "https://platform.minimaxi.com/document/pricing",
-      "updatedAt": "2026-10-30",
+      "updatedAt": "2026-12-12",
       "models": {
         "MiniMax-M3.1-Flash": {
           "currency": "CNY",
@@ -814,12 +868,24 @@ export const BUILTIN_PRICING_DATA: RemotePricingData = {
           "inputPerMillion": 5.8,
           "cachedInputPerMillion": null,
           "outputPerMillion": 23
+        },
+        "MiniMax-M4": {
+          "currency": "CNY",
+          "inputPerMillion": 5,
+          "cachedInputPerMillion": 0.3,
+          "outputPerMillion": 20
+        },
+        "MiniMax-Internal-Model": {
+          "currency": "CNY",
+          "inputPerMillion": 5,
+          "cachedInputPerMillion": 0.3,
+          "outputPerMillion": 20
         }
       }
     },
     "stepfun": {
       "sourceUrl": "https://platform.stepfun.com/docs/zh/guides/pricing/details.md",
-      "updatedAt": "2026-10-27",
+      "updatedAt": "2026-12-05",
       "models": {
         "step-5-preview": {
           "currency": "CNY",
@@ -850,12 +916,18 @@ export const BUILTIN_PRICING_DATA: RemotePricingData = {
           "inputPerMillion": 2.5,
           "cachedInputPerMillion": 0.5,
           "outputPerMillion": 8
+        },
+        "step-5": {
+          "currency": "CNY",
+          "inputPerMillion": 7,
+          "cachedInputPerMillion": 0.7,
+          "outputPerMillion": 20
         }
       }
     },
     "qwen": {
       "sourceUrl": "https://help.aliyun.com/zh/model-studio/model-pricing",
-      "updatedAt": "2026-10-27",
+      "updatedAt": "2026-12-05",
       "models": {
         "qwen3.8-max": {
           "currency": "CNY",
@@ -1727,6 +1799,18 @@ export const BUILTIN_PRICING_DATA: RemotePricingData = {
           "inputPerMillion": 0.8,
           "cachedInputPerMillion": 0.1,
           "outputPerMillion": 2.7
+        },
+        "qwen4-max": {
+          "currency": "CNY",
+          "inputPerMillion": 10,
+          "cachedInputPerMillion": null,
+          "outputPerMillion": 30
+        },
+        "qwen4-35b-a3b": {
+          "currency": "CNY",
+          "inputPerMillion": 0.4,
+          "cachedInputPerMillion": null,
+          "outputPerMillion": 2.4
         }
       }
     },

@@ -1,0 +1,22 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "GLM OpenAPI",
+    "version": "1.0.0"
+  },
+  "components": {
+    "schemas": {
+      "ChatCompletionTextRequest": {
+        "type": "object",
+        "properties": {
+          "reasoning_effort": {
+            "type": "string",
+            "default": "max",
+            "description": "控制模型的推理程度，`thinking` 开启时生效，默认 `max`，仅 `GLM-5.2` 及其以上模型支持。对于 `GLM-5.3` `GLM-5.3-FLASH` 模型，仅支持 low / high / max 档位。对于 `GLM-5.2` 模型，传入 `none` 或 `minimal` 模型会放弃思考；传入 `low` `medium` 将映射为 `high`；传入 `xhigh` 将映射为 `max`。",
+            "enum": ["max", "xhigh", "high", "medium", "low", "minimal", "none"]
+          }
+        }
+      }
+    }
+  }
+}

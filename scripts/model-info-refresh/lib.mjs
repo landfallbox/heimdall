@@ -97,6 +97,9 @@ async function fetchTextOnce(url, timeoutMs) {
       if (!response.ok) {
         throw new Error(`GET ${current} -> HTTP ${response.status}`);
       }
+      if (current !== url) {
+        console.log(`[fetch] ${url} -> ${current}`);
+      }
       return await response.text();
     }
     throw new Error(`GET ${url} -> too many redirects`);
@@ -185,8 +188,9 @@ export function splitCells(row) {
 }
 
 // Merge newly scraped model info into the existing data. The merge only adds
-// or modifies models: retired models are never deleted and manual-only fields
-// (displayName, supportsReasoningEffort) are never overwritten.
+// or modifies models: retired models are never deleted. displayName is
+// manual-only and never overwritten; supportsReasoningEffort is fill-if-empty
+// (auto-scrape may populate it, but an existing value always wins).
 //
 // `vendorScrapes` is an array of { vendor, models, baselineIds }:
 //   - models: the model ids this run scraped for the vendor (raw model ids,
@@ -206,19 +210,27 @@ export function mergeModelInfo(existing, vendorScrapes) {
   for (const { vendor, models: scraped, baselineIds } of vendorScrapes) {
     const scrapedIds = new Set(Object.keys(scraped));
     const baseline = new Set(baselineIds ?? []);
+    // Models the vendor already listed as retired are expected to be absent
+    // from the page, so they don't count against the circuit breaker.
+    const activeBaseline = [...baseline].filter((id) => !models[id]?.retired);
+    const activeBaselineSet = new Set(activeBaseline);
 
-    // Circuit breaker: an empty result, or a scrape that lost more than half
-    // of the vendor's known models, means the page layout likely changed; skip
-    // the vendor entirely so we never commit half-written data.
+    // Circuit breaker: an empty result means the page likely failed to render
+    // (or the layout changed); skip the vendor entirely so we never commit
+    // half-written data.
     if (scrapedIds.size === 0) {
       warnings.push(`${vendor}: no models parsed; skipped vendor entirely`);
       continue;
     }
-    if (baseline.size > 0 && scrapedIds.size * 2 < baseline.size) {
+    // A scrape that lost more than half of the vendor's known active models is
+    // suspicious, but the models it did find are still trustworthy: merge them
+    // (partial merge) and suppress the retire-marking of the missing ones, so
+    // a page anomaly can never retire half the catalog.
+    const countDropped = activeBaselineSet.size > 0 && scrapedIds.size * 2 < activeBaselineSet.size;
+    if (countDropped) {
       warnings.push(
-        `${vendor}: model count dropped from ${baseline.size} to ${scrapedIds.size}; skipped vendor entirely`,
+        `${vendor}: model count dropped from ${activeBaselineSet.size} to ${scrapedIds.size}; merged partial results, missing models left unretired`,
       );
-      continue;
     }
 
     // Flood protection: single vendor adding > 5 new unknown models
@@ -229,10 +241,24 @@ export function mergeModelInfo(existing, vendorScrapes) {
       );
     }
 
+    // Every baseline model missing from the scrape stays in the data file
+    // (report only). Active models going missing for the first time are
+    // flagged retired and reported as a warning; already-retired ones stay
+    // silent so the report doesn't repeat them every run.
     const retiredForVendor = [...baseline].filter((id) => !scrapedIds.has(id));
     if (retiredForVendor.length > 0) {
       keptRetired.push(...retiredForVendor);
-      warnings.push(`${vendor}: keeping retired models: ${[...retiredForVendor].sort().join(", ")}`);
+    }
+    const newlyRetired = countDropped ? [] : retiredForVendor.filter((id) => activeBaselineSet.has(id));
+    if (newlyRetired.length > 0) {
+      for (const id of newlyRetired) {
+        const current = models[id];
+        if (current && !current.retired) {
+          models[id] = { ...current, retired: true };
+          modified.push(id);
+        }
+      }
+      warnings.push(`${vendor}: keeping retired models: ${[...newlyRetired].sort().join(", ")}`);
     }
 
     for (const [id, incoming] of Object.entries(scraped)) {
@@ -256,6 +282,10 @@ export function mergeModelInfo(existing, vendorScrapes) {
         continue;
       }
       const next = { ...current };
+      // A retired model back on the vendor's page is active again.
+      if (current.retired) {
+        delete next.retired;
+      }
       if (nextIncoming.contextWindow !== undefined && nextIncoming.contextWindow !== current.contextWindow) {
         next.contextWindow = nextIncoming.contextWindow;
       }
@@ -271,7 +301,12 @@ export function mergeModelInfo(existing, vendorScrapes) {
         }
         next.capabilities = capabilities;
       }
-      // displayName and supportsReasoningEffort are manual-only: never touched.
+      // displayName is manual-only: never touched.
+      // supportsReasoningEffort is fill-if-empty: auto-scrape may populate it,
+      // but any existing value (typically set manually) always wins.
+      if (nextIncoming.supportsReasoningEffort?.length && !current.supportsReasoningEffort?.length) {
+        next.supportsReasoningEffort = nextIncoming.supportsReasoningEffort;
+      }
       const changed = JSON.stringify(next) !== JSON.stringify(current);
       if (changed) {
         models[id] = next;
@@ -307,12 +342,16 @@ export function evaluateModelInfoRisk({
     isRed = true;
     reasons.push(`${fetchErrors.length} fetch/parse error(s) occurred`);
   }
-  if (warnings.some((w) => /skipped vendor entirely|model count dropped/i.test(w))) {
+  if (warnings.some((w) => /skipped vendor entirely/i.test(w))) {
     isRed = true;
-    reasons.push("Circuit breaker triggered (vendor skipped or model count dropped)");
+    reasons.push("Circuit breaker triggered (vendor skipped: no models parsed)");
+  }
+  if (warnings.some((w) => /model count dropped/i.test(w))) {
+    isYellow = true;
+    reasons.push("Model count dropped (partial merge applied; missing models left unretired)");
   }
   if (warnings.some((w) => /flood risk/i.test(w))) {
-    isRed = true;
+    isYellow = true;
     reasons.push("Flood risk triggered (>5 new models from single vendor)");
   }
   if (warnings.length > 0) {

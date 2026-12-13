@@ -54,6 +54,7 @@ const modelInfoEntrySchema = z
     maxOutputTokens: z.number().int().positive().optional(),
     capabilities: capabilitiesSchema.optional(),
     supportsReasoningEffort: z.array(z.enum(REASONING_EFFORT_LEVELS)).min(1).optional(),
+    retired: z.boolean().optional(),
   })
   .strict();
 

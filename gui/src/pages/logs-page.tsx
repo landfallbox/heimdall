@@ -1,10 +1,9 @@
 import * as React from "react";
 import {
   ArrowDown,
-  ChevronRight,
+  ChevronDown,
+  ChevronUp,
   Copy,
-  FileCog,
-  FileText,
   Loader2,
   RefreshCw,
   RotateCcw,
@@ -24,22 +23,20 @@ import {
 import { getDesktopApi } from "../desktop-api.ts";
 import { cn } from "../lib/utils.ts";
 import { Button } from "../components/ui/button.tsx";
-import { Card, CardAction, CardContent, CardHeader } from "../components/ui/card.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.tsx";
 import type { LogEntry, LogPage } from "../types.ts";
 
 const LOG_LEVELS = ["info", "warn", "error"] as const;
 
-/** 统一的网格列定义，表头与数据行共用，确保像素级绝对对齐 */
-const TABLE_GRID_COLS = "grid grid-cols-[18px_66px_38px_minmax(180px,1fr)_120px_130px_48px_60px] items-center gap-3";
+const TABLE_GRID_COLS =
+  "grid grid-cols-[62px_44px_minmax(130px,1.05fr)_minmax(122px,0.9fr)_minmax(124px,0.88fr)_52px_62px] items-center gap-x-4";
 
 interface LogsPageProps {
   logs: LogPage;
+  routerActive?: boolean;
   onRefreshLogs: () => Promise<void>;
   onLoadOlderLogs: () => Promise<void>;
-  onOpenLog: () => Promise<void>;
-  onOpenConfig: () => Promise<void>;
   busy: string;
   filterState: LogsFilterState;
   onFilterChange: (next: LogsFilterState) => void;
@@ -58,15 +55,15 @@ async function copyText(text: string, label = "Text") {
 
 function statusTone(statusCode: number): string {
   if (statusCode >= 500) {
-    return "text-destructive font-semibold";
+    return "bg-destructive-soft text-destructive";
   }
   if (statusCode >= 400) {
-    return "text-warning font-semibold";
+    return "bg-warning-soft text-warning";
   }
   if (statusCode >= 200 && statusCode < 300) {
-    return "text-success font-semibold";
+    return "bg-success-soft text-success";
   }
-  return "text-muted-foreground";
+  return "bg-muted text-muted-foreground";
 }
 
 function formattedJson(raw: string): string {
@@ -81,209 +78,36 @@ function levelAccent(level: string): { row: string; badge: string; text: string 
   switch (level.toLowerCase()) {
     case "error":
       return {
-        row: "border-l-[3px] border-l-destructive bg-destructive/[0.04] hover:bg-destructive/[0.08]",
-        badge: "bg-destructive/15 text-destructive border-destructive/25",
+        row: "border-l-[3px] border-l-destructive bg-destructive/[0.045] hover:bg-destructive/[0.09]",
+        badge: "bg-destructive-soft text-destructive border-destructive/25",
         text: "ERR",
       };
     case "warn":
       return {
-        row: "border-l-[3px] border-l-warning bg-warning/[0.04] hover:bg-warning/[0.08]",
-        badge: "bg-warning/15 text-warning border-warning/25",
+        row: "border-l-[3px] border-l-warning bg-warning/[0.045] hover:bg-warning/[0.09]",
+        badge: "bg-warning-soft text-warning border-warning/25",
         text: "WRN",
       };
     case "info":
       return {
-        row: "border-l-[3px] border-l-transparent hover:bg-muted/30",
-        badge: "bg-muted text-muted-foreground border-border/40",
+        row: "border-l-[3px] border-l-transparent hover:bg-muted/45",
+        badge: "bg-surface-recessed text-muted-foreground border-border/70",
         text: "INF",
       };
     default:
       return {
-        row: "border-l-[3px] border-l-transparent hover:bg-muted/30",
-        badge: "bg-muted text-muted-foreground border-border/40",
+        row: "border-l-[3px] border-l-transparent hover:bg-muted/45",
+        badge: "bg-surface-recessed text-muted-foreground border-border/70",
         text: level.slice(0, 3).toUpperCase(),
       };
   }
 }
 
-function LogRow({ row }: { row: LogEntry }) {
-  const [expanded, setExpanded] = React.useState(false);
-  const accent = levelAccent(row.level);
-
-  return (
-    <article
-      className={cn(
-        "group flex flex-col border-b border-border/25 last:border-b-0 transition-colors select-text text-[12px] font-mono",
-        accent.row,
-      )}
-    >
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={() => setExpanded(!expanded)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            setExpanded(!expanded);
-          }
-        }}
-        className={cn(
-          TABLE_GRID_COLS,
-          "min-h-[34px] cursor-pointer px-3 py-1.5 transition-colors focus:outline-none",
-        )}
-      >
-        {/* 1. Chevron Icon */}
-        <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground/60 transition-transform duration-150 group-hover:text-foreground">
-          <ChevronRight size={13} className={cn("transition-transform duration-150", expanded && "rotate-90 text-foreground")} />
-        </span>
-
-        {/* 2. Timestamp */}
-        <time className="font-mono text-[11px] tabular-nums text-muted-foreground text-left">
-          {formatLogTime(row.time) || "—"}
-        </time>
-
-        {/* 3. Level Micro-Badge */}
-        <div className="flex justify-center">
-          <span
-            className={cn(
-              "flex h-[18px] w-[34px] items-center justify-center rounded border font-mono text-[10px] font-bold tracking-wider",
-              accent.badge,
-            )}
-          >
-            {accent.text}
-          </span>
-        </div>
-
-        {/* 4. Event Name & Message Preview */}
-        <div className="flex min-w-0 items-baseline gap-2 overflow-hidden text-left">
-          <span className="shrink-0 font-semibold text-foreground text-[12px]">{row.event}</span>
-          {row.message && (
-            <span
-              className={cn(
-                "truncate text-[11.5px] font-sans",
-                row.level === "error" ? "text-destructive/90 font-medium" : row.level === "warn" ? "text-warning/90" : "text-muted-foreground",
-              )}
-              title={row.message}
-            >
-              {row.message}
-            </span>
-          )}
-        </div>
-
-        {/* 5. Vendor */}
-        <div className="text-left overflow-hidden">
-          {row.vendor ? (
-            <span
-              className="inline-block max-w-full truncate rounded bg-muted/60 px-1.5 py-0.5 text-[10.5px] text-muted-foreground border border-border/30"
-              title={`Vendor: ${row.vendor}`}
-            >
-              {row.vendor}
-            </span>
-          ) : (
-            <span className="text-[11px] text-muted-foreground/30">—</span>
-          )}
-        </div>
-
-        {/* 6. Model */}
-        <div className="text-left overflow-hidden">
-          {row.model ? (
-            <span
-              className="inline-block max-w-full truncate font-mono text-[11px] text-foreground/80"
-              title={`Model: ${row.model}`}
-            >
-              {row.model}
-            </span>
-          ) : (
-            <span className="text-[11px] text-muted-foreground/30">—</span>
-          )}
-        </div>
-
-        {/* 7. Status Code */}
-        <div className="text-center font-mono text-[11px]">
-          {row.statusCode !== undefined ? (
-            <span className={statusTone(row.statusCode)}>{row.statusCode}</span>
-          ) : (
-            <span className="text-muted-foreground/30">—</span>
-          )}
-        </div>
-
-        {/* 8. Latency */}
-        <div className="text-right font-mono text-[11px] text-muted-foreground">
-          {row.elapsedMs !== undefined ? `${row.elapsedMs}ms` : "—"}
-        </div>
-      </div>
-
-      {/* Expanded Inspection Drawer */}
-      {expanded && (
-        <div className="border-t border-border/30 bg-black/15 px-9 py-3 flex flex-col gap-2.5 dark:bg-black/30">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            {row.requestId ? (
-              <div className="flex items-center gap-1.5 rounded-md border border-border/50 bg-background/80 px-2.5 py-1">
-                <span className="font-semibold text-muted-foreground text-[10.5px]">Request ID:</span>
-                <span className="font-mono text-[11px] text-foreground select-all">{row.requestId}</span>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void copyText(row.requestId, "Request ID");
-                  }}
-                  className="ml-1 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                  title="Copy Request ID"
-                >
-                  <Copy size={11} />
-                </button>
-              </div>
-            ) : (
-              <span className="font-semibold text-muted-foreground uppercase tracking-wider text-[10px]">
-                Raw JSON Payload
-              </span>
-            )}
-
-            <div className="flex items-center gap-1.5 ml-auto">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void copyText(row.raw, "JSON");
-                }}
-                className="flex items-center gap-1 rounded border border-border/50 bg-background/80 px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-              >
-                <Copy size={11} /> Copy JSON
-              </button>
-            </div>
-          </div>
-
-          {row.message && (
-            <div
-              className={cn(
-                "rounded border p-2 font-mono text-[11.5px] leading-relaxed break-words whitespace-pre-wrap",
-                row.level === "error"
-                  ? "border-destructive/30 bg-destructive/10 text-destructive"
-                  : row.level === "warn"
-                  ? "border-warning/30 bg-warning/10 text-warning"
-                  : "border-border/40 bg-background/60 text-foreground",
-              )}
-            >
-              <strong>Message: </strong>
-              {row.message}
-            </div>
-          )}
-
-          <pre className="max-h-[320px] overflow-auto rounded border border-border/40 bg-background/70 p-3 font-mono text-[11px] leading-relaxed text-foreground/90 whitespace-pre-wrap break-all shadow-inner">
-            {formattedJson(row.raw)}
-          </pre>
-        </div>
-      )}
-    </article>
-  );
-}
-
 export function LogsPage({
   logs,
+  routerActive = false,
   onRefreshLogs,
   onLoadOlderLogs,
-  onOpenLog,
-  onOpenConfig,
   busy,
   filterState,
   onFilterChange,
@@ -291,7 +115,14 @@ export function LogsPage({
   modelOptions,
 }: LogsPageProps) {
   const [keywordInput, setKeywordInput] = React.useState(filterState.keyword);
+  const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const rows = React.useMemo(() => parseLogRows(logs.lines), [logs.lines]);
+  const selectedIndex = React.useMemo(
+    () => (selectedId ? rows.findIndex((r) => r.id === selectedId) : -1),
+    [rows, selectedId],
+  );
+  const selectedRow: LogEntry | null = selectedIndex >= 0 ? rows[selectedIndex] : null;
+
   const filterActive =
     filterState.levels.length > 0 ||
     Boolean(filterState.vendor || filterState.model || filterState.keyword.trim() || filterState.timeRange !== "all");
@@ -322,7 +153,7 @@ export function LogsPage({
       scrollToBottom();
     } else if (lines.length > prev.len) {
       if (last === prev.last) {
-        // loading older logs at top: keep scroll position
+        // 加载更早历史日志时保持滚动位置
       } else if (stuckRef.current) {
         scrollToBottom();
       } else {
@@ -376,60 +207,11 @@ export function LogsPage({
   }
 
   return (
-    <Card className="gap-4">
-      <CardHeader className="pb-0">
-        <div className="flex items-center gap-2.5">
-          <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <Terminal size={16} />
-          </span>
-          <div className="flex items-center gap-2">
-            <h2 className="text-[15px] font-semibold tracking-tight">Logs</h2>
-            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-              {rows.length} {rows.length === 1 ? "entry" : "entries"}
-            </span>
-          </div>
-        </div>
-        <CardAction>
-          <div className="flex items-center gap-1.5">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void onRefreshLogs()}
-              disabled={busy === "logs"}
-              className="h-8 gap-1.5 text-xs"
-            >
-              {busy === "logs" ? <Loader2 className="animate-spin" size={13} /> : <RefreshCw size={13} />}
-              Refresh
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void onOpenLog()}
-              disabled={busy === "openLog"}
-              className="h-8 gap-1.5 text-xs"
-            >
-              {busy === "openLog" ? <Loader2 className="animate-spin" size={13} /> : <FileText size={13} />}
-              Open log
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void onOpenConfig()}
-              disabled={busy === "openConfig"}
-              className="h-8 gap-1.5 text-xs"
-            >
-              {busy === "openConfig" ? <Loader2 className="animate-spin" size={13} /> : <FileCog size={13} />}
-              Open config
-            </Button>
-          </div>
-        </CardAction>
-      </CardHeader>
-
-      <CardContent className="flex flex-col gap-3">
-        {/* Unified Filter Toolbar */}
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border/50 bg-muted/20 p-2">
-          {/* Level Filter Segment */}
-          <div className="flex items-center gap-0.5 rounded-md border border-border/60 bg-background/80 p-0.5 shadow-xs">
+    <div className="mx-auto flex h-full min-h-0 w-full max-w-[1440px] flex-col gap-4 px-7 py-5">
+      {/* 单行集成筛选与控制工具栏 */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 rounded-[14px] border border-border bg-card p-2 shadow-card">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-0.5 rounded-full border border-border/80 bg-surface-recessed p-1">
             {LOG_LEVELS.map((level) => {
               const active = filterState.levels.includes(level);
               return (
@@ -438,14 +220,14 @@ export function LogsPage({
                   type="button"
                   onClick={() => toggleLevel(level)}
                   className={cn(
-                    "rounded px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider transition-colors",
+                    "cursor-pointer rounded-full px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider transition-colors",
                     active
                       ? level === "error"
-                        ? "bg-destructive/20 text-destructive border border-destructive/30"
+                        ? "border border-destructive/30 bg-destructive-soft text-destructive"
                         : level === "warn"
-                        ? "bg-warning/20 text-warning border border-warning/30"
-                        : "bg-primary/20 text-primary border border-primary/30"
-                      : "text-muted-foreground hover:text-foreground",
+                          ? "border border-warning/30 bg-warning-soft text-warning"
+                          : "border border-primary/30 bg-accent text-accent-ink"
+                      : "border border-transparent text-muted-foreground hover:text-foreground",
                   )}
                 >
                   {level}
@@ -454,12 +236,11 @@ export function LogsPage({
             })}
           </div>
 
-          {/* Vendor Filter */}
           <Select
             value={filterState.vendor || "all"}
             onValueChange={(value) => onFilterChange({ ...filterState, vendor: value === "all" ? "" : value })}
           >
-            <SelectTrigger className="h-8 w-[140px] text-xs bg-background/80" aria-label="Filter by vendor">
+            <SelectTrigger size="sm" className="w-[128px]" aria-label="Filter by vendor">
               <SelectValue placeholder="Vendor" />
             </SelectTrigger>
             <SelectContent>
@@ -472,12 +253,11 @@ export function LogsPage({
             </SelectContent>
           </Select>
 
-          {/* Model Filter */}
           <Select
             value={filterState.model || "all"}
             onValueChange={(value) => onFilterChange({ ...filterState, model: value === "all" ? "" : value })}
           >
-            <SelectTrigger className="h-8 w-[150px] text-xs font-mono bg-background/80" aria-label="Filter by model">
+            <SelectTrigger size="sm" className="w-[134px] font-mono text-xs" aria-label="Filter by model">
               <SelectValue placeholder="Model" />
             </SelectTrigger>
             <SelectContent>
@@ -490,12 +270,11 @@ export function LogsPage({
             </SelectContent>
           </Select>
 
-          {/* Time Range Filter */}
           <Select
             value={filterState.timeRange}
             onValueChange={(value) => onFilterChange({ ...filterState, timeRange: value as LogTimeRange })}
           >
-            <SelectTrigger className="h-8 w-[110px] text-xs bg-background/80" aria-label="Time range">
+            <SelectTrigger size="sm" className="w-[92px]" aria-label="Time range">
               <SelectValue placeholder="Time range" />
             </SelectTrigger>
             <SelectContent>
@@ -507,20 +286,19 @@ export function LogsPage({
             </SelectContent>
           </Select>
 
-          {/* Search Box */}
-          <div className="relative">
-            <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <div className="relative min-w-[130px] flex-1">
+            <Search size={13} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={keywordInput}
               onChange={(event) => setKeywordInput(event.target.value)}
-              placeholder="Search keyword or requestId..."
-              className="h-8 w-[230px] pl-8 pr-7 text-xs bg-background/80"
+              placeholder="Search logs..."
+              className="h-8 rounded-full pr-7 pl-8 text-xs"
             />
             {keywordInput && (
               <button
                 type="button"
                 onClick={() => setKeywordInput("")}
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-muted-foreground hover:text-foreground"
                 title="Clear search"
               >
                 <X size={12} />
@@ -528,83 +306,184 @@ export function LogsPage({
             )}
           </div>
 
-          {/* Reset Active Filters */}
           {filterActive && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleResetFilters}
-              className="h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
-            >
+            <Button variant="ghost" size="sm" onClick={handleResetFilters}>
               <RotateCcw size={12} />
-              Reset
+              <span>Reset</span>
             </Button>
           )}
         </div>
 
-        {/* Log Stream Table Container */}
-        {rows.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border/80 py-16 text-center text-sm text-muted-foreground">
-            <div className="mb-2 flex size-10 items-center justify-center rounded-full bg-muted/60 text-muted-foreground">
-              {busy === "logs" ? <Loader2 className="animate-spin" size={18} /> : <Terminal size={18} />}
-            </div>
-            <p className="font-medium text-foreground">
-              {busy === "logs"
-                ? "Loading runtime logs..."
-                : filterActive
+        <div className="flex shrink-0 items-center gap-1.5 border-l border-border/60 pl-2">
+          <span className="rounded-full bg-surface-recessed px-2.5 py-1 font-mono text-[10.5px] tabular-nums text-muted-foreground">
+            {rows.length}
+          </span>
+          {routerActive && (
+            <span
+              className={cn(
+                "flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-medium",
+                stuck
+                  ? "border-success/30 bg-success-soft text-success"
+                  : "border-border bg-surface-recessed text-muted-foreground",
+              )}
+              title={stuck ? "Auto-following new log lines" : "Scroll paused while browsing history"}
+            >
+              <span className={cn("size-1.5 rounded-full", stuck ? "animate-status-pulse bg-success" : "bg-muted-foreground/50")} />
+              {stuck ? "Live" : "Paused"}
+            </span>
+          )}
+          <Button variant="ghost" size="sm" onClick={() => void onRefreshLogs()} disabled={busy === "logs"}>
+            {busy === "logs" ? <Loader2 className="animate-spin" size={12.5} /> : <RefreshCw size={12.5} />}
+            <span>Refresh</span>
+          </Button>
+        </div>
+      </div>
+
+      {/* 左右分栏：高密度日志流 + 右侧滑出 Payload 检视抽屉 */}
+      {rows.length === 0 ? (
+        <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/50 py-16 text-center text-sm text-muted-foreground">
+          <div className="mb-2.5 flex size-10 items-center justify-center rounded-full bg-surface-recessed text-muted-foreground">
+            {busy === "logs" ? <Loader2 className="animate-spin" size={18} /> : <Terminal size={18} />}
+          </div>
+          <p className="font-medium text-foreground">
+            {busy === "logs"
+              ? "Loading runtime logs…"
+              : filterActive
                 ? "No entries match the current filter."
                 : "No log entries yet."}
-            </p>
-            {filterActive && busy !== "logs" && (
-              <button
-                type="button"
-                onClick={handleResetFilters}
-                className="mt-2 text-xs text-primary underline underline-offset-4 hover:opacity-80"
-              >
-                Clear all filters
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="relative flex flex-col overflow-hidden rounded-lg border border-border/70 bg-card shadow-xs">
-            {/* Table Column Headers - 与数据行共用 TABLE_GRID_COLS */}
-            <div className={cn(TABLE_GRID_COLS, "border-b border-border/40 bg-muted/30 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground select-none")}>
-              <span />
+          </p>
+          {filterActive && busy !== "logs" && (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="mt-2 cursor-pointer text-xs font-medium text-primary underline underline-offset-4 hover:opacity-80"
+            >
+              Clear all filters
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 gap-4">
+          {/* 左侧日志流列表 */}
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[14px] border border-border bg-card shadow-card">
+            <div
+              className={cn(
+                TABLE_GRID_COLS,
+                "shrink-0 border-b border-border/70 bg-surface-recessed px-4 py-2.5 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase select-none",
+              )}
+            >
               <span className="text-left">Time</span>
               <span className="text-center">Level</span>
-              <span className="text-left">Event / Message</span>
+              <span className="text-left">Event</span>
               <span className="text-left">Vendor</span>
               <span className="text-left">Model</span>
               <span className="text-center">Status</span>
               <span className="text-right">Latency</span>
             </div>
 
-            {/* Scrollable Stream */}
-            <div
-              ref={listRef}
-              className="flex max-h-[calc(100vh-340px)] min-h-[300px] flex-col overflow-y-auto"
-              onScroll={handleScroll}
-            >
+            <div ref={listRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto" onScroll={handleScroll}>
               {logs.hasMore && (
                 <div
                   className={cn(
-                    "border-b border-border/30 bg-muted/20 py-2 text-center text-[11px] text-muted-foreground",
+                    "border-b border-border/50 bg-surface-recessed/50 py-2 text-center text-[11px] text-muted-foreground",
                     busy === "olderLogs" && "animate-pulse",
                   )}
                 >
-                  {busy === "olderLogs" ? "Loading older entries..." : "Scroll up for older entries"}
+                  {busy === "olderLogs" ? "Loading older entries…" : "Scroll up for older entries"}
                 </div>
               )}
-              {rows.map((row) => (
-                <LogRow key={row.id} row={row} />
-              ))}
+              {rows.map((row) => {
+                const accent = levelAccent(row.level);
+                const selected = row.id === selectedId;
+                return (
+                  <div
+                    key={row.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-selected={selected}
+                    onClick={() => setSelectedId((curr) => (curr === row.id ? null : row.id))}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedId((curr) => (curr === row.id ? null : row.id));
+                      }
+                    }}
+                    className={cn(
+                      TABLE_GRID_COLS,
+                      "min-h-[40px] cursor-pointer border-b border-border/40 px-4 py-2 font-mono text-[12px] transition-colors outline-none last:border-b-0",
+                      accent.row,
+                      selected && "!border-l-primary !bg-accent/70",
+                    )}
+                  >
+                    <time className="text-left font-mono text-[11px] tabular-nums text-muted-foreground">
+                      {formatLogTime(row.time) || "—"}
+                    </time>
+
+                    <div className="flex justify-center">
+                      <span
+                        className={cn(
+                          "flex h-[18px] w-[38px] items-center justify-center rounded-full border font-mono text-[10px] font-bold tracking-wider",
+                          accent.badge,
+                        )}
+                      >
+                        {accent.text}
+                      </span>
+                    </div>
+
+                    <div className="flex min-w-0 items-center overflow-hidden text-left">
+                      <span
+                        className="truncate text-[12px] font-semibold text-foreground"
+                        title={row.message || row.event}
+                      >
+                        {row.event}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center overflow-hidden text-left">
+                      {row.vendor ? (
+                        <span
+                          className="inline-block max-w-full truncate rounded-full border border-border/60 bg-surface-recessed px-2 py-0.5 text-[10.5px] text-muted-foreground"
+                          title={`Vendor: ${row.vendor}`}
+                        >
+                          {row.vendor}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-muted-foreground/35">—</span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center overflow-hidden text-left">
+                      {row.model ? (
+                        <span className="inline-block max-w-full truncate font-mono text-[11px] text-foreground/85" title={`Model: ${row.model}`}>
+                          {row.model}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-muted-foreground/35">—</span>
+                      )}
+                    </div>
+
+                    <div className="flex justify-center font-mono text-[11px]">
+                      {row.statusCode !== undefined ? (
+                        <span className={cn("rounded-full px-2 py-px font-semibold tabular-nums", statusTone(row.statusCode))}>
+                          {row.statusCode}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground/35">—</span>
+                      )}
+                    </div>
+
+                    <div className="text-right font-mono text-[11px] tabular-nums text-muted-foreground">
+                      {row.elapsedMs !== undefined ? `${row.elapsedMs}ms` : "—"}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
-            {/* Floating "N new" Jump Button */}
             {!stuck && newCount > 0 && (
               <button
                 type="button"
-                className="absolute right-4 bottom-4 z-10 flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-[11.5px] font-semibold text-primary-foreground shadow-lg backdrop-blur hover:opacity-90 animate-bounce"
+                className="absolute right-4 bottom-4 z-10 flex cursor-pointer items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-[11.5px] font-semibold text-primary-foreground shadow-float transition-transform hover:scale-[1.03]"
                 onClick={() => {
                   setNewCount(0);
                   setStuck(true);
@@ -612,12 +491,135 @@ export function LogsPage({
                 }}
               >
                 <ArrowDown size={13} />
-                {newCount} new
+                <span>{newCount} new</span>
               </button>
             )}
           </div>
-        )}
-      </CardContent>
-    </Card>
+
+          {/* 右侧详情检视抽屉 */}
+          {selectedRow && (
+            <aside
+              aria-label="Log entry inspector"
+              className="flex w-[356px] shrink-0 flex-col overflow-hidden rounded-[14px] border border-border bg-card shadow-card"
+            >
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-surface-recessed px-3.5 py-2.5">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span
+                    className={cn(
+                      "rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold uppercase",
+                      levelAccent(selectedRow.level).badge,
+                    )}
+                  >
+                    {levelAccent(selectedRow.level).text}
+                  </span>
+                  <span className="truncate font-mono text-xs font-semibold text-foreground">{selectedRow.event}</span>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-0.5">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    disabled={selectedIndex <= 0}
+                    onClick={() => selectedIndex > 0 && setSelectedId(rows[selectedIndex - 1].id)}
+                    title="Previous log entry"
+                    aria-label="Previous log entry"
+                  >
+                    <ChevronUp size={13} />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    disabled={selectedIndex >= rows.length - 1}
+                    onClick={() => selectedIndex < rows.length - 1 && setSelectedId(rows[selectedIndex + 1].id)}
+                    title="Next log entry"
+                    aria-label="Next log entry"
+                  >
+                    <ChevronDown size={13} />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    onClick={() => setSelectedId(null)}
+                    title="Close inspector"
+                    aria-label="Close inspector"
+                  >
+                    <X size={13} />
+                  </Button>
+                </div>
+              </div>
+
+              <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3.5">
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <MetaCell label="Time" value={selectedRow.time ? new Date(selectedRow.time).toLocaleString() : "—"} mono />
+                  <MetaCell label="Status / Latency" value={`${selectedRow.statusCode ?? "—"} · ${selectedRow.elapsedMs !== undefined ? `${selectedRow.elapsedMs}ms` : "—"}`} mono />
+                  <MetaCell label="Vendor" value={selectedRow.vendor || "—"} />
+                  <MetaCell label="Model" value={selectedRow.model || "—"} mono />
+                </div>
+
+                {selectedRow.requestId && (
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface-recessed px-2.5 py-1.5 text-xs">
+                    <div className="min-w-0">
+                      <span className="block text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">Request ID</span>
+                      <code className="block truncate font-mono text-[11px] text-foreground select-all">{selectedRow.requestId}</code>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() => void copyText(selectedRow.requestId, "Request ID")}
+                      aria-label="Copy Request ID"
+                    >
+                      <Copy size={12} />
+                    </Button>
+                  </div>
+                )}
+
+                {selectedRow.message && (
+                  <div
+                    className={cn(
+                      "rounded-lg border p-2.5 font-mono text-[11.5px] leading-relaxed break-words whitespace-pre-wrap",
+                      selectedRow.level === "error"
+                        ? "border-destructive/30 bg-destructive-soft text-destructive"
+                        : selectedRow.level === "warn"
+                          ? "border-warning/30 bg-warning-soft text-warning"
+                          : "border-border bg-surface-recessed text-foreground",
+                    )}
+                  >
+                    {selectedRow.message}
+                  </div>
+                )}
+
+                <div className="flex min-h-0 flex-1 flex-col gap-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10.5px] font-semibold tracking-wider text-muted-foreground uppercase">Raw Payload</span>
+                    <Button type="button" variant="outline" size="xs" onClick={() => void copyText(selectedRow.raw, "JSON")}>
+                      <Copy size={11.5} />
+                      <span>Copy JSON</span>
+                    </Button>
+                  </div>
+                  <pre className="flex-1 overflow-auto rounded-lg border border-border bg-surface-recessed p-3 font-mono text-[11px] leading-relaxed text-foreground/90 whitespace-pre-wrap break-words">
+                    {formattedJson(selectedRow.raw)}
+                  </pre>
+                </div>
+              </div>
+            </aside>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MetaCell({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div className="min-w-0 rounded-[10px] border border-border/70 bg-surface-recessed px-3 py-2">
+      <span className="block text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">{label}</span>
+      <span className={cn("mt-0.5 block truncate text-[11.5px] text-foreground", mono && "font-mono")} title={value}>
+        {value}
+      </span>
+    </div>
   );
 }
