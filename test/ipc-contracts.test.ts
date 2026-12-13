@@ -57,8 +57,43 @@ assert.throws(
 );
 
 assert.deepEqual(
+  parseIpcRequest("notifications:dismiss", [{ id: "notice-1" }]),
+  [{ id: "notice-1" }],
+);
+assert.throws(
+  () => parseIpcRequest("notifications:snooze", [{ id: "" }]),
+  /Invalid IPC request for notifications:snooze: 0\.id/,
+);
+assert.deepEqual(
+  parseIpcResponse("notifications:getActive", {
+    notifications: [{
+      id: "notice-1",
+      title: "Notice",
+      body: "Body",
+      severity: "info",
+      dismissible: true,
+    }],
+    totalCount: 1,
+  }),
+  {
+    notifications: [{
+      id: "notice-1",
+      title: "Notice",
+      body: "Body",
+      severity: "info",
+      dismissible: true,
+    }],
+    totalCount: 1,
+  },
+);
+
+assert.deepEqual(
   parseIpcEvent("logs:appended", { lines: ["{\"a\":1}", "{\"b\":2}"], ts: 1700000000000 }),
   { lines: ["{\"a\":1}", "{\"b\":2}"], ts: 1700000000000 },
+);
+assert.deepEqual(
+  parseIpcEvent("notifications:updated", { notifications: [], totalCount: 0 }),
+  { notifications: [], totalCount: 0 },
 );
 assert.throws(
   () => parseIpcEvent("logs:appended", { lines: "not-an-array", ts: 1 }),

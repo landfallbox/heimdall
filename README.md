@@ -57,7 +57,7 @@ Each vendor can support multiple models. Requests are routed only to vendors tha
 
 The Usage page reports daily, weekly, and monthly input/output token totals, a 30-day trend, and current-month vendor/model breakdowns. Known model ids use the standard API prices published by each provider; the bundled catalogs (OpenAI, DeepSeek, Anthropic, Google Gemini, Kimi, GLM, Xiaomi MiMo) are generated from `data/pricing.json` into `src/pricing-data.ts` and record their source URL and update date there. DeepSeek moved to peak/off-peak billing on 2026-08-16, so DeepSeek estimates pick the peak or off-peak rate card from the request's UTC hour (peak hours 01:00-04:00 and 06:00-10:00 UTC). Select `Custom` in Vendor Settings to override prices or price models outside the built-in catalogs. Each event stores its price snapshot so later configuration changes do not rewrite historical estimates.
 
-Catalogs can be updated without shipping a new app release. `data/pricing.json` is the single source of truth for model pricing. The Router fetches it from the repository (override the URL with `HEIMDALL_PRICING_URL`), caches it as `pricing-cache.json` next to `config.json`, and re-checks every 24 hours; when the fetch fails, the last cache and the bundled tables keep working. To publish a price change, edit `data/pricing.json`, bump its top-level `updatedAt` (YYYY-MM-DD), run `npm run pricing:generate` to refresh the bundled fallback, and commit both files — remote entries override the built-in catalog per model, and built-in entries are never removed. The GUI shows the effective catalog source on the Application page.
+Catalogs can be updated without shipping a new app release. Live updates for model pricing, model metadata, and remote announcements are hosted on GitHub Gist (configured in `src/remote-sources.ts`), while `data/pricing.json` and `data/model-info.json` hold the bundled offline fallbacks compiled into `src/pricing-data.ts` and `src/model-info-data.ts`. The Router fetches pricing and model metadata via the shared proxy-aware HTTP client (`src/proxy.ts`, override with `HEIMDALL_PRICING_URL` / `HEIMDALL_MODEL_INFO_URL`), caches them next to `config.json`, and re-checks every 24 hours; when a fetch fails, the last cache and bundled tables keep working. Remote announcements (`HEIMDALL_NOTIFICATIONS_URL`) are fetched by the Electron main process (`gui/electron/notifications.ts`) and displayed as an in-app modal dialog when the window is open. To refresh the bundled fallback tables from Gist before a release, run `npm run pricing:generate -- --from-gist` and `npm run modelinfo:generate -- --from-gist`. The GUI shows the effective catalog source on the Application page.
 
 Keep `config.json` private. It is ignored by git and may contain API keys. The desktop app manages the Router process and performs health checks internally.
 
@@ -140,8 +140,11 @@ The main runtime boundaries are:
 - `src/runtime-config.ts`: file and environment configuration for the Router process.
 - `src/logger.ts`: structured logging and recursive secret redaction.
 - `src/usage.ts`: usage normalization, provider catalog wiring (OpenAI, DeepSeek peak/off-peak, Anthropic, Google, Kimi, GLM, MiMo), and custom token pricing.
-- `data/pricing.json` / `src/pricing-data.ts`: the single source of truth for model pricing and the generated bundled fallback it produces (`npm run pricing:generate`).
-- `src/pricing-updater.ts`: remote pricing fetch, `pricing-cache.json` persistence, and the 24-hour refresh loop.
+- `src/proxy.ts`: proxy resolution (env vars and Windows WinINET fallback) and `undici` `fetchWithProxy`.
+- `src/remote-sources.ts`: GitHub Gist source configuration and shared JSON fetch/atomic-cache helpers.
+- `data/pricing.json` / `src/pricing-data.ts`: bundled offline fallback model pricing (`npm run pricing:generate`, `--from-gist` to sync from Gist).
+- `src/pricing-updater.ts`: remote pricing fetch from Gist, `pricing-cache.json` persistence, and the 24-hour refresh loop.
+- `src/notifications-schema.ts` / `gui/electron/notifications.ts`: Gist-hosted remote notification schema, version/platform/window filtering, `notifications-state.json` persistence, and in-app modal feed.
 - `src/usage-store.ts`: monthly JSONL persistence and local-calendar aggregation.
 - `gui/electron/main.ts`: Electron lifecycle, tray, IPC registration, and orchestration.
 - `gui/electron/config-store.ts`: validated, revision-checked, atomic configuration writes.

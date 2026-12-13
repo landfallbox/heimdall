@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { BUILTIN_PRICING_DATA } from "../src/pricing-data.ts";
+import { closeProxyAgent } from "../src/proxy.ts";
 import {
   applyRemotePricing,
   getCatalogPriceView,
@@ -236,6 +237,53 @@ try {
   process.env.HEIMDALL_PRICING_URL = "http://127.0.0.1:9/custom.json";
   assert.equal(resolvePricingRemoteUrl(), "http://127.0.0.1:9/custom.json");
   delete process.env.HEIMDALL_PRICING_URL;
+
+  // --- placeholder Gist URL skips fetch cleanly ---
+  const placeholderSkipped = await refreshPricing({
+    dataDir: cacheDir,
+    url: "https://gist.githubusercontent.com/landfallbox/REPLACE_WITH_PRICING_GIST_ID/raw/pricing.json",
+  });
+  assert.equal(placeholderSkipped.status, "unchanged");
+  assert.equal(placeholderSkipped.updatedAt, "2026-12-01");
+
+  // --- fetchRemotePricing routes through HTTP_PROXY ---
+  const proxyHits: string[] = [];
+  const { server: proxiedTarget, url: proxiedUrl } = await createMockPricingServer(remoteData("2026-12-03"));
+  const forwardProxy = http.createServer((req, res) => {
+    proxyHits.push(req.url || "");
+    http.get(req.url!, (upstream) => {
+      res.writeHead(upstream.statusCode || 502, upstream.headers);
+      upstream.pipe(res);
+    }).on("error", () => {
+      res.writeHead(502);
+      res.end();
+    });
+  });
+  forwardProxy.listen(0, "127.0.0.1");
+  await once(forwardProxy, "listening");
+  const proxyPort = (forwardProxy.address() as import("net").AddressInfo).port;
+  const savedHttpProxy = process.env.HTTP_PROXY;
+  const savedNoProxy = process.env.NO_PROXY;
+  delete process.env.NO_PROXY;
+  process.env.HTTP_PROXY = `127.0.0.1:${proxyPort}`;
+  try {
+    const proxied = await fetchRemotePricing(proxiedUrl);
+    assert.equal(proxied.updatedAt, "2026-12-03");
+    assert.deepEqual(proxyHits, [proxiedUrl]);
+
+    process.env.NO_PROXY = "*";
+    const direct = await fetchRemotePricing(proxiedUrl);
+    assert.equal(direct.updatedAt, "2026-12-03");
+    assert.equal(proxyHits.length, 1);
+  } finally {
+    if (savedHttpProxy === undefined) delete process.env.HTTP_PROXY;
+    else process.env.HTTP_PROXY = savedHttpProxy;
+    if (savedNoProxy === undefined) delete process.env.NO_PROXY;
+    else process.env.NO_PROXY = savedNoProxy;
+    await closeProxyAgent();
+    forwardProxy.close();
+    proxiedTarget.close();
+  }
 
   // --- startPricingRefresh applies cache and refreshes immediately ---
   const refreshDir = join(tempDir, "refresh");

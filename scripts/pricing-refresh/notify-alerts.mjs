@@ -130,6 +130,14 @@ async function main() {
       ]),
     ].filter(Boolean);
 
+    const publishStatusText = data.publishMode === "gist"
+      ? (data.heldForReview
+          ? "线上 Gist 更新已暂停（候选 JSON 已上传为本次 Workflow Artifact，请人工核对后决定是否强制发布或手动更新 Gist）："
+          : data.publishedToGist
+            ? "线上 Gist 已强制更新，但本次抓取仍触发了风控告警："
+            : "本次自动抓取任务触发了风控警报：")
+      : "在最新的价格自动抓取任务中触发了防错校验或风控警报，相关 PR 已保持打开状态供人工审核：";
+
     const titleVendorPart = failedVendors.length > 0 ? ` (${failedVendors.join(", ")})` : "";
     const title = `[Pricing Alert] 供应商价格更新风控报警${titleVendorPart}`;
     const bodyLines = [
@@ -137,7 +145,7 @@ async function main() {
       "",
       `### ⚠️ 模型价格定时更新风控报警`,
       "",
-      `在最新的价格自动抓取任务中触发了防错校验或风控警报，相关 PR 已保持打开状态供人工审核：`,
+      publishStatusText,
       "",
       `**涉及供应商列表**：${failedVendors.length ? failedVendors.map((v) => `\`${v}\``).join(", ") : "无特定供应商"}`,
       "",

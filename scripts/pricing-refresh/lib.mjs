@@ -4,6 +4,7 @@
 // The merge only adds or modifies models: retired models are never deleted and
 // a vendor whose scrape lost most of its models is skipped entirely (circuit
 // breaker) so a page redesign never commits half-written data.
+import { fetchWithProxy } from "../../src/proxy.ts";
 import { validateRemotePricing } from "../../src/pricing-updater.ts";
 import { isValidModelId, NOISE_WORDS } from "../../src/model-info-schema.ts";
 
@@ -217,7 +218,7 @@ async function fetchTextOnce(url, timeoutMs) {
       };
       const cookie = cookieHeaderFor(current);
       if (cookie) headers.Cookie = cookie;
-      const response = await fetch(current, {
+      const response = await fetchWithProxy(current, {
         headers,
         redirect: "manual",
         signal: controller.signal,

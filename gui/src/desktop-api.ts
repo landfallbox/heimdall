@@ -1,7 +1,7 @@
 import type { RemoteModelInfoData } from "../../src/model-info.ts";
 import type { RemotePricingData } from "../../src/usage.ts";
 import type { ThemeMode } from "./config-draft.ts";
-import type { HealthState, LogAppendEvent, LogFilter, LogPage, UpdateState, UsageSummary } from "./types.ts";
+import type { HealthState, LogAppendEvent, LogFilter, LogPage, NotificationFeedState, UpdateState, UsageSummary } from "./types.ts";
 
 export interface AppState {
   appName: string;
@@ -106,6 +106,10 @@ export interface HeimdallDesktopApi {
   openRepo(): Promise<OpenResult>;
   writeClipboard(text: string): Promise<void>;
   syncVsCodeModels(): Promise<VsCodeSyncResult>;
+  getNotifications(): Promise<NotificationFeedState>;
+  dismissNotification(id: string): Promise<NotificationFeedState>;
+  snoozeNotification(id: string): Promise<NotificationFeedState>;
+  openNotificationAction(id: string): Promise<OpenResult>;
   onOpenSettings(callback: () => void): (() => void) | undefined;
   onConfirmClose(callback: () => void): (() => void) | undefined;
   onUpdateState(callback: (state: UpdateState) => void): (() => void) | undefined;
@@ -115,6 +119,8 @@ export interface HeimdallDesktopApi {
   onOsDarkChange(callback: (osDark: boolean) => void): (() => void) | undefined;
   /** router 运行期间日志文件新增行时触发（主进程 fs.watch，推送原始行）。 */
   onLogsAppended(callback: (event: LogAppendEvent) => void): (() => void) | undefined;
+  /** 主进程推送远端弹窗通知变化（拉取更新、已读/忽略后刷新）。 */
+  onNotificationsUpdated(callback: (state: NotificationFeedState) => void): (() => void) | undefined;
 }
 
 declare global {

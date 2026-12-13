@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
@@ -85,68 +86,116 @@ async function runTest() {
   const port = await findFreePort();
   writeFileSync(configPath, JSON.stringify(createConfig(port), null, 2));
 
-  electronApp = await electron.launch({
-    args: [projectRoot],
-    env: {
-      ...process.env,
-      HEIMDALL_APP_DIR: projectRoot,
-      HEIMDALL_DATA_DIR: routerDataDir,
-      HEIMDALL_DEV_MODE: "1",
-      HEIMDALL_NODE: process.execPath,
-      HEIMDALL_USER_DATA_DIR: userDataDir,
-      ROUTER_CONFIG: configPath,
-    },
+  const notificationsServer = http.createServer((_req, res) => {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({
+      schemaVersion: 1,
+      updatedAt: "2026-12-13T12:00:00Z",
+      notifications: [
+        {
+          id: "e2e-notice-1",
+          title: "E2E Remote Notice",
+          body: "Displayed in the prominent in-app modal dialog.",
+          severity: "warning",
+          dismissible: true,
+        },
+      ],
+    }));
   });
+  notificationsServer.listen(0, "127.0.0.1");
+  await once(notificationsServer, "listening");
+  const notificationsPort = (notificationsServer.address() as import("net").AddressInfo).port;
+  const notificationsUrl = `http://127.0.0.1:${notificationsPort}/notifications.json`;
 
-  const window = await electronApp.firstWindow();
-  await window.waitForFunction(() => Boolean((window as any).heimdall));
+  try {
+    electronApp = await electron.launch({
+      args: [projectRoot],
+      env: {
+        ...process.env,
+        HEIMDALL_APP_DIR: projectRoot,
+        HEIMDALL_DATA_DIR: routerDataDir,
+        HEIMDALL_DEV_MODE: "1",
+        HEIMDALL_NODE: process.execPath,
+        HEIMDALL_NOTIFICATIONS_URL: notificationsUrl,
+        HEIMDALL_USER_DATA_DIR: userDataDir,
+        ROUTER_CONFIG: configPath,
+      },
+    });
 
-  const startResult = await window.evaluate(() => (window as any).heimdall.startRouter());
-  assert.equal(startResult.started, true, JSON.stringify(startResult));
-  assert.equal(startResult.health?.ok, true, JSON.stringify(startResult));
+    const window = await electronApp.firstWindow();
+    await window.waitForFunction(() => Boolean((window as any).heimdall));
 
-  await waitFor(async () => {
-    routerPid = await readRouterPid();
-    return isProcessRunning(routerPid);
-  }, "Electron did not start a managed Router process.");
+    const dialog = window.locator('[role="dialog"]');
+    await dialog.waitFor({ state: "visible", timeout: 10000 });
+    await dialog.getByText("E2E Remote Notice").waitFor({ state: "visible" });
 
-  const loaded = await window.evaluate(() => (window as any).heimdall.loadConfig());
-  const reloadedToken = "electron-reloaded-token";
-  const saveResult = await window.evaluate(({ config, revision, token }: any) => (window as any).heimdall.saveConfig({
-    config: {
-      ...config,
-      router: { ...config.router, apiKey: token },
-    },
-    revision,
-  }), { config: loaded.config, revision: loaded.revision, token: reloadedToken });
-  assert.equal(saveResult.restartRequired, false);
-  assert.equal(saveResult.reloadError, "");
+    // Snooze ("Remind me later") hides the modal for this session.
+    await dialog.getByRole("button", { name: "Remind me later" }).click();
+    await dialog.waitFor({ state: "hidden", timeout: 5000 });
 
-  const oldTokenHealth = await fetch(`http://127.0.0.1:${port}/health`, {
-    headers: { authorization: "Bearer electron-lifecycle-token" },
-  });
-  assert.equal(oldTokenHealth.status, 401);
-  const newTokenHealth = await fetch(`http://127.0.0.1:${port}/health`, {
-    headers: { authorization: `Bearer ${reloadedToken}` },
-  });
-  assert.equal(newTokenHealth.status, 200);
+    const startResult = await window.evaluate(() => (window as any).heimdall.startRouter());
+    assert.equal(startResult.started, true, JSON.stringify(startResult));
+    assert.equal(startResult.health?.ok, true, JSON.stringify(startResult));
 
-  await electronApp.evaluate(({ BrowserWindow }: any) => BrowserWindow.getAllWindows()[0].close());
-  await waitFor(
-    () => electronApp.evaluate(({ BrowserWindow }: any) => !BrowserWindow.getAllWindows()[0].isVisible()),
-    "Closing the window did not hide it to the tray.",
-  );
-  assert.equal(isProcessRunning(routerPid), true, "Router stopped when the window was only hidden to the tray.");
+    await waitFor(async () => {
+      routerPid = await readRouterPid();
+      return isProcessRunning(routerPid);
+    }, "Electron did not start a managed Router process.");
 
-  const appClosed = electronApp.waitForEvent("close");
-  await window.evaluate(() => (window as any).heimdall.quitAndStop()).catch(() => null);
-  await appClosed;
-  electronApp = null;
+    const loaded = await window.evaluate(() => (window as any).heimdall.loadConfig());
+    const reloadedToken = "electron-reloaded-token";
+    const saveResult = await window.evaluate(({ config, revision, token }: any) => (window as any).heimdall.saveConfig({
+      config: {
+        ...config,
+        router: { ...config.router, apiKey: token },
+      },
+      revision,
+    }), { config: loaded.config, revision: loaded.revision, token: reloadedToken });
+    assert.equal(saveResult.restartRequired, false);
+    assert.equal(saveResult.reloadError, "");
 
-  await waitFor(
-    () => !isProcessRunning(routerPid),
-    "Router remained alive after Electron explicitly exited.",
-  );
+    const oldTokenHealth = await fetch(`http://127.0.0.1:${port}/health`, {
+      headers: { authorization: "Bearer electron-lifecycle-token" },
+    });
+    assert.equal(oldTokenHealth.status, 401);
+    const newTokenHealth = await fetch(`http://127.0.0.1:${port}/health`, {
+      headers: { authorization: `Bearer ${reloadedToken}` },
+    });
+    assert.equal(newTokenHealth.status, 200);
+
+    await electronApp.evaluate(({ BrowserWindow }: any) => BrowserWindow.getAllWindows()[0].close());
+    await waitFor(
+      () => electronApp.evaluate(({ BrowserWindow }: any) => !BrowserWindow.getAllWindows()[0].isVisible()),
+      "Closing the window did not hide it to the tray.",
+    );
+    assert.equal(isProcessRunning(routerPid), true, "Router stopped when the window was only hidden to the tray.");
+
+    // Reopening from tray clears session snooze and displays the modal again.
+    await electronApp.evaluate(({ app }: any) => app.emit("activate"));
+    await waitFor(
+      () => electronApp.evaluate(({ BrowserWindow }: any) => BrowserWindow.getAllWindows()[0].isVisible()),
+      "Reopening from tray did not show the window.",
+    );
+    await dialog.getByText("E2E Remote Notice").waitFor({ state: "visible", timeout: 5000 });
+
+    // Clicking "Got it" marks the notification permanently dismissed on disk.
+    await dialog.getByRole("button", { name: "Got it" }).click();
+    await dialog.waitFor({ state: "hidden", timeout: 5000 });
+    const persistedState = JSON.parse(readFileSync(join(routerDataDir, "notifications-state.json"), "utf8"));
+    assert.deepEqual(persistedState.dismissedIds, ["e2e-notice-1"]);
+
+    const appClosed = electronApp.waitForEvent("close");
+    await window.evaluate(() => (window as any).heimdall.quitAndStop()).catch(() => null);
+    await appClosed;
+    electronApp = null;
+
+    await waitFor(
+      () => !isProcessRunning(routerPid),
+      "Router remained alive after Electron explicitly exited.",
+    );
+  } finally {
+    notificationsServer.close();
+  }
 }
 
 try {

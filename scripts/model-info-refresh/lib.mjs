@@ -1,5 +1,6 @@
 // Shared helpers for the model-info refresh scripts: fetching, token-value
 // parsing, and the merge logic for data/model-info.json.
+import { fetchWithProxy } from "../../src/proxy.ts";
 import {
   isValidModelId,
   MODEL_ID_REGEX,
@@ -78,7 +79,7 @@ async function fetchTextOnce(url, timeoutMs) {
       };
       const cookie = cookieHeaderFor(current);
       if (cookie) headers.Cookie = cookie;
-      const response = await fetch(current, {
+      const response = await fetchWithProxy(current, {
         headers,
         redirect: "manual",
         signal: controller.signal,

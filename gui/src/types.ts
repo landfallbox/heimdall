@@ -85,6 +85,28 @@ export interface UpdateState {
   lastCheckedAt: string;
 }
 
+export type RemoteNotificationSeverity = "info" | "warning" | "critical";
+
+export interface RemoteNotificationAction {
+  label: string;
+  url: string;
+}
+
+export interface RemoteNotification {
+  id: string;
+  title: string;
+  body: string;
+  severity: RemoteNotificationSeverity;
+  dismissible: boolean;
+  publishedAt?: string;
+  action?: RemoteNotificationAction;
+}
+
+export interface NotificationFeedState {
+  notifications: RemoteNotification[];
+  totalCount: number;
+}
+
 export interface UsageCost {
   currency: string;
   amount: number;

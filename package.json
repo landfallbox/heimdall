@@ -27,13 +27,15 @@
     "pricing:refresh": "node scripts/pricing-refresh/refresh-pricing.mjs",
     "modelinfo:generate": "node scripts/generate-model-info-data.mjs",
     "modelinfo:refresh": "node scripts/model-info-refresh/refresh-model-info.mjs",
-    "test": "node test/config-and-urls.test.ts && node test/config-draft.test.ts && node test/vscode-sync.test.ts && node test/config-helpers.test.ts && node test/ipc-contracts.test.ts && node test/log-store.test.ts && node test/logger.test.ts && node test/runtime-config.test.ts && node test/data-location.test.ts && node test/app-model.test.ts && node test/tray-controller.test.ts && node test/desktop-api.test.ts && node test/theme.test.ts && node test/updater.test.ts && node test/proxy.test.ts && node test/openai-protocol.test.ts && node test/usage.test.ts && node test/pricing-updater.test.ts && node test/pricing-refresh.test.ts && node test/model-info.test.ts && node test/model-info-updater.test.ts && node test/model-info-refresh.test.ts && node test/vendor-circuit-breaker.test.ts && node test/fallback-smoke.test.ts",
+    "notifications:validate": "node scripts/validate-notifications.mjs",
+    "test": "node test/config-and-urls.test.ts && node test/config-draft.test.ts && node test/vscode-sync.test.ts && node test/config-helpers.test.ts && node test/ipc-contracts.test.ts && node test/log-store.test.ts && node test/logger.test.ts && node test/runtime-config.test.ts && node test/data-location.test.ts && node test/app-model.test.ts && node test/tray-controller.test.ts && node test/desktop-api.test.ts && node test/theme.test.ts && node test/updater.test.ts && node test/proxy.test.ts && node test/openai-protocol.test.ts && node test/usage.test.ts && node test/pricing-updater.test.ts && node test/pricing-refresh.test.ts && node test/model-info.test.ts && node test/model-info-updater.test.ts && node test/model-info-refresh.test.ts && node test/gist-sync.test.ts && node test/notifications.test.ts && node test/vendor-circuit-breaker.test.ts && node test/fallback-smoke.test.ts",
     "test:electron": "node test/electron-lifecycle.test.ts",
     "test:ci": "npm test && npm run test:electron",
     "gui": "node scripts/start-electron-dev.mjs",
     "gui:dev": "node scripts/start-electron-dev.mjs",
     "gui:update": "node scripts/start-electron-dev.mjs --mock-update",
     "gui:update-error": "node scripts/start-electron-dev.mjs --mock-update-error",
+    "gui:notification": "node scripts/start-electron-dev.mjs --mock-notification",
     "gui:build": "vite build --config gui/vite.config.js --configLoader runner",
     "gui:preview": "npm run gui:build && electron .",
     "electron:install": "install-electron",
@@ -109,6 +111,7 @@
     "asar": true,
     "asarUnpack": [
       "src/**/*",
+      "node_modules/undici/**/*",
       "node_modules/zod/**/*"
     ],
     "win": {

@@ -1,4 +1,11 @@
 import { spawnSync } from "node:child_process";
+import {
+  fetch as proxyFetch,
+  ProxyAgent,
+  type Dispatcher,
+  type RequestInit as ProxyRequestInit,
+  type Response as ProxyResponse,
+} from "undici";
 
 export interface ProxyResolutionOptions {
   /** 可注入的系统代理读取器（默认读 Windows WinINET 注册表），便于测试。 */
@@ -7,6 +14,10 @@ export interface ProxyResolutionOptions {
 
 const WINDOWS_PROXY_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
 const SYSTEM_PROXY_TTL_MS = 60_000;
+
+let systemProxyCache: { at: number; value: string | null } | null = null;
+let proxyAgent: ProxyAgent | null = null;
+let proxyAgentUrl: string | null = null;
 
 function envValue(names: string[]): string | null {
   for (const name of names) {
@@ -79,9 +90,7 @@ function readWindowsSystemProxy(): string | null {
   }
 }
 
-let systemProxyCache: { at: number; value: string | null } | null = null;
-
-/** 系统代理带 60s TTL 缓存，避免每次请求都同步 spawn reg query 阻塞主进程。 */
+/** 系统代理带 60s TTL 缓存，避免每次请求都同步 spawn reg query 阻塞进程。 */
 function cachedSystemProxy(): string | null {
   if (systemProxyCache && Date.now() - systemProxyCache.at < SYSTEM_PROXY_TTL_MS) {
     return systemProxyCache.value;
@@ -129,4 +138,38 @@ export function resolveProxyUrl(targetUrl: string, options: ProxyResolutionOptio
   }
 
   return null;
+}
+
+/**
+ * 返回目标 URL 对应的可复用 undici ProxyAgent；无代理时返回 undefined（直连）。
+ * Node 内置 fetch 不遵循代理环境变量和系统代理配置，远端 GitHub/Gist 请求统一走这里。
+ */
+export function proxyDispatcherFor(targetUrl: string): Dispatcher | undefined {
+  const proxyUrl = resolveProxyUrl(targetUrl);
+  if (!proxyUrl) {
+    return undefined;
+  }
+  if (!proxyAgent || proxyAgentUrl !== proxyUrl) {
+    void proxyAgent?.close();
+    proxyAgent = new ProxyAgent(proxyUrl);
+    proxyAgentUrl = proxyUrl;
+  }
+  return proxyAgent;
+}
+
+export function proxyDescriptionFor(targetUrl: string): string {
+  return resolveProxyUrl(targetUrl) || "direct";
+}
+
+export async function fetchWithProxy(url: string, init: ProxyRequestInit = {}): Promise<ProxyResponse> {
+  return proxyFetch(url, { ...init, dispatcher: init.dispatcher ?? proxyDispatcherFor(url) });
+}
+
+export async function closeProxyAgent(): Promise<void> {
+  const current = proxyAgent;
+  proxyAgent = null;
+  proxyAgentUrl = null;
+  if (current) {
+    await current.close();
+  }
 }

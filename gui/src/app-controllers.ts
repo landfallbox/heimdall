@@ -3,7 +3,7 @@ import { applyModelInfo } from "../../src/model-info.ts";
 import { applyRemotePricing } from "../../src/usage.ts";
 import { DEFAULT_LOGS_FILTER, logLineMatchesFilter, toLogFilter, type LogsFilterState } from "./app-model.ts";
 import { getDesktopApi } from "./desktop-api.ts";
-import type { LogPage, UpdateState, UsageSummary } from "./types.ts";
+import type { LogPage, NotificationFeedState, UpdateState, UsageSummary } from "./types.ts";
 
 const PRICING_CACHE_POLL_MS = 5 * 60 * 1000;
 
@@ -240,6 +240,78 @@ export function useUpdateController({ run, setToast }: { run: (name: string, act
   }
 
   return { updateState, checkAppUpdate, downloadAppUpdate, installAppUpdate };
+}
+
+export function useNotificationsController({ setToast }: { setToast: (toast: string, kind?: "info" | "error") => void }) {
+  const [feedState, setFeedState] = useState<NotificationFeedState>({ notifications: [], totalCount: 0 });
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const api = getDesktopApi();
+    const unsubscribe = api.onNotificationsUpdated?.((nextState) => {
+      if (active && nextState) {
+        setFeedState(nextState);
+      }
+    });
+
+    void api.getNotifications?.().then((state) => {
+      if (active && state) {
+        setFeedState(state);
+      }
+    }).catch(() => null);
+
+    return () => {
+      active = false;
+      if (typeof unsubscribe === "function") {
+        unsubscribe();
+      }
+    };
+  }, []);
+
+  async function dismissNotification(id: string) {
+    setBusy(true);
+    try {
+      const next = await getDesktopApi().dismissNotification(id);
+      setFeedState(next);
+    } catch {
+      setToast("Could not update notification state.", "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function snoozeNotification(id: string) {
+    setBusy(true);
+    try {
+      const next = await getDesktopApi().snoozeNotification(id);
+      setFeedState(next);
+    } catch {
+      setToast("Could not close notification.", "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openNotificationAction(id: string) {
+    try {
+      const result = await getDesktopApi().openNotificationAction(id);
+      if (!result.ok) {
+        setToast("Could not open the link.", "error");
+      }
+    } catch {
+      setToast("Could not open the link.", "error");
+    }
+  }
+
+  return {
+    activeNotification: feedState.notifications[0] ?? null,
+    remainingCount: feedState.totalCount,
+    notificationBusy: busy,
+    dismissNotification,
+    snoozeNotification,
+    openNotificationAction,
+  };
 }
 
 function updateToastForState(updateState: UpdateState, fallback: string): string {

@@ -1,25 +1,34 @@
 #!/usr/bin/env node
-// CLI: refresh data/model-info.json from official model documentation pages.
+// CLI: refresh model metadata from official model documentation pages.
 //
 // Usage:
 //   node scripts/model-info-refresh/refresh-model-info.mjs [options]
 //
 // Options:
-//   --only <vendor>       Only refresh the given vendor (repeatable).
-//                         Vendors: anthropic, deepseek, google, kimi, glm,
-//                         openai, mimo, minimax.
-//   --dry-run             Print the report without writing any file.
-//   --commit              After writing, create a model-info-refresh-YYYYMMDD
-//                         branch, commit, and open a PR (for CI).
-//   --from-file <dir>     Read vendor pages from fixture files in <dir>
-//                         instead of the network (used by tests).
-//   --data-file <path>    Read/write model info from <path> instead of
-//                         data/model-info.json (used by tests).
-//   --alert-file <path>   Save refresh warnings and assessment to this JSON file.
+//   --only <vendor>        Only refresh the given vendor (repeatable).
+//                          Vendors: anthropic, deepseek, google, kimi, glm,
+//                          openai, mimo, minimax.
+//   --dry-run              Print the report without writing any file.
+//   --from-gist            Read baseline model info from the configured GitHub Gist.
+//   --publish-gist         Read baseline from Gist and publish updates directly to Gist
+//                          when Gatekeeper risk is green (or with --force-publish).
+//   --force-publish        Publish to Gist even when Gatekeeper risk is yellow/red.
+//   --gist-id <id>         Override Gist ID (defaults to MODEL_INFO_GIST_ID env or src/remote-sources.ts).
+//   --gist-file <name>     Override Gist filename (default: model-info.json).
+//   --gist-token <token>   Override GitHub token (defaults to GIST_TOKEN or GH_TOKEN env).
+//   --gist-api-base <url>  Override GitHub API base URL (used by tests).
+//   --proposal-file <path> Write candidate model-info JSON here when Gist publish is held for review.
+//   --from-file <dir>      Read vendor pages from fixture files in <dir>
+//                          instead of the network (used by tests).
+//   --data-file <path>     Read/write model info from <path> instead of
+//                          data/model-info.json (used by tests).
+//   --alert-file <path>    Save refresh warnings and assessment to this JSON file.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { MODEL_INFO_GIST_FILENAME, MODEL_INFO_GIST_ID, isPlaceholderGistValue } from "../../src/remote-sources.ts";
+import { fetchGistFile, updateGistFile } from "../gist-client.mjs";
 import {
   evaluateModelInfoRisk,
   fetchText,
@@ -92,12 +101,36 @@ const VENDORS = {
 };
 
 function parseArgs(argv) {
-  const args = { only: [], dryRun: false, commit: false, fromFile: null, dataFile: null, alertFile: null };
+  const args = {
+    only: [],
+    dryRun: false,
+    fromGist: false,
+    publishGist: false,
+    forcePublish: false,
+    gistId: null,
+    gistFile: MODEL_INFO_GIST_FILENAME,
+    gistToken: null,
+    gistApiBase: null,
+    proposalFile: null,
+    fromFile: null,
+    dataFile: null,
+    alertFile: null,
+  };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === "--only") args.only.push(argv[++i]);
-    else if (arg === "--dry-run") args.dryRun = true;
-    else if (arg === "--commit") args.commit = true;
+    if (arg === "--only") {
+      for (const item of String(argv[++i] || "").split(",").map((s) => s.trim()).filter(Boolean)) {
+        args.only.push(item);
+      }
+    } else if (arg === "--dry-run") args.dryRun = true;
+    else if (arg === "--from-gist") args.fromGist = true;
+    else if (arg === "--publish-gist") args.publishGist = true;
+    else if (arg === "--force-publish") args.forcePublish = true;
+    else if (arg === "--gist-id") args.gistId = argv[++i];
+    else if (arg === "--gist-file") args.gistFile = argv[++i];
+    else if (arg === "--gist-token") args.gistToken = argv[++i];
+    else if (arg === "--gist-api-base") args.gistApiBase = argv[++i];
+    else if (arg === "--proposal-file") args.proposalFile = path.resolve(argv[++i]);
     else if (arg === "--from-file") args.fromFile = path.resolve(argv[++i]);
     else if (arg === "--data-file") args.dataFile = path.resolve(argv[++i]);
     else if (arg === "--alert-file") args.alertFile = path.resolve(argv[++i]);
@@ -107,6 +140,9 @@ function parseArgs(argv) {
   }
   for (const vendor of args.only) {
     if (!VENDORS[vendor]) throw new Error(`unknown vendor: ${vendor}`);
+  }
+  if (args.publishGist && args.dryRun) {
+    throw new Error("--publish-gist and --dry-run are mutually exclusive");
   }
   return args;
 }
@@ -151,7 +187,7 @@ function urlToFixtureFile(url) {
 }
 
 // The ids a vendor is expected to own, based on the ids already present in
-// data/model-info.json. Used by the circuit breaker.
+// the baseline model-info data. Used by the circuit breaker.
 function baselineIds(existing, vendor) {
   const prefixes = VENDORS[vendor].idPrefixes;
   return Object.keys(existing.models ?? {}).filter((id) =>
@@ -163,11 +199,47 @@ function run(cmd, args) {
   return execFileSync(cmd, args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 }
 
+function writeFileEnsured(targetPath, content) {
+  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+  fs.writeFileSync(targetPath, content, "utf8");
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  const useGistSource = Boolean((args.fromGist || args.publishGist || args.gistId) && !args.dataFile);
+  const gistId = String(args.gistId || process.env.MODEL_INFO_GIST_ID || MODEL_INFO_GIST_ID).trim();
+  const gistToken = String(args.gistToken || process.env.GIST_TOKEN || process.env.GH_TOKEN || "").trim();
+  const gistOptions = {
+    gistId,
+    filename: args.gistFile,
+    token: gistToken,
+    ...(args.gistApiBase ? { apiBaseUrl: args.gistApiBase } : {}),
+  };
+
+  if (args.publishGist || useGistSource) {
+    if (isPlaceholderGistValue(gistId)) {
+      throw new Error("MODEL_INFO_GIST_ID is not configured. Set vars.MODEL_INFO_GIST_ID or fill in MODEL_INFO_GIST_ID in src/remote-sources.ts.");
+    }
+  }
+  if (args.publishGist && !gistToken) {
+    throw new Error("GIST_TOKEN is required when --publish-gist is enabled.");
+  }
+
   const dataFile = args.dataFile ?? DATA_FILE;
-  const raw = fs.readFileSync(dataFile, "utf8");
-  const existing = JSON.parse(raw);
+  let existing;
+  if (useGistSource) {
+    const rawFromGist = await fetchGistFile(gistOptions);
+    if (rawFromGist !== null) {
+      existing = JSON.parse(rawFromGist);
+      console.log(`loaded baseline from Gist ${gistId}/${args.gistFile} (updatedAt: ${existing.updatedAt || "unknown"})`);
+    } else {
+      existing = JSON.parse(fs.readFileSync(dataFile, "utf8"));
+      console.log(`Gist ${gistId} does not contain ${args.gistFile} yet; seeded baseline from ${path.relative(ROOT, dataFile)}`);
+    }
+  } else {
+    existing = JSON.parse(fs.readFileSync(dataFile, "utf8"));
+  }
+
   const warnings = [];
   const fetchErrors = [];
   const vendorScrapes = [];
@@ -239,7 +311,11 @@ async function main() {
   for (const reason of assessment.reasons) console.log(`  gatekeeper reason: ${reason}`);
   console.log(`  updatedAt: ${existing.updatedAt} -> ${changed ? data.updatedAt : existing.updatedAt}${changed ? "" : " (unchanged)"}`);
 
-  if (args.alertFile) {
+  let publishedToGist = false;
+  let heldForReview = false;
+
+  const writeAlertFile = () => {
+    if (!args.alertFile) return;
     const alertData = {
       date: new Date().toISOString().slice(0, 10),
       runId: process.env.GITHUB_RUN_ID ?? null,
@@ -247,6 +323,10 @@ async function main() {
       riskLevel: assessment.riskLevel,
       isSafeForAutoMerge: assessment.isSafeForAutoMerge,
       hasErrors: assessment.riskLevel !== "green",
+      publishMode: args.publishGist ? "gist" : "local",
+      gistId: useGistSource ? gistId : null,
+      publishedToGist,
+      heldForReview,
       fetchErrors,
       warnings,
       added,
@@ -254,76 +334,49 @@ async function main() {
       keptRetired,
       reasons: assessment.reasons,
     };
-    fs.writeFileSync(args.alertFile, JSON.stringify(alertData, null, 2), "utf8");
-  }
+    writeFileEnsured(args.alertFile, JSON.stringify(alertData, null, 2));
+  };
 
   if (!changed) {
+    writeAlertFile();
     console.log("no changes; nothing to do");
     return;
   }
   if (args.dryRun) {
+    writeAlertFile();
     console.log("dry run: not writing any file");
     return;
   }
 
-  fs.writeFileSync(dataFile, nextRaw);
+  if (args.publishGist) {
+    const canPublish = assessment.isSafeForAutoMerge || args.forcePublish;
+    if (canPublish) {
+      const result = await updateGistFile({
+        ...gistOptions,
+        content: nextRaw,
+      });
+      publishedToGist = true;
+      console.log(`published ${args.gistFile} to Gist ${result.id}${result.htmlUrl ? ` (${result.htmlUrl})` : ""}${args.forcePublish && !assessment.isSafeForAutoMerge ? " [forced]" : ""}`);
+    } else {
+      heldForReview = true;
+      if (args.proposalFile) {
+        writeFileEnsured(args.proposalFile, nextRaw);
+        console.log(`wrote held proposal to ${path.relative(ROOT, args.proposalFile)}`);
+      }
+      console.log(`Gist publish held for manual review (risk level: ${assessment.riskLevel.toUpperCase()}).`);
+    }
+    writeAlertFile();
+    return;
+  }
+
+  writeFileEnsured(dataFile, nextRaw);
   if (dataFile === DATA_FILE) {
     run("node", [GENERATOR]);
     console.log(`wrote ${path.relative(ROOT, dataFile)} and regenerated src/model-info-data.ts`);
   } else {
     console.log(`wrote ${dataFile} (custom data file; src/model-info-data.ts not regenerated)`);
   }
-
-  if (args.commit) {
-    const date = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-    const branch = `model-info-refresh-${date}`;
-    run("git", ["checkout", "-B", branch]);
-    run("git", ["add", "data/model-info.json", "src/model-info-data.ts"]);
-    const commitMessage = `chore(model-info): refresh model info from official docs\n\nadded: ${added.join(", ")}\nmodified: ${modified.join(", ")}\nkept retired: ${keptRetired.join(", ") || "-"}\n\nwarnings:\n${warnings.map((w) => `- ${w}`).join("\n") || "- none"}`;
-    run("git", ["commit", "-m", commitMessage]);
-    // checkout -B reuses the dated branch name on a same-day rerun, so force
-    // the push; gh pr create does not push in non-interactive mode.
-    run("git", ["push", "--force", "--set-upstream", "origin", branch]);
-
-    const riskBadge = assessment.riskLevel === "green"
-      ? "🟢 GREEN (Safe for auto-merge)"
-      : assessment.riskLevel === "yellow"
-        ? "🟡 YELLOW (Review suggested)"
-        : "🔴 RED (High risk - Manual review required)";
-
-    const prBody = [
-      "Automatic refresh of `data/model-info.json` from official model documentation.",
-      "",
-      `### Gatekeeper Risk Assessment: ${riskBadge}`,
-      ...(assessment.reasons.length > 0 ? assessment.reasons.map((r) => `- ${r}`) : ["- All guardrail checks passed."]),
-      "",
-      `**Added (${added.length})**: ${added.join(", ") || "none"}`,
-      `**Modified (${modified.length})**: ${modified.join(", ") || "none"}`,
-      `**Kept retired (${keptRetired.length})**: ${keptRetired.join(", ") || "none"}`,
-      "",
-      "**Warnings**",
-      ...(warnings.length > 0 ? warnings.map((w) => `- ${w}`) : ["- none"]),
-    ].join("\n");
-
-    run("gh", [
-      "pr", "create",
-      "--head", branch,
-      "--title", `chore(model-info): refresh model info ${date}`,
-      "--body", prBody,
-    ]);
-    console.log(`opened PR on branch ${branch}`);
-
-    if (assessment.isSafeForAutoMerge) {
-      try {
-        run("gh", ["pr", "merge", branch, "--auto", "--squash"]);
-        console.log(`auto-merge enabled for PR on branch ${branch} (squash)`);
-      } catch (mergeError) {
-        console.warn(`Could not set auto-merge for PR (repository may have auto-merge disabled): ${mergeError.message}`);
-      }
-    } else {
-      console.log(`PR kept open for manual review (risk level: ${assessment.riskLevel.toUpperCase()}). Auto-merge skipped.`);
-    }
-  }
+  writeAlertFile();
 }
 
 main().catch((error) => {

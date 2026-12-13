@@ -2,18 +2,12 @@ import electron from "electron";
 import electronUpdater from "electron-updater";
 import type { UpdateDownloadedEvent } from "electron-updater";
 import type { ProgressInfo, UpdateInfo } from "builder-util-runtime";
-import {
-  fetch as proxyFetch,
-  ProxyAgent,
-  type Dispatcher,
-  type RequestInit as ProxyRequestInit,
-  type Response as ProxyResponse,
-} from "undici";
+import type { Response as ProxyResponse } from "undici";
 import { spawn } from "node:child_process";
 import { createWriteStream, existsSync } from "node:fs";
 import { join } from "node:path";
 import { createLogger, type Logger } from "../../src/logger.ts";
-import { resolveProxyUrl } from "./proxy.ts";
+import { fetchWithProxy, proxyDescriptionFor } from "../../src/proxy.ts";
 import { updateStateSchema } from "./ipc-contracts.ts";
 import { z } from "zod";
 
@@ -57,8 +51,6 @@ let windowsInstallerPath = "";
 const stateListeners = new Set<(state: UpdateState) => void>();
 
 let updaterLogger: Logger | null = null;
-let proxyAgent: ProxyAgent | null = null;
-let proxyAgentUrl: string | null = null;
 
 // 更新器事件写入与 router 相同的日期日志文件，Logs 页可直接看到失败原因。
 export function configureUpdaterLogging(dataDirectory: string): void {
@@ -102,32 +94,6 @@ function errorChain(error: unknown): { name: string; message: string; code?: str
     current = (current as { cause?: unknown }).cause;
   }
   return chain;
-}
-
-/**
- * 解析目标 URL 的代理（环境变量 → Windows 系统代理）并返回可复用的 dispatcher；
- * 无代理时返回 undefined（直连）。Node 内置 fetch 不遵循任何代理配置，
- * 直连 GitHub 在需要代理的网络上会极慢或卡死，因此统一走这里。
- */
-function proxyDispatcherFor(targetUrl: string): Dispatcher | undefined {
-  const proxyUrl = resolveProxyUrl(targetUrl);
-  if (!proxyUrl) {
-    return undefined;
-  }
-  if (!proxyAgent || proxyAgentUrl !== proxyUrl) {
-    void proxyAgent?.close();
-    proxyAgent = new ProxyAgent(proxyUrl);
-    proxyAgentUrl = proxyUrl;
-  }
-  return proxyAgent;
-}
-
-function proxyDescriptionFor(targetUrl: string): string {
-  return resolveProxyUrl(targetUrl) || "direct";
-}
-
-export async function fetchWithProxy(url: string, init: ProxyRequestInit = {}): Promise<ProxyResponse> {
-  return proxyFetch(url, { ...init, dispatcher: proxyDispatcherFor(url) });
 }
 
 function formatUpdaterError(error: unknown, fallback: string): string {

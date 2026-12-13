@@ -25,8 +25,9 @@ import {
 } from "./data-location.ts";
 import { parseIpcRequest, parseIpcResponse } from "./ipc-contracts.ts";
 import { syncVsCodeModels, type VsCodeSyncResult } from "../../src/vscode-sync.ts";
-import { logFileName } from "../../src/logger.ts";
+import { createLogger, logFileName, type Logger } from "../../src/logger.ts";
 import { cleanupOldLogs, DATED_LOG_FILE, listLogFiles, readLogPage, resolveLogDirectory, type LogFilter } from "./log-store.ts";
+import { createNotificationManager, type NotificationFeedState } from "./notifications.ts";
 import { createTrayController, healthDetail } from "./tray-controller.ts";
 import {
   checkForUpdates,
@@ -90,6 +91,8 @@ let isQuitting = false;
 let closePromptActive = false;
 let routerLifecycleQueue: Promise<unknown> = Promise.resolve();
 let managedRouterChild: ChildProcess | null = null;
+let notificationManager: ReturnType<typeof createNotificationManager> | null = null;
+let notificationLogger: Logger | null = null;
 const pendingRouterReloads = new Map<string, PendingRouterReload>();
 const windowsToShowOnReady = new WeakSet<BrowserWindow>();
 
@@ -1391,6 +1394,12 @@ async function startRouterForBackgroundStartup(): Promise<void> {
   }
 }
 
+function sendNotificationsUpdated(state: NotificationFeedState) {
+  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
+    mainWindow.webContents.send("notifications:updated", state);
+  }
+}
+
 function sendOpenSettingsEvent() {
   if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
     mainWindow.webContents.send("app:openSettings");
@@ -1407,12 +1416,17 @@ function showSettingsWindow() {
     return;
   }
 
+  const wasHidden = !mainWindow.isVisible();
   if (mainWindow.isMinimized()) {
     mainWindow.restore();
   }
   mainWindow.show();
   mainWindow.focus();
   sendOpenSettingsEvent();
+  if (wasHidden && notificationManager) {
+    notificationManager.resetSessionSnooze();
+    void notificationManager.refreshIfStale();
+  }
 }
 
 function requestWindowCloseConfirmation(window: BrowserWindow | null) {
@@ -1656,6 +1670,7 @@ registerIpcHandler("app:rendererReady", (event) => {
     window.show();
     windowsToShowOnReady.delete(window);
   }
+  void notificationManager?.refreshIfStale();
   return { ok: true };
 });
 registerIpcHandler("app:setTheme", (_event, theme) => {
@@ -1718,6 +1733,16 @@ registerIpcHandler("clipboard:writeText", (_event, text) => {
   return { ok: true };
 });
 registerIpcHandler("vscode:sync", syncVsCodeModelsNow);
+registerIpcHandler("notifications:getActive", () => notificationManager?.getActiveState() ?? { notifications: [], totalCount: 0 });
+registerIpcHandler("notifications:dismiss", (_event, payload) =>
+  notificationManager?.dismiss((payload as { id: string }).id) ?? { notifications: [], totalCount: 0 },
+);
+registerIpcHandler("notifications:snooze", (_event, payload) =>
+  notificationManager?.snooze((payload as { id: string }).id) ?? { notifications: [], totalCount: 0 },
+);
+registerIpcHandler("notifications:openAction", (_event, payload) =>
+  notificationManager?.openAction((payload as { id: string }).id) ?? { ok: false },
+);
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 
@@ -1758,6 +1783,23 @@ if (!hasSingleInstanceLock) {
     // 一次性日志清理（幂等、非致命）
     void cleanupOldLogs(getLogPath()).catch(() => null);
     configureUpdaterLogging(getPaths().dataDir);
+    try {
+      notificationLogger = createLogger(getPaths().dataDir);
+    } catch (error) {
+      console.error("[Notifications] failed to create log writer:", error);
+    }
+    notificationManager = createNotificationManager({
+      dataDir: getPaths().dataDir,
+      appVersion: !app.isPackaged && process.env.HEIMDALL_APP_VERSION_OVERRIDE
+        ? process.env.HEIMDALL_APP_VERSION_OVERRIDE
+        : app.getVersion(),
+      platform: process.platform,
+      mockMode: !app.isPackaged ? String(process.env.HEIMDALL_MOCK_NOTIFICATIONS || "") : "",
+      logger: notificationLogger ?? undefined,
+      openExternal: (url) => shell.openExternal(url),
+      onChange: sendNotificationsUpdated,
+    });
+    notificationManager.initialize();
     initializeUpdater();
     onUpdateState(handleUpdateStateChanged);
     trayController.create();
@@ -1777,6 +1819,10 @@ if (!hasSingleInstanceLock) {
     isQuitting = true;
     stopConfigWatcher();
     stopLogFollow();
+    notificationManager?.dispose();
+    notificationManager = null;
+    notificationLogger?.close();
+    notificationLogger = null;
     disposeUpdaterLogging();
     trayController.dispose();
   });

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getModelInfo } from "../src/model-info.ts";
 import type { RemoteModelInfoData } from "../src/model-info.ts";
+import { closeProxyAgent } from "../src/proxy.ts";
 import {
   MODEL_INFO_CACHE_FILENAME,
   MODEL_INFO_REMOTE_URL,
@@ -149,6 +150,53 @@ try {
     } else {
       process.env.HEIMDALL_MODEL_INFO_URL = savedEnvUrl;
     }
+  }
+
+  // --- placeholder Gist URL skips fetch cleanly ---
+  const placeholderSkipped = await refreshModelInfo({
+    dataDir: cacheDir,
+    url: "https://gist.githubusercontent.com/landfallbox/REPLACE_WITH_MODEL_INFO_GIST_ID/raw/model-info.json",
+  });
+  assert.equal(placeholderSkipped.status, "unchanged");
+  assert.equal(placeholderSkipped.updatedAt, NEWER_DATE);
+
+  // --- fetchRemoteModelInfo routes through HTTP_PROXY ---
+  const proxyHits: string[] = [];
+  const { server: proxiedTarget, url: proxiedUrl } = await createMockModelInfoServer(remoteData(REFRESH_DATE));
+  const forwardProxy = http.createServer((req, res) => {
+    proxyHits.push(req.url || "");
+    http.get(req.url!, (upstream) => {
+      res.writeHead(upstream.statusCode || 502, upstream.headers);
+      upstream.pipe(res);
+    }).on("error", () => {
+      res.writeHead(502);
+      res.end();
+    });
+  });
+  forwardProxy.listen(0, "127.0.0.1");
+  await once(forwardProxy, "listening");
+  const proxyPort = (forwardProxy.address() as import("net").AddressInfo).port;
+  const savedHttpProxy = process.env.HTTP_PROXY;
+  const savedNoProxy = process.env.NO_PROXY;
+  delete process.env.NO_PROXY;
+  process.env.HTTP_PROXY = `127.0.0.1:${proxyPort}`;
+  try {
+    const proxied = await fetchRemoteModelInfo(proxiedUrl);
+    assert.equal(proxied.updatedAt, REFRESH_DATE);
+    assert.deepEqual(proxyHits, [proxiedUrl]);
+
+    process.env.NO_PROXY = "*";
+    const direct = await fetchRemoteModelInfo(proxiedUrl);
+    assert.equal(direct.updatedAt, REFRESH_DATE);
+    assert.equal(proxyHits.length, 1);
+  } finally {
+    if (savedHttpProxy === undefined) delete process.env.HTTP_PROXY;
+    else process.env.HTTP_PROXY = savedHttpProxy;
+    if (savedNoProxy === undefined) delete process.env.NO_PROXY;
+    else process.env.NO_PROXY = savedNoProxy;
+    await closeProxyAgent();
+    forwardProxy.close();
+    proxiedTarget.close();
   }
 
   // --- startModelInfoRefresh applies cache and refreshes immediately ---
