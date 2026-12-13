@@ -700,6 +700,36 @@ type ScrapedModels = Record<string, ScrapedModel>;
   };
   const floodResult = mergeModelInfo(existing, [floodScrape]);
   assert.ok(floodResult.warnings.some((w) => w.includes("flood risk: abnormally large batch of new models")));
+
+  // Models outside idPrefixes that already exist in data.models must not count as new flood models
+  const nonPrefixExisting = {
+    schemaVersion: 1,
+    updatedAt: "2026-01-01",
+    models: {
+      "gemini-1": { contextWindow: 100000 },
+      "genie-4": { contextWindow: 100000 },
+      "lyria-1": { contextWindow: 100000 },
+      "lyria-2": { contextWindow: 100000 },
+      "lyria-3": { contextWindow: 100000 },
+      "deep-research-1": { contextWindow: 100000 },
+      "deep-research-2": { contextWindow: 100000 },
+    },
+  };
+  const nonPrefixScrape = {
+    vendor: "google",
+    baselineIds: ["gemini-1"],
+    models: {
+      "gemini-1": { contextWindow: 100000 },
+      "genie-4": { contextWindow: 100000 },
+      "lyria-1": { contextWindow: 100000 },
+      "lyria-2": { contextWindow: 100000 },
+      "lyria-3": { contextWindow: 100000 },
+      "deep-research-1": { contextWindow: 100000 },
+      "deep-research-2": { contextWindow: 100000 },
+    },
+  };
+  const nonPrefixResult = mergeModelInfo(nonPrefixExisting, [nonPrefixScrape]);
+  assert.ok(!nonPrefixResult.warnings.some((w) => /flood risk/i.test(w)));
 }
 
 // --- Guardrail Tests: Gatekeeper Risk Evaluation ---------------------------

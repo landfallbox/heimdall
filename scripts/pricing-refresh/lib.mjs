@@ -584,14 +584,18 @@ export function evaluatePricingRisk({
     reasons.push("Price sanity check failed");
   }
 
+  // Historical models intentionally retained in pricing.json always emit an
+  // informational "keeping retired models" warning; do not hold auto-publish for it.
+  const blockingWarnings = warnings.filter((w) => !/: keeping retired models:/i.test(w));
+
   // Yellow light conditions:
   if (priceDeltaAnomalies.length > 0 || warnings.some((w) => /price delta on/i.test(w))) {
     isYellow = true;
     reasons.push(`Price mutation anomaly detected (>50% delta on ${priceDeltaAnomalies.length} field(s))`);
   }
-  if (warnings.length > 0) {
+  if (blockingWarnings.length > 0) {
     isYellow = true;
-    reasons.push(`${warnings.length} warning(s) reported`);
+    reasons.push(`${blockingWarnings.length} warning(s) reported`);
   }
   if (added.length > 3) {
     isYellow = true;

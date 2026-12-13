@@ -234,7 +234,9 @@ export function mergeModelInfo(existing, vendorScrapes) {
     }
 
     // Flood protection: single vendor adding > 5 new unknown models
-    const newVendorModels = Object.keys(scraped).filter((id) => isValidModelId(id) && !baseline.has(id));
+    const newVendorModels = Object.keys(scraped).filter(
+      (id) => isValidModelId(id) && !baseline.has(id) && !models[id],
+    );
     if (baseline.size > 0 && newVendorModels.length > 5) {
       warnings.push(
         `${vendor}: flood risk: abnormally large batch of new models (${newVendorModels.length} new models; threshold: 5)`,
