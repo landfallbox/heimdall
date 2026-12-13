@@ -30,7 +30,7 @@ import {
 } from "./config-draft.ts";
 import { buildDraftFromPreset, type VendorPreset } from "./data/vendor-presets.ts";
 import { applyTheme, setKnownOsDark } from "./theme.ts";
-import { useLogsController, useModelInfoCache, usePricingCache, useUpdateController, useUsageController } from "./app-controllers.ts";
+import { useLogsController, useModelInfoCache, useNotificationsController, usePricingCache, useUpdateController, useUsageController } from "./app-controllers.ts";
 import { getDesktopApi, type DataDirState, type SaveConfigResult } from "./desktop-api.ts";
 import type { HealthState } from "./types.ts";
 import {
@@ -39,6 +39,7 @@ import {
 } from "./components/winui-shell.tsx";
 import { getVendorModelOptions } from "./app-model.ts";
 import { VendorPresetDialog } from "./components/upstream-drawer.tsx";
+import { RemoteNotificationDialog } from "./components/remote-notification-dialog.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./components/ui/dialog.tsx";
 import { Toaster } from "./components/ui/sonner.tsx";
@@ -202,6 +203,14 @@ export default function App() {
   }, [draft.vendors]);
   const { usage, refreshUsage } = useUsageController();
   const { updateState, checkAppUpdate, downloadAppUpdate, installAppUpdate } = useUpdateController({ run, setToast: notify });
+  const {
+    activeNotification,
+    remainingCount,
+    notificationBusy,
+    dismissNotification,
+    snoozeNotification,
+    openNotificationAction,
+  } = useNotificationsController({ setToast: notify });
   usePricingCache();
   useModelInfoCache();
 
@@ -1485,6 +1494,16 @@ export default function App() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <RemoteNotificationDialog
+        open={modal === null && activeNotification !== null}
+        notification={activeNotification}
+        totalCount={remainingCount}
+        busy={notificationBusy}
+        onDismiss={dismissNotification}
+        onSnooze={snoozeNotification}
+        onOpenAction={openNotificationAction}
+      />
 
       <Toaster theme={draft.app.theme} />
     </div>

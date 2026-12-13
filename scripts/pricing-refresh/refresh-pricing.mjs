@@ -5,24 +5,33 @@
 //   node scripts/pricing-refresh/refresh-pricing.mjs [options]
 //
 // Options:
-//   --only a,b,c        Only refresh the given vendors (default: all).
-//   --dry-run           Report what would change; do not write anything.
-//   --from-file <path>  Parse a saved page (fixture) instead of fetching.
-//                       Requires --only with exactly one vendor.
-//   --data-file <path>  Read/write this pricing file (default: data/pricing.json).
-//   --alert-file <path> Save scrape warnings and errors to this JSON file.
-//   --commit            Commit, push a branch and open a PR (CI mode).
+//   --only a,b,c           Only refresh the given vendors (default: all).
+//   --dry-run              Report what would change; do not write anything.
+//   --from-file <path>     Parse a saved page (fixture) instead of fetching.
+//                          Requires --only with exactly one vendor.
+//   --data-file <path>     Read/write this local pricing file (default: data/pricing.json).
+//   --from-gist            Read baseline pricing from the configured GitHub Gist.
+//   --publish-gist         Read baseline from Gist and publish updates directly to Gist
+//                          when Gatekeeper risk is green (or with --force-publish).
+//   --force-publish        Publish to Gist even when Gatekeeper risk is yellow/red.
+//   --gist-id <id>         Override Gist ID (defaults to PRICING_GIST_ID env or src/remote-sources.ts).
+//   --gist-file <name>     Override Gist filename (default: pricing.json).
+//   --gist-token <token>   Override GitHub token (defaults to GIST_TOKEN or GH_TOKEN env).
+//   --gist-api-base <url>  Override GitHub API base URL (used by tests).
+//   --proposal-file <path> Write candidate pricing JSON here when Gist publish is held for review.
+//   --alert-file <path>    Save scrape warnings and errors to this JSON file.
 //
 // The merge is add/modify-only (retired models are kept with a warning), and a
 // per-vendor circuit breaker skips any vendor whose parse produced no models
 // or lost more than half of its known models.
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-
+import { PRICING_GIST_FILENAME, PRICING_GIST_ID, isPlaceholderGistValue } from "../../src/remote-sources.ts";
+import { fetchGistFile, updateGistFile } from "../gist-client.mjs";
 import {
   evaluatePricingRisk,
   fetchText,
@@ -52,15 +61,36 @@ export const VENDORS = {
 };
 
 function parseArgs(argv) {
-  const args = { only: null, dryRun: false, fromFile: null, dataFile: null, commit: false, alertFile: null };
+  const args = {
+    only: null,
+    dryRun: false,
+    fromFile: null,
+    dataFile: null,
+    fromGist: false,
+    publishGist: false,
+    forcePublish: false,
+    gistId: null,
+    gistFile: PRICING_GIST_FILENAME,
+    gistToken: null,
+    gistApiBase: null,
+    proposalFile: null,
+    alertFile: null,
+  };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--only") args.only = argv[++i];
     else if (arg === "--dry-run") args.dryRun = true;
     else if (arg === "--from-file") args.fromFile = argv[++i];
     else if (arg === "--data-file") args.dataFile = argv[++i];
+    else if (arg === "--from-gist") args.fromGist = true;
+    else if (arg === "--publish-gist") args.publishGist = true;
+    else if (arg === "--force-publish") args.forcePublish = true;
+    else if (arg === "--gist-id") args.gistId = argv[++i];
+    else if (arg === "--gist-file") args.gistFile = argv[++i];
+    else if (arg === "--gist-token") args.gistToken = argv[++i];
+    else if (arg === "--gist-api-base") args.gistApiBase = argv[++i];
+    else if (arg === "--proposal-file") args.proposalFile = argv[++i];
     else if (arg === "--alert-file") args.alertFile = argv[++i];
-    else if (arg === "--commit") args.commit = true;
     else if (arg === "--help" || arg === "-h") args.help = true;
     else {
       console.error(`Unknown option: ${arg}`);
@@ -74,29 +104,15 @@ function today() {
   return new Date().toISOString().slice(0, 10);
 }
 
-function git(args) {
-  return execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim();
-}
-
-function remoteBranchExists(branch) {
-  try {
-    git(["ls-remote", "--exit-code", "--heads", "origin", branch]);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function remoteOwner() {
-  const url = git(["remote", "get-url", "origin"]);
-  const m = url.match(/github\.com[:/]([^/]+)\//);
-  return m ? m[1] : "";
+async function writeTextFile(filePath, content) {
+  await mkdir(path.dirname(filePath), { recursive: true });
+  await writeFile(filePath, content, "utf8");
 }
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
-    console.log("Usage: node scripts/pricing-refresh/refresh-pricing.mjs [--only a,b] [--dry-run] [--from-file <path>] [--data-file <path>] [--alert-file <path>] [--commit]");
+    console.log("Usage: node scripts/pricing-refresh/refresh-pricing.mjs [--only a,b] [--dry-run] [--from-file <path>] [--data-file <path>] [--from-gist] [--publish-gist] [--force-publish] [--gist-id <id>] [--gist-file <name>] [--proposal-file <path>] [--alert-file <path>]");
     return;
   }
 
@@ -120,13 +136,44 @@ async function main() {
       process.exit(2);
     }
   }
-  if (args.commit && args.dryRun) {
-    console.error("--commit and --dry-run are mutually exclusive");
+  if (args.publishGist && args.dryRun) {
+    console.error("--publish-gist and --dry-run are mutually exclusive");
     process.exit(2);
   }
 
+  const useGistSource = Boolean((args.fromGist || args.publishGist || args.gistId) && !args.dataFile);
+  const gistId = String(args.gistId || process.env.PRICING_GIST_ID || PRICING_GIST_ID).trim();
+  const gistToken = String(args.gistToken || process.env.GIST_TOKEN || process.env.GH_TOKEN || "").trim();
+  const gistOptions = {
+    gistId,
+    filename: args.gistFile,
+    token: gistToken,
+    ...(args.gistApiBase ? { apiBaseUrl: args.gistApiBase } : {}),
+  };
+
+  if (args.publishGist || useGistSource) {
+    if (isPlaceholderGistValue(gistId)) {
+      throw new Error("PRICING_GIST_ID is not configured. Set vars.PRICING_GIST_ID or fill in PRICING_GIST_ID in src/remote-sources.ts.");
+    }
+  }
+  if (args.publishGist && !gistToken) {
+    throw new Error("GIST_TOKEN is required when --publish-gist is enabled.");
+  }
+
   const dataFile = path.resolve(ROOT, args.dataFile ?? "data/pricing.json");
-  const existing = JSON.parse(await readFile(dataFile, "utf8"));
+  let existing;
+  if (useGistSource) {
+    const rawFromGist = await fetchGistFile(gistOptions);
+    if (rawFromGist !== null) {
+      existing = JSON.parse(rawFromGist);
+      console.log(`loaded baseline from Gist ${gistId}/${args.gistFile} (updatedAt: ${existing.updatedAt || "unknown"})`);
+    } else {
+      existing = JSON.parse(await readFile(dataFile, "utf8"));
+      console.log(`Gist ${gistId} does not contain ${args.gistFile} yet; seeded baseline from ${path.relative(ROOT, dataFile)}`);
+    }
+  } else {
+    existing = JSON.parse(await readFile(dataFile, "utf8"));
+  }
 
   const vendorScrapes = [];
   const fetchErrors = [];
@@ -156,12 +203,9 @@ async function main() {
     vendorScrapes.push({ vendor, models, baselineIds: baseline });
   }
 
-  let { data, added, modified, keptRetired, warnings, acceptedVendors, priceDeltaAnomalies = [] } =
+  const { data, added, modified, keptRetired, warnings, acceptedVendors, priceDeltaAnomalies = [] } =
     mergePricing(existing, vendorScrapes);
 
-  // Stamp the top-level and per-vendor updatedAt for the vendors this run
-  // actually changed. Re-called after a same-day rerun rebase, when the
-  // changed-vendor set is recomputed against the refresh branch.
   const stampChanged = () => {
     for (const vendor of vendorNames) {
       if (added.some((e) => e.startsWith(`${vendor}/`)) || modified.some((e) => e.startsWith(`${vendor}/`))) {
@@ -174,15 +218,13 @@ async function main() {
   const changed = added.length > 0 || modified.length > 0;
   if (changed) stampChanged();
 
-  const computeAssessment = () =>
-    evaluatePricingRisk({
-      warnings,
-      fetchErrors,
-      added,
-      modified,
-      priceDeltaAnomalies,
-    });
-  let assessment = computeAssessment();
+  const assessment = evaluatePricingRisk({
+    warnings,
+    fetchErrors,
+    added,
+    modified,
+    priceDeltaAnomalies,
+  });
 
   console.log(`vendors: ${vendorNames.join(", ")}`);
   for (const w of warnings) console.log(`warn: ${w}`);
@@ -193,10 +235,11 @@ async function main() {
   console.log(`gatekeeper risk: ${assessment.riskLevel.toUpperCase()} (auto-merge safe: ${assessment.isSafeForAutoMerge})`);
   for (const r of assessment.reasons) console.log(`gatekeeper reason: ${r}`);
 
-  // Write alert data for notifications (CI or local observation).
+  let publishedToGist = false;
+  let heldForReview = false;
+
   const writeAlerts = async () => {
     if (!args.alertFile) return;
-    assessment = computeAssessment();
     const alertData = {
       date: today(),
       runId: process.env.GITHUB_RUN_ID ?? null,
@@ -204,6 +247,10 @@ async function main() {
       riskLevel: assessment.riskLevel,
       isSafeForAutoMerge: assessment.isSafeForAutoMerge,
       hasErrors: assessment.riskLevel !== "green",
+      publishMode: args.publishGist ? "gist" : "local",
+      gistId: useGistSource ? gistId : null,
+      publishedToGist,
+      heldForReview,
       fetchErrors,
       warnings,
       priceDeltaAnomalies,
@@ -212,13 +259,11 @@ async function main() {
       keptRetired,
       reasons: assessment.reasons,
     };
-    await writeFile(path.resolve(ROOT, args.alertFile), JSON.stringify(alertData, null, 2), "utf8");
+    await writeTextFile(path.resolve(ROOT, args.alertFile), JSON.stringify(alertData, null, 2));
   };
 
-  // Write initial collected vendor outcomes before any fallible operations.
   await writeAlerts();
 
-  // If every requested vendor failed (or was rejected by circuit breaker), this is an unrecoverable run failure.
   const allRequestedFailed = vendorNames.length > 0 && acceptedVendors.length === 0;
 
   if (!changed) {
@@ -232,128 +277,48 @@ async function main() {
   const serialized = formatPricing(validated);
 
   if (args.dryRun) {
-    console.log("dry-run: would update " + path.relative(ROOT, dataFile));
-    console.log("dry-run: would regenerate src/pricing-data.ts");
+    console.log("dry-run: would update " + (useGistSource ? `Gist ${gistId}/${args.gistFile}` : path.relative(ROOT, dataFile)));
+    if (!useGistSource) {
+      console.log("dry-run: would regenerate src/pricing-data.ts");
+    }
     await writeAlerts();
     if (allRequestedFailed) process.exit(1);
     return;
   }
 
-  await writeAlerts();
-  await writeFile(dataFile, serialized, "utf8");
-  execFileSync(process.execPath, [GENERATOR], { cwd: ROOT, stdio: "inherit" });
-  console.log(`updated ${path.relative(ROOT, dataFile)} and regenerated src/pricing-data.ts`);
-
-  if (args.commit) {
-    const branch = `pricing-refresh-${today()}`;
-    const gh = (args) => execFileSync("gh", args, { cwd: ROOT, encoding: "utf8" }).trim();
-    // On a same-day rerun, base this run on the refresh branch's own data file
-    // so price changes from earlier runs are preserved, not overwritten.
-    if (remoteBranchExists(branch)) {
-      git(["fetch", "origin", branch]);
-      const branchData = git(["show", `origin/${branch}:data/pricing.json`]);
-      const merged = mergePricing(JSON.parse(branchData), vendorScrapes);
-      data = merged.data;
-      added = merged.added;
-      modified = merged.modified;
-      keptRetired = merged.keptRetired;
-      warnings = merged.warnings;
-      acceptedVendors = merged.acceptedVendors;
-      priceDeltaAnomalies = merged.priceDeltaAnomalies ?? [];
-      assessment = computeAssessment();
-      await writeAlerts();
-      const revalidated = validatePricing(data);
-      await writeFile(dataFile, formatPricing(revalidated), "utf8");
-      execFileSync(process.execPath, [GENERATOR], { cwd: ROOT, stdio: "inherit" });
-      stampChanged();
-      console.log(`rerun: rebased this scrape onto ${branch}'s pending pricing changes`);
-    }
-    // If everything scraped is already on the refresh branch, there is
-    // nothing new to commit; the branch and its PR are up to date.
-    if (added.length === 0 && modified.length === 0) {
-      // Undo the rebase's writes so the working tree stays clean.
-      git(["checkout", "--", "data/pricing.json", "src/pricing-data.ts"]);
-      console.log("no new changes beyond the refresh branch; nothing to do");
-      await writeAlerts();
-      if (allRequestedFailed) process.exit(1);
-      return;
-    }
-    const vendorsChanged = [...new Set([...added, ...modified].map((e) => e.split("/")[0]))].sort();
-    git(["checkout", "-B", branch]);
-    git(["add", "data/pricing.json", "src/pricing-data.ts"]);
-
-    const riskBadge = assessment.riskLevel === "green"
-      ? "🟢 GREEN (Safe for auto-merge)"
-      : assessment.riskLevel === "yellow"
-        ? "🟡 YELLOW (Review suggested)"
-        : "🔴 RED (High risk - Manual review required)";
-
-    const bodyLines = [
-      `Auto-refreshed model pricing for: ${vendorsChanged.join(", ")}.`,
-      "",
-      `### Gatekeeper Risk Assessment: ${riskBadge}`,
-      ...(assessment.reasons.length > 0 ? assessment.reasons.map((r) => `- ${r}`) : ["- All guardrail checks passed."]),
-      "",
-      `- added: ${added.length ? added.join(", ") : "none"}`,
-      `- modified: ${modified.length ? modified.join(", ") : "none"}`,
-      `- kept retired: ${keptRetired.length ? keptRetired.join(", ") : "none"}`,
-    ];
-    if (priceDeltaAnomalies.length > 0) {
-      bodyLines.push("", "### ⚠️ Price Delta Anomalies (>50%)");
-      for (const a of priceDeltaAnomalies) {
-        const pct = (a.ratio * 100).toFixed(1);
-        bodyLines.push(`- ${a.vendor}/${a.id}: ${a.path} changed by ${pct}% (${a.prevVal} -> ${a.nextVal})`);
-      }
-    }
-    for (const w of warnings) bodyLines.push(`- warn: ${w}`);
-    for (const e of fetchErrors) bodyLines.push(`- error: ${e}`);
-    const title = `chore(pricing): refresh model pricing (${vendorsChanged.join(", ")})`;
-    const body = bodyLines.join("\n");
-    git(["commit", "-m", title, "-m", body]);
-    git(["push", "-f", "origin", branch]);
-    // A same-day rerun reuses the branch; reuse its open PR instead of
-    // duplicating. --head matches on branch name only, so also require the
-    // head repo to be this repository to ignore same-named fork PRs.
-    const owner = remoteOwner();
-    // 关闭同系列（pricing-refresh-*）的旧 PR：每日刷新只保留最新一个，避免 PR 列表积压。
-    {
-      const staleJq =
-        `[.[] | select((.headRefName // "") | startswith("pricing-refresh-")) | select(.headRefName != "${branch}") | .number] | .[]`;
-      const staleOut = gh(
-        ["pr", "list", "--state", "open", "--json", "number,headRefName", "--jq", staleJq],
-      );
-      for (const num of staleOut.split("\n").map((s) => s.trim()).filter(Boolean)) {
-        console.log(`closing stale refresh PR #${num}`);
-        gh(["pr", "close", num]);
-      }
-    }
-    const existingPr = gh([
-      "pr", "list", "--head", branch, "--state", "open",
-      "--json", "url,headRepositoryOwner",
-      "--jq", `.[] | select(.headRepositoryOwner.login == "${owner}") | .url | select(length > 0)`,
-    ]).split("\n").filter(Boolean)[0] ?? "";
-    if (existingPr) {
-      // Refresh the PR's title and body so they describe this run, not the first.
-      gh(["pr", "edit", existingPr, "--title", title, "-b", body]);
-      console.log(`PR: ${existingPr} (updated)`);
+  if (args.publishGist) {
+    const canPublish = assessment.isSafeForAutoMerge || args.forcePublish;
+    if (canPublish) {
+      const result = await updateGistFile({
+        ...gistOptions,
+        content: serialized,
+      });
+      publishedToGist = true;
+      console.log(`published ${args.gistFile} to Gist ${result.id}${result.htmlUrl ? ` (${result.htmlUrl})` : ""}${args.forcePublish && !assessment.isSafeForAutoMerge ? " [forced]" : ""}`);
     } else {
-      const prUrl = gh(["pr", "create", "--fill", "--title", title, "-b", body, "--head", branch]);
-      console.log(`PR: ${prUrl}`);
-    }
-
-    if (assessment.isSafeForAutoMerge) {
-      try {
-        gh(["pr", "merge", branch, "--auto", "--squash"]);
-        console.log(`Auto-merge enabled for PR on branch ${branch} (squash).`);
-      } catch (mergeError) {
-        console.warn(`Could not set auto-merge for PR (repository may have auto-merge disabled): ${mergeError.message}`);
+      heldForReview = true;
+      if (args.proposalFile) {
+        const proposalPath = path.resolve(ROOT, args.proposalFile);
+        await writeTextFile(proposalPath, serialized);
+        console.log(`wrote held proposal to ${path.relative(ROOT, proposalPath)}`);
       }
-    } else {
-      console.log(`PR kept open for manual review (risk level: ${assessment.riskLevel.toUpperCase()}). Auto-merge skipped.`);
+      console.log(`Gist publish held for manual review (risk level: ${assessment.riskLevel.toUpperCase()}).`);
     }
+    await writeAlerts();
+    if (allRequestedFailed) process.exit(1);
+    return;
+  }
+
+  await writeTextFile(dataFile, serialized);
+  if (!args.dataFile) {
+    execFileSync(process.execPath, [GENERATOR], { cwd: ROOT, stdio: "inherit" });
+    console.log(`updated ${path.relative(ROOT, dataFile)} and regenerated src/pricing-data.ts`);
+  } else {
+    console.log(`updated ${dataFile} (custom data file; src/pricing-data.ts not regenerated)`);
   }
 
   await writeAlerts();
+  if (allRequestedFailed) process.exit(1);
 }
 
 main().catch((error) => {

@@ -46,6 +46,10 @@ contextBridge.exposeInMainWorld("heimdall", {
   openRepo: () => ipcRenderer.invoke("repo:openRepo"),
   writeClipboard: (text) => ipcRenderer.invoke("clipboard:writeText", text),
   syncVsCodeModels: () => ipcRenderer.invoke("vscode:sync"),
+  getNotifications: () => ipcRenderer.invoke("notifications:getActive"),
+  dismissNotification: (id) => ipcRenderer.invoke("notifications:dismiss", { id }),
+  snoozeNotification: (id) => ipcRenderer.invoke("notifications:snooze", { id }),
+  openNotificationAction: (id) => ipcRenderer.invoke("notifications:openAction", { id }),
   onOpenSettings: (callback) => {
     const listener = () => callback();
     ipcRenderer.on("app:openSettings", listener);
@@ -75,5 +79,10 @@ contextBridge.exposeInMainWorld("heimdall", {
     const listener = (_event, osDark) => callback(Boolean(osDark));
     ipcRenderer.on("app:osDark", listener);
     return () => ipcRenderer.removeListener("app:osDark", listener);
+  },
+  onNotificationsUpdated: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on("notifications:updated", listener);
+    return () => ipcRenderer.removeListener("notifications:updated", listener);
   },
 });

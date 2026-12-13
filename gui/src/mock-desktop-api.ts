@@ -15,7 +15,7 @@
  */
 import type { HeimdallDesktopApi, SaveConfigResult } from "./desktop-api.ts";
 import { logLineMatchesFilter } from "./app-model.ts";
-import type { HealthState, LogPage, UsageSummary } from "./types.ts";
+import type { HealthState, LogPage, NotificationFeedState, RemoteNotification, UsageSummary } from "./types.ts";
 
 const hasRealPreload = Boolean(
   (window.heimdall as { __heimdallPreload?: boolean } | undefined)?.__heimdallPreload,
@@ -308,6 +308,26 @@ const logLines = [
   JSON.stringify({ time: "2026-10-14T01:00:09.000Z", level: "warn", event: "request_fallback", vendor: "mock-vendor", model: "mock-small", statusCode: 504, elapsedMs: 3000, requestId: "req-mock-2", errorMessage: "Upstream timeout, falling back (mock)" }),
 ];
 
+const mockNotificationParams = new URLSearchParams(window.location.search);
+let mockNotifications: RemoteNotification[] = mockNotificationParams.get("mockNotification")
+  ? [
+      {
+        id: "mock-browser-notice",
+        title: "Remote notification preview",
+        body: "This is the in-app modal dialog preview in browser mode.\n\nClick Got it to permanently dismiss, or close to snooze until next launch.",
+        severity: "warning",
+        dismissible: true,
+        publishedAt: "2026-12-13T12:00:00Z",
+        action: { label: "Open Heimdall Repo", url: "https://github.com/landfallbox/heimdall" },
+      },
+    ]
+  : [];
+const mockNotificationListeners = new Set<(state: NotificationFeedState) => void>();
+const mockNotificationState = (): NotificationFeedState => ({
+  notifications: [...mockNotifications],
+  totalCount: mockNotifications.length,
+});
+
 if (!hasRealPreload) {
   const mock: HeimdallDesktopApi = {
     getState: async () => ({
@@ -433,6 +453,25 @@ if (!hasRealPreload) {
       }
     },
     syncVsCodeModels: async () => vscodeSync(),
+    getNotifications: async () => mockNotificationState(),
+    dismissNotification: async (id) => {
+      mockNotifications = mockNotifications.filter((item) => item.id !== id);
+      const next = mockNotificationState();
+      for (const listener of mockNotificationListeners) listener(next);
+      return next;
+    },
+    snoozeNotification: async (id) => {
+      mockNotifications = mockNotifications.filter((item) => item.id !== id || !item.dismissible);
+      const next = mockNotificationState();
+      for (const listener of mockNotificationListeners) listener(next);
+      return next;
+    },
+    openNotificationAction: async (id) => {
+      const target = mockNotifications.find((item) => item.id === id)?.action?.url;
+      if (!target) return { ok: false };
+      window.open(target, "_blank", "noopener");
+      return { ok: true };
+    },
     onOpenSettings: () => undefined,
     onConfirmClose: () => undefined,
     onUpdateState: () => undefined,
@@ -447,6 +486,10 @@ if (!hasRealPreload) {
     },
     getOsDark: () => Promise.resolve(window.matchMedia("(prefers-color-scheme: dark)").matches),
     onLogsAppended: () => undefined,
+    onNotificationsUpdated: (callback) => {
+      mockNotificationListeners.add(callback);
+      return () => mockNotificationListeners.delete(callback);
+    },
   };
 
   window.heimdall = mock;

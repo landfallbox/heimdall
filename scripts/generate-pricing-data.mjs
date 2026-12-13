@@ -1,13 +1,17 @@
 // Regenerates src/pricing-data.ts (the bundled fallback pricing tables) from
-// data/pricing.json, the single source of truth for model pricing.
+// data/pricing.json, the single source of truth for bundled offline pricing.
 //
 // Usage:
-//   node scripts/generate-pricing-data.mjs          # write src/pricing-data.ts
-//   node scripts/generate-pricing-data.mjs --check  # fail if out of sync (used by `npm run check`)
+//   node scripts/generate-pricing-data.mjs              # write src/pricing-data.ts
+//   node scripts/generate-pricing-data.mjs --check      # fail if out of sync (used by `npm run check`)
+//   node scripts/generate-pricing-data.mjs --from-gist  # pull latest pricing.json from Gist first
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseRemotePricing } from "../src/pricing-updater.ts";
+import { parseRemotePricing, validateRemotePricing } from "../src/pricing-updater.ts";
+import { PRICING_GIST_FILENAME, PRICING_GIST_ID } from "../src/remote-sources.ts";
+import { fetchGistFile } from "./gist-client.mjs";
+import { formatPricing } from "./pricing-refresh/lib.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const sourcePath = join(root, "data", "pricing.json");
@@ -25,6 +29,18 @@ function render(data) {
     `export const BUILTIN_PRICING_DATA: RemotePricingData = ${JSON.stringify(data, null, 2)};`,
     "",
   ].join("\n");
+}
+
+if (process.argv.includes("--from-gist")) {
+  const gistId = String(process.env.PRICING_GIST_ID || PRICING_GIST_ID).trim();
+  const token = String(process.env.GIST_TOKEN || process.env.GH_TOKEN || "").trim();
+  const content = await fetchGistFile({ gistId, filename: PRICING_GIST_FILENAME, token });
+  if (content === null) {
+    throw new Error(`Gist ${gistId} does not contain ${PRICING_GIST_FILENAME}.`);
+  }
+  const validated = validateRemotePricing(JSON.parse(content));
+  writeFileSync(sourcePath, formatPricing(validated), "utf8");
+  console.log(`Synced data/pricing.json from Gist ${gistId}.`);
 }
 
 const data = parseRemotePricing(JSON.parse(readFileSync(sourcePath, "utf8")));

@@ -20,7 +20,8 @@ const devDataRoot = process.env.HEIMDALL_DEV_DATA_DIR || join(tmpdir(), "heimdal
 const requestedArgs = process.argv.slice(2);
 const mockUpdateArg = requestedArgs.includes("--mock-update");
 const mockUpdateErrorArg = requestedArgs.includes("--mock-update-error");
-const forwardedArgs = requestedArgs.filter((arg) => !["--mock-update", "--mock-update-error"].includes(arg));
+const mockNotificationArg = requestedArgs.includes("--mock-notification");
+const forwardedArgs = requestedArgs.filter((arg) => !["--mock-update", "--mock-update-error", "--mock-notification"].includes(arg));
 const startsHidden = forwardedArgs.some((arg) => ["--hidden", "--background", "--minimized", "--tray"].includes(arg));
 const isMockUpdate = mockUpdateArg || mockUpdateErrorArg;
 const previewSuffix = mockUpdateErrorArg ? "update-error-preview" : mockUpdateArg ? "update-preview" : "";
@@ -41,6 +42,7 @@ const electron = spawn(electronPath, [projectRoot, ...forwardedArgs], {
     HEIMDALL_DEV_MODE: "1",
     HEIMDALL_LOG_LEVEL: process.env.HEIMDALL_LOG_LEVEL || "debug",
     HEIMDALL_MOCK_UPDATE: mockUpdateErrorArg ? "download-error" : mockUpdateArg ? "available" : process.env.HEIMDALL_MOCK_UPDATE,
+    HEIMDALL_MOCK_NOTIFICATIONS: mockNotificationArg ? "1" : process.env.HEIMDALL_MOCK_NOTIFICATIONS,
     HEIMDALL_START_HIDDEN: startsHidden ? "1" : process.env.HEIMDALL_START_HIDDEN,
     HEIMDALL_USER_DATA_DIR: devUserDataDir,
     ROUTER_CONFIG: devConfigPath,

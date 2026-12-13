@@ -1,7 +1,17 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { applyModelInfo, type RemoteModelInfoData } from "./model-info.ts";
 import type { Logger } from "./logger.ts";
+import {
+  GIST_OWNER,
+  MODEL_INFO_GIST_FILENAME,
+  MODEL_INFO_GIST_ID,
+  buildGistRawUrl,
+  fetchRemoteJson,
+  isPlaceholderGistValue,
+  readJsonCache,
+  resolveRemoteSourceUrl,
+  writeJsonCacheAtomic,
+} from "./remote-sources.ts";
 
 // The validation schema lives in model-info-schema.ts (which does not import
 // the generated model-info-data.ts) so data/model-info.json can be validated
@@ -10,47 +20,24 @@ export { remoteModelInfoSchema, parseRemoteModelInfo } from "./model-info-schema
 import { parseRemoteModelInfo } from "./model-info-schema.ts";
 
 export const MODEL_INFO_CACHE_FILENAME = "model-info-cache.json";
-export const MODEL_INFO_REMOTE_URL = "https://raw.githubusercontent.com/landfallbox/heimdall/main/data/model-info.json";
+export const MODEL_INFO_REMOTE_URL = buildGistRawUrl(GIST_OWNER, MODEL_INFO_GIST_ID, MODEL_INFO_GIST_FILENAME);
 export const MODEL_INFO_REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const MODEL_INFO_FETCH_TIMEOUT_MS = 8000;
 
 export function resolveModelInfoRemoteUrl(): string {
-  const override = String(process.env.HEIMDALL_MODEL_INFO_URL || "").trim();
-  return override || MODEL_INFO_REMOTE_URL;
+  return resolveRemoteSourceUrl("HEIMDALL_MODEL_INFO_URL", MODEL_INFO_REMOTE_URL);
 }
 
 export function loadModelInfoCache(dataDir: string): RemoteModelInfoData | null {
-  const path = join(dataDir, MODEL_INFO_CACHE_FILENAME);
-  if (!existsSync(path)) {
-    return null;
-  }
-  try {
-    return parseRemoteModelInfo(JSON.parse(readFileSync(path, "utf8")));
-  } catch {
-    return null;
-  }
+  return readJsonCache(join(dataDir, MODEL_INFO_CACHE_FILENAME), parseRemoteModelInfo);
 }
 
 export function saveModelInfoCache(dataDir: string, data: RemoteModelInfoData): void {
-  const path = join(dataDir, MODEL_INFO_CACHE_FILENAME);
-  mkdirSync(dataDir, { recursive: true });
-  const tmpPath = `${path}.tmp`;
-  writeFileSync(tmpPath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
-  renameSync(tmpPath, path);
+  writeJsonCacheAtomic(join(dataDir, MODEL_INFO_CACHE_FILENAME), data);
 }
 
 export async function fetchRemoteModelInfo(url: string, timeoutMs = MODEL_INFO_FETCH_TIMEOUT_MS): Promise<RemoteModelInfoData> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const response = await fetch(url, { signal: controller.signal, headers: { accept: "application/json" } });
-    if (!response.ok) {
-      throw new Error(`Model info fetch failed with status ${response.status}`);
-    }
-    return parseRemoteModelInfo(await response.json());
-  } finally {
-    clearTimeout(timer);
-  }
+  return fetchRemoteJson(url, parseRemoteModelInfo, { timeoutMs, label: "Model info" });
 }
 
 export type RefreshModelInfoResult =
@@ -70,6 +57,11 @@ export async function refreshModelInfo({ dataDir, logger, url = resolveModelInfo
   logger?: ModelInfoLogger;
   url?: string;
 }): Promise<RefreshModelInfoResult> {
+  const cache = loadModelInfoCache(dataDir);
+  if (isPlaceholderGistValue(url)) {
+    return { status: "unchanged", updatedAt: cache?.updatedAt ?? "" };
+  }
+
   let data: RemoteModelInfoData;
   try {
     data = await fetchRemoteModelInfo(url);
@@ -79,7 +71,6 @@ export async function refreshModelInfo({ dataDir, logger, url = resolveModelInfo
     return { status: "failed", error: message };
   }
 
-  const cache = loadModelInfoCache(dataDir);
   if (cache && cache.updatedAt > data.updatedAt) {
     return { status: "unchanged", updatedAt: cache.updatedAt };
   }

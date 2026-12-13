@@ -4,10 +4,18 @@ on:
   schedule:
     - cron: "0 12 * * *"
   workflow_dispatch:
+    inputs:
+      force_publish:
+        description: "Publish to Gist even when Gatekeeper flags yellow/red risk"
+        type: boolean
+        default: false
+      only:
+        description: "Optional comma-separated vendor list (e.g. openai,deepseek)"
+        type: string
+        default: ""
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
   issues: write
 
 jobs:
@@ -17,10 +25,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
-        with:
-          # PAT (trusted user) so the PR is authored by a human, not
-          # github-actions[bot]; bot-authored PRs require manual CI approval.
-          token: ${{ secrets.REFRESH_PAT }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v5
@@ -32,14 +36,30 @@ jobs:
         shell: pwsh
         run: npm ci
 
-      - name: Refresh pricing
+      - name: Refresh pricing to Gist
         shell: pwsh
         env:
-          GH_TOKEN: ${{ secrets.REFRESH_PAT }}
+          PRICING_GIST_ID: ${{ vars.PRICING_GIST_ID }}
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+          FORCE_PUBLISH: ${{ inputs.force_publish }}
+          ONLY_VENDORS: ${{ inputs.only }}
         run: |
-          git config user.name "landfallbox"
-          git config user.email "landfallbox@gmail.com"
-          npm run pricing:refresh -- --commit --alert-file pricing-refresh-alerts.json
+          $args = @("--publish-gist", "--alert-file", "pricing-refresh-alerts.json", "--proposal-file", "pricing-proposal.json")
+          if ($env:FORCE_PUBLISH -eq "true") {
+            $args += "--force-publish"
+          }
+          if ($env:ONLY_VENDORS) {
+            $args += @("--only", $env:ONLY_VENDORS)
+          }
+          npm run pricing:refresh -- @args
+
+      - name: Upload held proposal artifact
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: pricing-proposal
+          path: pricing-proposal.json
+          if-no-files-found: ignore
 
       - name: Alert notification (Issue & Email)
         if: always()

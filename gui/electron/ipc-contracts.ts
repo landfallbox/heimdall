@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { configSchema } from "../../src/config.ts";
 import { remoteModelInfoSchema } from "../../src/model-info-updater.ts";
+import { notificationActionSchema, notificationSeveritySchema } from "../../src/notifications-schema.ts";
 import { remotePricingSchema } from "../../src/pricing-updater.ts";
 
 const emptyRequest = z.tuple([]);
@@ -124,6 +125,21 @@ const vscodeSyncResultSchema = z.object({
   error: z.string().optional(),
 }).loose();
 
+const clientNotificationSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  body: z.string().min(1),
+  severity: notificationSeveritySchema,
+  dismissible: z.boolean(),
+  publishedAt: z.string().optional(),
+  action: notificationActionSchema.optional(),
+});
+
+const notificationFeedStateSchema = z.object({
+  notifications: z.array(clientNotificationSchema),
+  totalCount: z.number().int().nonnegative(),
+});
+
 const optionalOptionsRequest = (schema: z.ZodType) => z.tuple([schema.optional()]);
 const contract = (request: z.ZodType, response: z.ZodType) => ({ request, response });
 
@@ -204,6 +220,10 @@ export const ipcContracts: Record<string, { request: z.ZodType; response: z.ZodT
   "repo:openRepo": contract(emptyRequest, okResponse),
   "clipboard:writeText": contract(z.tuple([z.string()]), okResponse),
   "vscode:sync": contract(emptyRequest, vscodeSyncResultSchema),
+  "notifications:getActive": contract(emptyRequest, notificationFeedStateSchema),
+  "notifications:dismiss": contract(z.tuple([z.object({ id: z.string().min(1) })]), notificationFeedStateSchema),
+  "notifications:snooze": contract(z.tuple([z.object({ id: z.string().min(1) })]), notificationFeedStateSchema),
+  "notifications:openAction": contract(z.tuple([z.object({ id: z.string().min(1) })]), okResponse),
 });
 
 export const ipcContractChannels = Object.freeze(Object.keys(ipcContracts)) as readonly string[];
@@ -214,6 +234,7 @@ export const ipcEventContracts: Record<string, z.ZodType> = Object.freeze({
     lines: z.array(z.string()),
     ts: z.number().int(),
   }),
+  "notifications:updated": notificationFeedStateSchema,
 });
 
 export const ipcEventChannels = Object.freeze(Object.keys(ipcEventContracts)) as readonly string[];

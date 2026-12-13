@@ -1,12 +1,22 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { isValidModelId } from "./model-info-schema.ts";
+import {
+  GIST_OWNER,
+  PRICING_GIST_FILENAME,
+  PRICING_GIST_ID,
+  buildGistRawUrl,
+  fetchRemoteJson,
+  isPlaceholderGistValue,
+  readJsonCache,
+  resolveRemoteSourceUrl,
+  writeJsonCacheAtomic,
+} from "./remote-sources.ts";
 import { applyRemotePricing, type RemotePricingData } from "./usage.ts";
 import type { Logger } from "./logger.ts";
 
 export const PRICING_CACHE_FILENAME = "pricing-cache.json";
-export const PRICING_REMOTE_URL = "https://raw.githubusercontent.com/landfallbox/heimdall/main/data/pricing.json";
+export const PRICING_REMOTE_URL = buildGistRawUrl(GIST_OWNER, PRICING_GIST_ID, PRICING_GIST_FILENAME);
 export const PRICING_REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const PRICING_FETCH_TIMEOUT_MS = 8000;
 
@@ -47,8 +57,7 @@ export const remotePricingSchema = z.object({
 });
 
 export function resolvePricingRemoteUrl(): string {
-  const override = String(process.env.HEIMDALL_PRICING_URL || "").trim();
-  return override || PRICING_REMOTE_URL;
+  return resolveRemoteSourceUrl("HEIMDALL_PRICING_URL", PRICING_REMOTE_URL);
 }
 
 export function parseRemotePricing(value: unknown): RemotePricingData {
@@ -80,37 +89,15 @@ export function validateRemotePricing(value: unknown): RemotePricingData {
 }
 
 export function loadPricingCache(dataDir: string): RemotePricingData | null {
-  const path = join(dataDir, PRICING_CACHE_FILENAME);
-  if (!existsSync(path)) {
-    return null;
-  }
-  try {
-    return parseRemotePricing(JSON.parse(readFileSync(path, "utf8")));
-  } catch {
-    return null;
-  }
+  return readJsonCache(join(dataDir, PRICING_CACHE_FILENAME), parseRemotePricing);
 }
 
 export function savePricingCache(dataDir: string, data: RemotePricingData): void {
-  const path = join(dataDir, PRICING_CACHE_FILENAME);
-  mkdirSync(dataDir, { recursive: true });
-  const tmpPath = `${path}.tmp`;
-  writeFileSync(tmpPath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
-  renameSync(tmpPath, path);
+  writeJsonCacheAtomic(join(dataDir, PRICING_CACHE_FILENAME), data);
 }
 
 export async function fetchRemotePricing(url: string, timeoutMs = PRICING_FETCH_TIMEOUT_MS): Promise<RemotePricingData> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const response = await fetch(url, { signal: controller.signal, headers: { accept: "application/json" } });
-    if (!response.ok) {
-      throw new Error(`Pricing fetch failed with status ${response.status}`);
-    }
-    return parseRemotePricing(await response.json());
-  } finally {
-    clearTimeout(timer);
-  }
+  return fetchRemoteJson(url, parseRemotePricing, { timeoutMs, label: "Pricing" });
 }
 
 export type RefreshPricingResult =
@@ -130,6 +117,11 @@ export async function refreshPricing({ dataDir, logger, url = resolvePricingRemo
   logger?: PricingLogger;
   url?: string;
 }): Promise<RefreshPricingResult> {
+  const cache = loadPricingCache(dataDir);
+  if (isPlaceholderGistValue(url)) {
+    return { status: "unchanged", updatedAt: cache?.updatedAt ?? "" };
+  }
+
   let data: RemotePricingData;
   try {
     data = await fetchRemotePricing(url);
@@ -139,7 +131,6 @@ export async function refreshPricing({ dataDir, logger, url = resolvePricingRemo
     return { status: "failed", error: message };
   }
 
-  const cache = loadPricingCache(dataDir);
   if (cache && cache.updatedAt >= data.updatedAt) {
     return { status: "unchanged", updatedAt: cache.updatedAt };
   }
