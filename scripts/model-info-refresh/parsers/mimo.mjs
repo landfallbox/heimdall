@@ -1,4 +1,4 @@
-// Parser for https://mimo.mi.com/static/docs/quick-start/summary/model.md
+// Parser for https://mimo.mi.com/docs/en-US/quick-start/summary/model.md
 // (static markdown with embedded HTML tables).
 //
 // Only the "### Text Generation Model" table is parsed; the ASR, TTS and
@@ -7,13 +7,13 @@
 // that the second row inherits.
 //
 // Reasoning effort comes from the responses API doc
-// (https://mimo.mi.com/static/docs/api/chat/responses-post.md): the effort
+// (https://mimo.mi.com/docs/en-US/api/chat/responses-post.md): the effort
 // field's description lists the applicable model ids and the available
 // options (none, minimal, low, medium, high, xhigh, max, ultra). Only the
 // canonical levels are kept; minimal maps to low, ultra maps to high.
 import { parseTokenValue, splitCells, splitRows, splitTables } from "../lib.mjs";
 
-const EFFORT_PAGE_URL = "https://mimo.mi.com/static/docs/api/chat/responses-post.md";
+const EFFORT_PAGE_URL = "https://mimo.mi.com/docs/en-US/api/chat/responses-post.md";
 const REASONING_EFFORT_LEVELS = ["none", "low", "medium", "high", "xhigh", "max"];
 
 export async function parse(content, ctx) {

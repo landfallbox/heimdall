@@ -237,6 +237,40 @@ function baseData(): {
   assert.equal(result.data.catalogs.test.models["model-a"].inputPerMillion, 1, "catalog must be untouched");
 }
 
+{
+  // Retired models in total baseline must not falsely trip the active-model circuit breaker.
+  const data = baseData();
+  for (const id of ["ret-1", "ret-2", "ret-3", "ret-4"]) {
+    data.catalogs.test.models[id] = { currency: "USD", inputPerMillion: 1, cachedInputPerMillion: null, outputPerMillion: 1 };
+  }
+  const fullBaseline = ["model-a", "model-b", "ret-1", "ret-2", "ret-3", "ret-4"];
+  const activeOnly = ["model-a", "model-b"];
+  const result = mergePricing(data, [
+    {
+      vendor: "test",
+      baselineIds: fullBaseline,
+      activeBaselineIds: activeOnly,
+      models: {
+        "model-b": { currency: "USD", inputPerMillion: 3.2, cachedInputPerMillion: null, outputPerMillion: 4 },
+      },
+    },
+  ]);
+  assert.deepEqual(result.acceptedVendors, ["test"]);
+  assert.deepEqual(result.modified, ["test/model-b"]);
+  assert.ok(result.keptRetired.includes("test/ret-1"));
+}
+
+{
+  // Kimi parser: parses both linked K3 rows and plain-string K2 rows.
+  const parseKimi = await loadParser("kimi");
+  const rscPayload =
+    'rows:[[_jsx(_components.a,{href:`/guide/k3`,children:`kimi-k3-link`}),`$2.00 / MTok`,`$10.00 / MTok`,`$0.20 / MTok`,`$2.00 / MTok`]]' +
+    'rows:[[`kimi-k2-plain`,`$0.95 / MTok`,`$4.00 / MTok`,`$0.19 / MTok`]]';
+  const parsed = (await parseKimi(rscPayload)) as ScrapedModels;
+  assert.deepEqual(parsed["kimi-k3-link"], { currency: "USD", inputPerMillion: 2, outputPerMillion: 10, cachedInputPerMillion: 0.2 });
+  assert.deepEqual(parsed["kimi-k2-plain"], { currency: "USD", inputPerMillion: 0.95, outputPerMillion: 4, cachedInputPerMillion: 0.19 });
+}
+
 // --- Guardrail Tests: Model ID & Noise Word Filtering ----------------------
 {
   assert.equal(isValidModelId("gpt-4o"), true);

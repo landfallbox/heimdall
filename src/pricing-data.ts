@@ -795,7 +795,7 @@ export const BUILTIN_PRICING_DATA: RemotePricingData = {
       }
     },
     "mimo": {
-      "sourceUrl": "https://mimo.mi.com/static/docs/price/pay-as-you-go.md",
+      "sourceUrl": "https://mimo.mi.com/docs/en-US/price/pay-as-you-go.md",
       "updatedAt": "2026-10-06",
       "models": {
         "mimo-v2.6-pro": {
@@ -831,7 +831,7 @@ export const BUILTIN_PRICING_DATA: RemotePricingData = {
       }
     },
     "minimax": {
-      "sourceUrl": "https://platform.minimaxi.com/document/pricing",
+      "sourceUrl": "https://platform.minimax.cn/docs/pricing/overview",
       "updatedAt": "2026-12-12",
       "models": {
         "MiniMax-M3.1-Flash": {

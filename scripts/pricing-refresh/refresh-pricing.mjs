@@ -161,6 +161,21 @@ async function main() {
   }
 
   const dataFile = path.resolve(ROOT, args.dataFile ?? "data/pricing.json");
+  const repoPricingPath = path.join(ROOT, "data", "pricing.json");
+  const repoModelInfoPath = path.join(ROOT, "data", "model-info.json");
+  const repoCatalogs = existsSync(repoPricingPath)
+    ? (JSON.parse(await readFile(repoPricingPath, "utf8")).catalogs ?? {})
+    : {};
+  const retiredModelIds = new Set();
+  if (existsSync(repoModelInfoPath)) {
+    try {
+      const modelInfo = JSON.parse(await readFile(repoModelInfoPath, "utf8"));
+      for (const [id, entry] of Object.entries(modelInfo.models ?? {})) {
+        if (entry?.retired) retiredModelIds.add(id);
+      }
+    } catch {}
+  }
+
   let existing;
   if (useGistSource) {
     const rawFromGist = await fetchGistFile(gistOptions);
@@ -179,7 +194,10 @@ async function main() {
   const fetchErrors = [];
   for (const vendor of vendorNames) {
     const spec = VENDORS[vendor];
-    const sourceUrl = existing.catalogs?.[vendor]?.sourceUrl;
+    const sourceUrl =
+      (useGistSource ? repoCatalogs?.[vendor]?.sourceUrl : undefined) ??
+      existing.catalogs?.[vendor]?.sourceUrl ??
+      repoCatalogs?.[vendor]?.sourceUrl;
     let content;
     try {
       content = args.fromFile
@@ -200,11 +218,21 @@ async function main() {
     const baseline = existing.catalogs?.[vendor]?.models
       ? Object.keys(existing.catalogs[vendor].models)
       : [];
-    vendorScrapes.push({ vendor, models, baselineIds: baseline });
+    const activeBaseline = baseline.filter((id) => !retiredModelIds.has(id));
+    vendorScrapes.push({ vendor, models, baselineIds: baseline, activeBaselineIds: activeBaseline });
   }
 
   const { data, added, modified, keptRetired, warnings, acceptedVendors, priceDeltaAnomalies = [] } =
     mergePricing(existing, vendorScrapes);
+
+  if (useGistSource) {
+    for (const vendor of vendorNames) {
+      const repoUrl = repoCatalogs?.[vendor]?.sourceUrl;
+      if (repoUrl && data.catalogs?.[vendor] && data.catalogs[vendor].sourceUrl !== repoUrl) {
+        data.catalogs[vendor] = { ...data.catalogs[vendor], sourceUrl: repoUrl };
+      }
+    }
+  }
 
   const stampChanged = () => {
     for (const vendor of vendorNames) {
