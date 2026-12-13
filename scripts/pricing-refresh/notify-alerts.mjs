@@ -104,7 +104,8 @@ async function main() {
     severeWarnings.length > 0 ||
     sanityWarnings.length > 0 ||
     floodWarnings.length > 0 ||
-    priceDeltaAnomalies.length > 0;
+    priceDeltaAnomalies.length > 0 ||
+    Boolean(data.heldForReview);
 
   // Find any existing open alert issue.
   let openIssues = [];
@@ -127,7 +128,7 @@ async function main() {
   }
 
   if (hasIssues) {
-    const failedVendors = [
+    let failedVendors = [
       ...new Set([
         ...fetchErrors.map((e) => e.split(":")[0].trim()),
         ...severeWarnings.map((w) => w.split(":")[0].trim()),
@@ -136,6 +137,14 @@ async function main() {
         ...priceDeltaAnomalies.map((a) => a.vendor),
       ]),
     ].filter(Boolean);
+    if (failedVendors.length === 0 && data.heldForReview) {
+      failedVendors = [
+        ...new Set([
+          ...(data.added ?? []).map((entry) => String(entry).split("/")[0].trim()),
+          ...(data.modified ?? []).map((entry) => String(entry).split("/")[0].trim()),
+        ]),
+      ].filter(Boolean);
+    }
 
     const publishStatusText = data.publishMode === "gist"
       ? (data.heldForReview

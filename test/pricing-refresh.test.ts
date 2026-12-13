@@ -426,6 +426,17 @@ function baseData(): {
   assert.equal(green.riskLevel, "green");
   assert.equal(green.isSafeForAutoMerge, true);
 
+  // Green light: informational kept-retired warnings alone do not hold auto-publish
+  const greenRetiredOnly = evaluatePricingRisk({
+    warnings: ["openai: keeping retired models: gpt-4o, o1"],
+    fetchErrors: [],
+    added: ["openai/gpt-6.3-astra"],
+    modified: ["openai/gpt-5.6-sol"],
+    priceDeltaAnomalies: [],
+  });
+  assert.equal(greenRetiredOnly.riskLevel, "green");
+  assert.equal(greenRetiredOnly.isSafeForAutoMerge, true);
+
   // Yellow light: warnings present
   const yellowWarn = evaluatePricingRisk({
     warnings: ["some minor warning"],

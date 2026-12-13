@@ -44,14 +44,14 @@ jobs:
           FORCE_PUBLISH: ${{ inputs.force_publish }}
           ONLY_VENDORS: ${{ inputs.only }}
         run: |
-          $args = @("--publish-gist", "--alert-file", "pricing-refresh-alerts.json", "--proposal-file", "pricing-proposal.json")
+          $refreshArgs = @("--publish-gist", "--alert-file", "pricing-refresh-alerts.json", "--proposal-file", "pricing-proposal.json")
           if ($env:FORCE_PUBLISH -eq "true") {
-            $args += "--force-publish"
+            $refreshArgs += "--force-publish"
           }
           if ($env:ONLY_VENDORS) {
-            $args += @("--only", $env:ONLY_VENDORS)
+            $refreshArgs += @("--only", $env:ONLY_VENDORS)
           }
-          npm run pricing:refresh -- @args
+          npm run pricing:refresh -- @refreshArgs
 
       - name: Upload held proposal artifact
         if: always()
