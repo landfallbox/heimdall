@@ -111,8 +111,8 @@
     "asar": true,
     "asarUnpack": [
       "src/**/*",
-      "node_modules/undici/**/*",
-      "node_modules/zod/**/*"
+      "node_modules/undici/**/*.{js,cjs,mjs,json,wasm}",
+      "node_modules/zod/**/*.{js,cjs,mjs,json}"
     ],
     "win": {
       "icon": "build/icon.ico",
