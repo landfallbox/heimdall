@@ -133,6 +133,14 @@ async function runTest() {
     await dialog.getByRole("button", { name: "Remind me later" }).click();
     await dialog.waitFor({ state: "hidden", timeout: 5000 });
 
+    const providersTab = window.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Providers", exact: true });
+    const settingsTab = window.getByRole("button", { name: "Settings", exact: true });
+    await providersTab.click();
+    await waitFor(
+      async () => (await providersTab.getAttribute("aria-current")) === "page",
+      "Did not switch to the Providers page before hiding the window.",
+    );
+
     const startResult = await window.evaluate(() => (window as any).heimdall.startRouter());
     assert.equal(startResult.started, true, JSON.stringify(startResult));
     assert.equal(startResult.health?.ok, true, JSON.stringify(startResult));
@@ -170,7 +178,7 @@ async function runTest() {
     );
     assert.equal(isProcessRunning(routerPid), true, "Router stopped when the window was only hidden to the tray.");
 
-    // Reopening from tray clears session snooze and displays the modal again.
+    // Reopening from tray clears session snooze and displays the modal again without changing the active page.
     await electronApp.evaluate(({ app }: any) => app.emit("activate"));
     await waitFor(
       () => electronApp.evaluate(({ BrowserWindow }: any) => BrowserWindow.getAllWindows()[0].isVisible()),
@@ -181,6 +189,14 @@ async function runTest() {
     // Clicking "Got it" marks the notification permanently dismissed on disk.
     await dialog.getByRole("button", { name: "Got it" }).click();
     await dialog.waitFor({ state: "hidden", timeout: 5000 });
+    assert.equal(await providersTab.getAttribute("aria-current"), "page");
+    assert.equal(await settingsTab.getAttribute("aria-current"), null);
+
+    // Activating while the window is already visible also preserves the active page.
+    await electronApp.evaluate(({ app }: any) => app.emit("activate"));
+    await window.evaluate(() => new Promise((resolvePromise) => requestAnimationFrame(() => requestAnimationFrame(resolvePromise))));
+    assert.equal(await providersTab.getAttribute("aria-current"), "page");
+    assert.equal(await settingsTab.getAttribute("aria-current"), null);
     const persistedState = JSON.parse(readFileSync(join(routerDataDir, "notifications-state.json"), "utf8"));
     assert.deepEqual(persistedState.dismissedIds, ["e2e-notice-1"]);
 

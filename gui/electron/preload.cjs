@@ -50,11 +50,6 @@ contextBridge.exposeInMainWorld("heimdall", {
   dismissNotification: (id) => ipcRenderer.invoke("notifications:dismiss", { id }),
   snoozeNotification: (id) => ipcRenderer.invoke("notifications:snooze", { id }),
   openNotificationAction: (id) => ipcRenderer.invoke("notifications:openAction", { id }),
-  onOpenSettings: (callback) => {
-    const listener = () => callback();
-    ipcRenderer.on("app:openSettings", listener);
-    return () => ipcRenderer.removeListener("app:openSettings", listener);
-  },
   onConfigChanged: (callback) => {
     const listener = (_event, payload) => callback(payload);
     ipcRenderer.on("config:changed", listener);

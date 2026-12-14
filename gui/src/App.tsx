@@ -260,17 +260,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const unsubscribe = getDesktopApi().onOpenSettings?.(() => {
-      closeVendorEditor();
-      setPage("application");
-      void refreshHealth({ silent: true });
-    });
-
-    return typeof unsubscribe === "function" ? unsubscribe : undefined;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
     const unsubscribe = getDesktopApi().onConfirmClose?.(() => {
       setModal({ type: "close" });
     });
@@ -1477,7 +1466,7 @@ export default function App() {
             </div>
             <div className="flex flex-col gap-1 text-sm text-muted-foreground">
               <p>Keep Router available from the system tray or menu bar, or exit and stop it now.</p>
-              <span>Tray keeps Settings one double-click away.</span>
+              <span>Tray keeps Heimdall one double-click away.</span>
               <span>Exit stops the local Router process before closing.</span>
             </div>
           </div>

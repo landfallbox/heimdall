@@ -21,7 +21,7 @@ interface TrayControllerOptions {
   openLogFile: () => Promise<unknown>;
   quitApplication: () => void;
   restartRouter: () => Promise<RouterActionResult>;
-  showSettingsWindow: () => void;
+  showMainWindow: () => void;
   startRouter: () => Promise<RouterActionResult>;
   stopRouter: () => Promise<RouterActionResult>;
 }
@@ -36,7 +36,7 @@ export function createTrayController({
   openLogFile,
   quitApplication,
   restartRouter,
-  showSettingsWindow,
+  showMainWindow,
   startRouter,
   stopRouter,
 }: TrayControllerOptions) {
@@ -60,7 +60,7 @@ export function createTrayController({
     const items: MenuItemConstructorOptions[] = [
       { label: `Current status: ${status.label}`, enabled: false },
       { type: "separator" },
-      { label: "Open Settings", click: showSettingsWindow },
+      { label: "Open Heimdall", click: showMainWindow },
       { label: "Open Logs", click: () => void openLogFile().catch((error: unknown) => showNotification("Heimdall", (error as Error).message || String(error))) },
     ];
 
@@ -103,7 +103,7 @@ export function createTrayController({
     }
 
     tray = new Tray(createAppIcon() || createFallbackIcon());
-    tray.on("double-click", showSettingsWindow);
+    tray.on("double-click", showMainWindow);
     updateMenu();
 
     refreshTimer = setInterval(() => {
