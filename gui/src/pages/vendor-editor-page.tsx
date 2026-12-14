@@ -793,14 +793,14 @@ export function SelectedModelDetailPane({
   const customPricing = model.pricingMode === "custom";
   const catalogKey = isPricingCatalogKey(model.pricingMode) ? model.pricingMode : "openai";
   const pricingView = getCatalogPriceView(catalogKey, model.id);
-  const [manualInputMode, setManualInputMode] = React.useState(() => modelOptions.length === 0 || !model.id);
+  const [manualInputMode, setManualInputMode] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
   const copiedTimeoutRef = React.useRef<number | undefined>(undefined);
   const mountedRef = React.useRef(false);
 
   React.useEffect(() => {
-    setManualInputMode(modelOptions.length === 0 || !model.id);
-  }, [index, modelOptions.length, model.id]);
+    setManualInputMode(false);
+  }, [index]);
 
   React.useEffect(() => {
     mountedRef.current = true;
@@ -997,7 +997,7 @@ export function SelectedModelDetailPane({
           <div className="flex flex-col gap-1.5">
             <span className="text-xs font-semibold text-muted-foreground">Model ID</span>
             <div className="flex items-center gap-1.5">
-              {manualInputMode || modelOptions.length === 0 ? (
+              {manualInputMode ? (
                 <Input
                   value={model.id || ""}
                   placeholder="Enter model id (e.g. gpt-5-mini)"
@@ -1013,7 +1013,8 @@ export function SelectedModelDetailPane({
                 />
               ) : (
                 <Select
-                  value={model.id || undefined}
+                  key={index}
+                  value={String(model.id || "").trim()}
                   onValueChange={commitModelIdChange}
                   onOpenChange={(open) => {
                     if (open) {
@@ -1025,27 +1026,31 @@ export function SelectedModelDetailPane({
                     <SelectValue placeholder="Select model" />
                   </SelectTrigger>
                   <SelectContent>
-                    {modelOptions.map((modelId) => (
-                      <SelectItem key={modelId} value={modelId} className="font-mono text-xs">
-                        {modelId}
-                      </SelectItem>
-                    ))}
+                    {modelOptions.length === 0 ? (
+                      <div className="px-2.5 py-1.5 text-center text-xs text-muted-foreground">
+                        No models available
+                      </div>
+                    ) : (
+                      modelOptions.map((modelId) => (
+                        <SelectItem key={modelId} value={modelId} className="font-mono text-xs">
+                          {modelId}
+                        </SelectItem>
+                      ))
+                    )}
                   </SelectContent>
                 </Select>
               )}
 
-              {modelOptions.length > 0 && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon-sm"
-                  onClick={() => setManualInputMode((v) => !v)}
-                  title={manualInputMode ? "Pick from model list" : "Type custom model id"}
-                  aria-label={manualInputMode ? "Pick from model list" : "Type custom model id"}
-                >
-                  {manualInputMode ? <ListFilter size={13} /> : <PencilLine size={13} />}
-                </Button>
-              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-sm"
+                onClick={() => setManualInputMode((v) => !v)}
+                title={manualInputMode ? "Pick from model list" : "Type custom model id"}
+                aria-label={manualInputMode ? "Pick from model list" : "Type custom model id"}
+              >
+                {manualInputMode ? <ListFilter size={13} /> : <PencilLine size={13} />}
+              </Button>
             </div>
           </div>
 
