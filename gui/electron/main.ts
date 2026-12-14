@@ -1400,13 +1400,7 @@ function sendNotificationsUpdated(state: NotificationFeedState) {
   }
 }
 
-function sendOpenSettingsEvent() {
-  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
-    mainWindow.webContents.send("app:openSettings");
-  }
-}
-
-function showSettingsWindow() {
+function showMainWindow() {
   if (!app.isReady()) {
     return;
   }
@@ -1422,7 +1416,6 @@ function showSettingsWindow() {
   }
   mainWindow.show();
   mainWindow.focus();
-  sendOpenSettingsEvent();
   if (wasHidden && notificationManager) {
     notificationManager.resetSessionSnooze();
     void notificationManager.refreshIfStale();
@@ -1505,7 +1498,7 @@ function applyShellTheme(theme: "system" | "light" | "dark") {
 function createWindow({ showWhenReady = true }: { showWhenReady?: boolean } = {}): BrowserWindow {
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (showWhenReady) {
-      showSettingsWindow();
+      showMainWindow();
     }
     return mainWindow;
   }
@@ -1655,7 +1648,7 @@ const trayController = createTrayController({
   openLogFile,
   quitApplication,
   restartRouter,
-  showSettingsWindow,
+  showMainWindow,
   startRouter,
   stopRouter,
 });
@@ -1755,7 +1748,7 @@ if (!hasSingleInstanceLock) {
       return;
     }
 
-    showSettingsWindow();
+    showMainWindow();
   });
 
   app.whenReady().then(async () => {
@@ -1828,6 +1821,6 @@ if (!hasSingleInstanceLock) {
   });
 
   app.on("activate", () => {
-    showSettingsWindow();
+    showMainWindow();
   });
 }

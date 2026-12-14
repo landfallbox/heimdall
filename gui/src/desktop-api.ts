@@ -110,7 +110,6 @@ export interface HeimdallDesktopApi {
   dismissNotification(id: string): Promise<NotificationFeedState>;
   snoozeNotification(id: string): Promise<NotificationFeedState>;
   openNotificationAction(id: string): Promise<OpenResult>;
-  onOpenSettings(callback: () => void): (() => void) | undefined;
   onConfirmClose(callback: () => void): (() => void) | undefined;
   onUpdateState(callback: (state: UpdateState) => void): (() => void) | undefined;
   /** 配置文件在应用外部被修改时触发（主进程文件监听）。 */

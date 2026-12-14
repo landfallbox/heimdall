@@ -472,7 +472,6 @@ if (!hasRealPreload) {
       window.open(target, "_blank", "noopener");
       return { ok: true };
     },
-    onOpenSettings: () => undefined,
     onConfirmClose: () => undefined,
     onUpdateState: () => undefined,
     onConfigChanged: () => undefined,
