@@ -1,5 +1,6 @@
 import * as React from "react";
 import {
+  AlertCircle,
   ArrowLeftRight,
   Check,
   ChevronDown,
@@ -242,46 +243,76 @@ export function VendorEditorPage({
       {/* 粘性供应商顶栏 */}
       <div
         className={cn(
-          "flex shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-card/85 py-3",
+          "flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-card/85",
           compact ? "px-4" : "px-6",
         )}
       >
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
           {priorityIndex !== null && (
             <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 font-mono text-[11px] font-semibold text-accent-ink">
               #{priorityIndex + 1}
             </span>
           )}
-          <h2 className="truncate text-[14.5px] font-semibold tracking-tight text-foreground">
+          <h2
+            className="min-w-0 truncate text-[14.5px] font-semibold tracking-tight text-foreground"
+            title={vendor.name || "New provider"}
+          >
             {vendor.name || "New provider"}
           </h2>
 
-          {validation.hasErrors ? (
-            <Badge variant="destructive" className="shrink-0 text-[10.5px]">
-              Incomplete
-            </Badge>
-          ) : !compact ? (
-            vendor.enabled !== false ? (
-              <Badge variant="success" className="shrink-0 text-[10.5px]">
-                Enabled
-              </Badge>
-            ) : (
-              <Badge variant="muted" className="shrink-0 text-[10.5px]">
-                Disabled
-              </Badge>
-            )
-          ) : null}
+          {compact ? (
+            <>
+              {validation.hasErrors && (
+                <span
+                  title={validation.firstError || "Incomplete configuration"}
+                  aria-label="Incomplete configuration"
+                  className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-destructive-soft text-destructive"
+                >
+                  <AlertCircle size={12} />
+                </span>
+              )}
+              {circuitSummary && (
+                <Badge
+                  variant={circuitSummary.tone === "danger" ? "destructive" : "warning"}
+                  title={circuitSummary.label}
+                  className="shrink-0 px-1.5 py-px text-[9.5px]"
+                >
+                  {circuitSummary.tone === "danger" ? "Open" : "Probe"}
+                </Badge>
+              )}
+            </>
+          ) : (
+            <>
+              {validation.hasErrors ? (
+                <Badge variant="destructive" className="shrink-0 text-[10.5px]">
+                  Incomplete
+                </Badge>
+              ) : vendor.enabled !== false ? (
+                <Badge variant="success" className="shrink-0 text-[10.5px]">
+                  Enabled
+                </Badge>
+              ) : (
+                <Badge variant="muted" className="shrink-0 text-[10.5px]">
+                  Disabled
+                </Badge>
+              )}
 
-          {circuitSummary && (
-            <Badge variant={circuitSummary.tone === "danger" ? "destructive" : "warning"} className="shrink-0 text-[10.5px]">
-              {circuitSummary.label}
-            </Badge>
-          )}
+              {circuitSummary && (
+                <Badge
+                  variant={circuitSummary.tone === "danger" ? "destructive" : "warning"}
+                  title={circuitSummary.label}
+                  className="min-w-0 max-w-[160px] shrink text-[10.5px]"
+                >
+                  <span className="truncate">{circuitSummary.label}</span>
+                </Badge>
+              )}
 
-          {(isDirty || isNew) && (
-            <Badge variant="warning" className="shrink-0 text-[10.5px]">
-              {isNew ? "Draft" : "Unsaved"}
-            </Badge>
+              {(isDirty || isNew) && (
+                <Badge variant="warning" className="shrink-0 text-[10.5px]">
+                  {isNew ? "Draft" : "Unsaved"}
+                </Badge>
+              )}
+            </>
           )}
         </div>
 
@@ -296,7 +327,7 @@ export function VendorEditorPage({
           <Button
             type="button"
             variant="ghost"
-            size={isDrawer || compact ? "icon-sm" : "sm"}
+            size={compact ? "icon-xs" : isDrawer ? "icon-sm" : "sm"}
             onClick={onRevertVendor}
             disabled={!isDirty && !isNew}
             title="Revert unsaved changes"
@@ -309,7 +340,7 @@ export function VendorEditorPage({
             <Button
               type="button"
               variant="ghost"
-              size="icon-sm"
+              size={compact ? "icon-xs" : "icon-sm"}
               onClick={onDeleteVendor}
               title="Delete provider"
               aria-label="Delete provider"
@@ -324,17 +355,27 @@ export function VendorEditorPage({
             onClick={() => void onSaveVendor()}
             disabled={busy === "save"}
             variant={isDirty || isNew ? "default" : "secondary"}
-            title="Save vendor to config.json (Ctrl+S)"
-            className={cn("h-7 rounded-full", compact ? "px-2.5" : "px-3.5")}
+            title={
+              isDirty || isNew
+                ? `${isNew ? "Draft" : "Unsaved changes"} — Save vendor to config.json (Ctrl+S)`
+                : "Save vendor to config.json (Ctrl+S)"
+            }
+            className={cn("relative h-7 rounded-full", compact ? "px-2.5" : "px-3.5")}
           >
             {busy === "save" ? <Loader2 className="animate-spin" size={12.5} /> : <Save size={12.5} />}
             <span>Save</span>
+            {compact && (isDirty || isNew) && (
+              <span
+                aria-label={isNew ? "Draft" : "Unsaved"}
+                className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-warning ring-2 ring-card"
+              />
+            )}
           </Button>
           {onClose && (
             <Button
               type="button"
               variant="ghost"
-              size="icon-sm"
+              size={compact ? "icon-xs" : "icon-sm"}
               onClick={onClose}
               title="Collapse vendor details (Esc)"
               aria-label="Close vendor details"
@@ -694,7 +735,7 @@ function ModelListRow({
         </div>
 
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
+          <div className="flex min-w-0 items-center gap-1.5">
             <span
               className={cn(
                 "truncate font-mono text-[12.5px] font-semibold",
@@ -910,26 +951,27 @@ export function SelectedModelDetailPane({
   return (
     <div className="flex h-full min-h-0 flex-col bg-card">
       {/* 模型详情列顶栏 */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-card/90 px-4 py-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="shrink-0 rounded-full bg-surface-recessed px-2 py-0.5 font-mono text-[10.5px] font-semibold text-muted-foreground">
-              Model #{index + 1}
-            </span>
-            <h3 className="truncate font-mono text-[14px] font-semibold text-foreground">
-              {model.id || "New model"}
-            </h3>
-            {circuitState === "open" && (
-              <Badge variant="destructive" className="shrink-0 text-[10px]">
-                Circuit open
-              </Badge>
-            )}
-            {circuitState === "half-open" && (
-              <Badge variant="warning" className="shrink-0 text-[10px]">
-                Recovering
-              </Badge>
-            )}
-          </div>
+      <div className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-card/90 px-4">
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+          <span className="shrink-0 rounded-full bg-surface-recessed px-2 py-0.5 font-mono text-[10.5px] font-semibold text-muted-foreground">
+            Model #{index + 1}
+          </span>
+          <h3
+            className="min-w-0 truncate font-mono text-[14px] font-semibold text-foreground"
+            title={model.id || "New model"}
+          >
+            {model.id || "New model"}
+          </h3>
+          {circuitState === "open" && (
+            <Badge variant="destructive" title="Circuit open" className="shrink-0 px-1.5 py-px text-[9.5px]">
+              Open
+            </Badge>
+          )}
+          {circuitState === "half-open" && (
+            <Badge variant="warning" title="Recovering" className="shrink-0 px-1.5 py-px text-[9.5px]">
+              Probe
+            </Badge>
+          )}
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
@@ -1066,9 +1108,21 @@ export function SelectedModelDetailPane({
 
         {/* 计价规则 */}
         <section className="flex flex-col gap-3">
-          <div className="flex items-center gap-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
             <span className="shrink-0 text-[11px] font-semibold text-muted-foreground">Pricing</span>
-            <div className="h-px flex-1 bg-border/60" />
+            <div className="h-px min-w-3 flex-1 bg-border/60" />
+            {hasSpecialPricing && pricingView && (
+              <SpecialPricingPopover
+                isTimeWindow={isTimeWindow}
+                isTiered={isTiered}
+                isPeakNow={isPeakNow}
+                activeTierKey={activeTierKey}
+                onSelectTier={setSpecialTier}
+                pricingView={pricingView}
+                currency={normalizeCurrency(customPricing ? model.pricingCurrency : displayPricing?.currency)}
+                tierBadge={tierBadge}
+              />
+            )}
           </div>
 
           <div className={cn("grid min-w-0 items-end gap-2.5", customPricing ? "grid-cols-2" : "grid-cols-1")}>
@@ -1121,20 +1175,6 @@ export function SelectedModelDetailPane({
           <div className="grid min-w-0 grid-cols-3 items-end gap-2.5">
             <PriceInput
               label={`Input / 1M (${normalizeCurrency(customPricing ? model.pricingCurrency : displayPricing?.currency)})`}
-              headerRight={
-                hasSpecialPricing && pricingView ? (
-                  <SpecialPricingPopover
-                    isTimeWindow={isTimeWindow}
-                    isTiered={isTiered}
-                    isPeakNow={isPeakNow}
-                    activeTierKey={activeTierKey}
-                    onSelectTier={setSpecialTier}
-                    pricingView={pricingView}
-                    currency={normalizeCurrency(customPricing ? model.pricingCurrency : displayPricing?.currency)}
-                    tierBadge={tierBadge}
-                  />
-                ) : null
-              }
               value={String(customPricing ? model.inputPerMillion : displayPricing?.inputPerMillion ?? "")}
               onChange={(value) => onUpdateVendorModel(index, "inputPerMillion", value)}
               numeric
@@ -1204,14 +1244,15 @@ function SpecialPricingPopover({
   tierBadge: string | null;
 }) {
   if (isTimeWindow) {
+    const isPeakSelected = activeTierKey !== "off-peak";
     return (
       <Popover>
         <PopoverTrigger asChild>
           <button
             type="button"
             className={cn(
-              "inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors outline-none",
-              isPeakNow
+              "inline-flex min-w-0 cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors outline-none",
+              isPeakSelected
                 ? "border-warning/35 bg-warning-soft text-warning hover:opacity-90"
                 : "border-success/35 bg-success-soft text-success hover:opacity-90",
             )}
@@ -1219,8 +1260,8 @@ function SpecialPricingPopover({
             title="View time-of-use rate details"
           >
             <Clock size={10} className="shrink-0" />
-            <span>{isPeakNow ? "Peak" : "Off-Peak"}</span>
-            <ChevronDown size={10} className="opacity-70" />
+            <span className="truncate">{tierBadge || (isPeakSelected ? "Peak" : "Off-Peak")}</span>
+            <ChevronDown size={10} className="shrink-0 opacity-70" />
           </button>
         </PopoverTrigger>
         <PopoverContent align="end" className="w-80 space-y-2.5 p-3 text-xs" onClick={(e) => e.stopPropagation()}>
@@ -1311,13 +1352,13 @@ function SpecialPricingPopover({
         <PopoverTrigger asChild>
           <button
             type="button"
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary transition-colors outline-none hover:bg-primary/18"
+            className="inline-flex min-w-0 cursor-pointer items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary transition-colors outline-none hover:bg-primary/18"
             onClick={(e) => e.stopPropagation()}
             title="View tiered pricing rules"
           >
             <Layers size={10} className="shrink-0" />
-            <span>Tiered · {tierBadge}</span>
-            <ChevronDown size={10} className="opacity-70" />
+            <span className="truncate">Tiered · {tierBadge}</span>
+            <ChevronDown size={10} className="shrink-0 opacity-70" />
           </button>
         </PopoverTrigger>
         <PopoverContent align="end" className="w-80 space-y-2.5 p-3 text-xs" onClick={(e) => e.stopPropagation()}>
@@ -1378,7 +1419,6 @@ function SpecialPricingPopover({
 
 function PriceInput({
   label,
-  headerRight,
   value,
   onChange,
   numeric = false,
@@ -1386,8 +1426,7 @@ function PriceInput({
   readOnly = false,
   unavailable = false,
 }: {
-  label: React.ReactNode;
-  headerRight?: React.ReactNode;
+  label: string;
   value: string;
   onChange: (value: string) => void;
   numeric?: boolean;
@@ -1396,21 +1435,18 @@ function PriceInput({
   unavailable?: boolean;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <div className="flex h-4 min-w-0 items-center justify-between gap-1.5">
-        <span className="shrink-0 text-xs font-semibold text-muted-foreground">{label}</span>
-        {headerRight}
-      </div>
+    <label className="flex min-w-0 flex-col gap-1.5">
+      <span className="text-xs font-semibold leading-tight text-muted-foreground">{label}</span>
       <Input
         value={value}
         inputMode={numeric ? "decimal" : "text"}
         placeholder={unavailable ? "N/A" : optional ? "Same as input" : ""}
         readOnly={readOnly}
         onChange={(event) => onChange(event.target.value)}
-        aria-label={typeof label === "string" ? label : undefined}
+        aria-label={label}
         className={cn("h-7.5 font-mono text-xs tabular-nums", unavailable && "border-dashed opacity-55")}
       />
-    </div>
+    </label>
   );
 }
 
