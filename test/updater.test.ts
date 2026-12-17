@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  downloadWindowsAsset,
   formatGitHubRateLimitError,
+  parseContentRangeHeader,
   parseLatestYml,
   parseTagFromReleaseUrl,
   resolveWindowsLatestRelease,
@@ -15,10 +20,10 @@ import {
 const moduleDirectory = dirname(fileURLToPath(import.meta.url));
 const scenarioPath = join(moduleDirectory, "updater-scenario.ts");
 
-function runScenario(mode: string): Promise<{ seq: Record<string, string>; states: string[] }> {
+function runScenario(mode: string, scenario = mode): Promise<{ seq: Record<string, any>; states: string[]; percents?: number[] }> {
   return new Promise((resolvePromise, rejectPromise) => {
     const child = spawn(process.execPath, [scenarioPath], {
-      env: { ...process.env, HEIMDALL_MOCK_UPDATE: mode },
+      env: { ...process.env, HEIMDALL_MOCK_UPDATE: mode, HEIMDALL_UPDATER_SCENARIO: scenario },
       stdio: ["ignore", "pipe", "pipe"],
     });
     const stdoutStream = child.stdout!;
@@ -54,6 +59,31 @@ assert.equal(error.seq.afterCheck, "error");
 const downloadError = await runScenario("download-error");
 assert.equal(downloadError.seq.afterCheck, "available");
 assert.equal(downloadError.seq.afterDownload, "error");
+
+const pauseResume = await runScenario("available", "pause-resume");
+assert.equal(pauseResume.seq.afterCheck, "available");
+assert.equal(pauseResume.seq.afterPause, "paused");
+assert.ok(Number(pauseResume.seq.pausedPercent) >= 24 && Number(pauseResume.seq.pausedPercent) < 100);
+assert.equal(pauseResume.seq.pausedBps, 0);
+assert.equal(pauseResume.seq.afterPausedCheck, "paused");
+assert.equal(pauseResume.seq.afterPausedCheckPercent, pauseResume.seq.pausedPercent);
+assert.equal(pauseResume.seq.afterResumeDownload, "downloaded");
+assert.equal(pauseResume.seq.afterResumePercent, 100);
+const pausedIndex = pauseResume.states.indexOf("paused");
+assert.ok(pausedIndex > 0);
+assert.ok(!pauseResume.percents!.slice(pausedIndex + 1).includes(8), "resume must not restart from 8%");
+
+const pauseCheckNewer = await runScenario("available", "pause-check-newer");
+assert.equal(pauseCheckNewer.seq.afterPause, "paused");
+assert.equal(pauseCheckNewer.seq.afterNewerCheckStatus, "available");
+assert.equal(pauseCheckNewer.seq.afterNewerCheckVersion, "0.9.0");
+assert.equal(pauseCheckNewer.seq.afterNewerCheckProgress, null);
+
+const pauseCheckError = await runScenario("available", "pause-check-error");
+assert.equal(pauseCheckError.seq.afterPause, "paused");
+assert.equal(pauseCheckError.seq.afterErrorCheckStatus, "paused");
+assert.equal(pauseCheckError.seq.afterErrorCheckPercent, pauseCheckError.seq.pausedPercent);
+assert.equal(pauseCheckError.seq.afterErrorCheckMessage, "Mock update check failed.");
 
 // 1. parseLatestYml tests
 {
@@ -200,6 +230,9 @@ assert.equal(downloadError.seq.afterDownload, "error");
     apiUrl: `${base}/api/releases/latest`,
   };
 
+  const prevNoProxy = process.env.NO_PROXY;
+  process.env.NO_PROXY = prevNoProxy ? `${prevNoProxy},127.0.0.1,localhost` : "127.0.0.1,localhost";
+
   try {
     // Up-to-date: single request to /releases/latest, never hits API or latest.yml
     hits.length = 0;
@@ -278,7 +311,262 @@ assert.equal(downloadError.seq.afterDownload, "error");
     );
     assert.equal(fetchAttemptCount, 1);
   } finally {
+    if (prevNoProxy === undefined) {
+      delete process.env.NO_PROXY;
+    } else {
+      process.env.NO_PROXY = prevNoProxy;
+    }
     server.close();
+  }
+}
+
+// 4. parseContentRangeHeader tests
+{
+  assert.deepEqual(parseContentRangeHeader("bytes 100-199/500"), { start: 100, end: 199, total: 500 });
+  assert.deepEqual(parseContentRangeHeader("bytes 0-9/*"), { start: 0, end: 9, total: null });
+  assert.equal(parseContentRangeHeader("bytes */500"), null);
+  assert.equal(parseContentRangeHeader("bytes 200-100/500"), null);
+  assert.equal(parseContentRangeHeader("bytes 0-500/500"), null);
+  assert.equal(parseContentRangeHeader(null), null);
+}
+
+// 5. downloadWindowsAsset pause, Range resume, fallbacks, 416, and sha512 verification
+{
+  const payload = Buffer.alloc(65536, 0);
+  for (let index = 0; index < payload.length; index += 1) {
+    payload[index] = (index * 31 + 7) & 0xff;
+  }
+  const expectedSha512 = createHash("sha512").update(payload).digest("base64");
+  const tempRoot = mkdtempSync(join(tmpdir(), "heimdall-updater-asset-"));
+
+  let assetMode: "normal-range" | "ignore-range-200" | "bad-range-206" | "already-complete-416" = "normal-range";
+  const seenRangeHeaders: Array<string | undefined> = [];
+  const seenIfRangeHeaders: Array<string | undefined> = [];
+  let badRangeCount = 0;
+
+  const server = http.createServer((req, res) => {
+    const rangeHeader = typeof req.headers.range === "string" ? req.headers.range : undefined;
+    const ifRangeHeader = typeof req.headers["if-range"] === "string" ? req.headers["if-range"] : undefined;
+    seenRangeHeaders.push(rangeHeader);
+    seenIfRangeHeaders.push(ifRangeHeader);
+
+    if (assetMode === "already-complete-416") {
+      res.writeHead(416, { "content-range": `bytes */${payload.length}` });
+      res.end();
+      return;
+    }
+
+    if (assetMode === "bad-range-206" && rangeHeader && badRangeCount === 0) {
+      badRangeCount += 1;
+      res.writeHead(206, {
+        "content-range": `bytes 0-999/${payload.length}`,
+        "content-length": "1000",
+        etag: '"asset-v1"',
+      });
+      res.end(payload.subarray(0, 1000));
+      return;
+    }
+
+    if (assetMode === "normal-range" && rangeHeader) {
+      const match = /^bytes=(\d+)-$/.exec(rangeHeader);
+      if (match) {
+        const start = Number(match[1]);
+        const slice = payload.subarray(start);
+        res.writeHead(206, {
+          "content-range": `bytes ${start}-${payload.length - 1}/${payload.length}`,
+          "content-length": String(slice.length),
+          etag: '"asset-v1"',
+        });
+        res.end(slice);
+        return;
+      }
+    }
+
+    // Either initial request, ignore-range-200, or fallback after bad-range-206.
+    res.writeHead(200, {
+      "content-length": String(payload.length),
+      etag: '"asset-v1"',
+    });
+    const midpoint = Math.floor(payload.length / 2);
+    res.write(payload.subarray(0, midpoint));
+    setTimeout(() => {
+      if (!res.destroyed) {
+        res.end(payload.subarray(midpoint));
+      }
+    }, 80);
+  });
+
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address() as import("net").AddressInfo;
+  const assetUrl = `http://127.0.0.1:${port}/heimdall-Setup-0.28.0.exe`;
+  const fetchFn = globalThis.fetch as never;
+
+  try {
+    // 5a. Pause mid-stream then resume with 206 Partial Content
+    {
+      const dir = join(tempRoot, "case-206");
+      mkdirSync(dir, { recursive: true });
+      const controller = new AbortController();
+      let pauseRequested = false;
+      const release = {
+        version: "0.28.0",
+        releaseName: "Heimdall v0.28.0",
+        releaseNotes: "",
+        assetUrl,
+        sha512: expectedSha512,
+      };
+      const firstResult = await downloadWindowsAsset({
+        release,
+        tempDir: dir,
+        fetchFn,
+        signal: controller.signal,
+        isPauseRequested: () => pauseRequested,
+        progressEmitIntervalMs: 0,
+        onProgress: () => {
+          if (!pauseRequested) {
+            pauseRequested = true;
+            controller.abort();
+          }
+        },
+      });
+      assert.equal(firstResult.status, "paused");
+      assert.ok(firstResult.transferred > 0 && firstResult.transferred < payload.length);
+      assert.ok(existsSync(firstResult.partPath));
+      assert.equal(existsSync(join(dir, "heimdall-Setup-0.28.0.exe")), false);
+
+      seenRangeHeaders.length = 0;
+      seenIfRangeHeaders.length = 0;
+      const resumedResult = await downloadWindowsAsset({
+        release,
+        tempDir: dir,
+        fetchFn,
+        resumeContext: {
+          partPath: firstResult.partPath,
+          expectedTotal: firstResult.total,
+          etag: firstResult.etag,
+          lastModified: firstResult.lastModified,
+        },
+      });
+      assert.equal(resumedResult.status, "downloaded");
+      assert.equal(seenRangeHeaders[0], `bytes=${firstResult.transferred}-`);
+      assert.equal(seenIfRangeHeaders[0], '"asset-v1"');
+      assert.equal(existsSync(firstResult.partPath), false);
+      assert.deepEqual(readFileSync(resumedResult.destination), payload);
+    }
+
+    // 5b. Server ignores Range and returns 200 OK -> must overwrite cleanly instead of appending
+    {
+      assetMode = "ignore-range-200";
+      const dir = join(tempRoot, "case-200");
+      mkdirSync(dir, { recursive: true });
+      const partPath = join(dir, "heimdall-Setup-0.28.1.exe.part");
+      writeFileSync(partPath, payload.subarray(0, 12345));
+
+      const result = await downloadWindowsAsset({
+        release: {
+          version: "0.28.1",
+          releaseName: "Heimdall v0.28.1",
+          releaseNotes: "",
+          assetUrl,
+          sha512: expectedSha512,
+        },
+        tempDir: dir,
+        fetchFn,
+        resumeContext: {
+          partPath,
+          expectedTotal: payload.length,
+          etag: '"asset-v1"',
+        },
+      });
+      assert.equal(result.status, "downloaded");
+      assert.deepEqual(readFileSync(result.destination), payload);
+    }
+
+    // 5c. Server returns mismatched 206 Content-Range -> falls back to full download
+    {
+      assetMode = "bad-range-206";
+      badRangeCount = 0;
+      const dir = join(tempRoot, "case-bad-206");
+      mkdirSync(dir, { recursive: true });
+      const partPath = join(dir, "heimdall-Setup-0.28.2.exe.part");
+      writeFileSync(partPath, payload.subarray(0, 8192));
+
+      const result = await downloadWindowsAsset({
+        release: {
+          version: "0.28.2",
+          releaseName: "Heimdall v0.28.2",
+          releaseNotes: "",
+          assetUrl,
+          sha512: expectedSha512,
+        },
+        tempDir: dir,
+        fetchFn,
+        resumeContext: {
+          partPath,
+          expectedTotal: payload.length,
+        },
+      });
+      assert.equal(result.status, "downloaded");
+      assert.deepEqual(readFileSync(result.destination), payload);
+    }
+
+    // 5d. Server returns 416 when .part already contains all bytes -> verifies sha512 and promotes
+    {
+      assetMode = "already-complete-416";
+      const dir = join(tempRoot, "case-416");
+      mkdirSync(dir, { recursive: true });
+      const partPath = join(dir, "heimdall-Setup-0.28.3.exe.part");
+      writeFileSync(partPath, payload);
+
+      const result = await downloadWindowsAsset({
+        release: {
+          version: "0.28.3",
+          releaseName: "Heimdall v0.28.3",
+          releaseNotes: "",
+          assetUrl,
+          sha512: expectedSha512,
+        },
+        tempDir: dir,
+        fetchFn,
+        resumeContext: {
+          partPath,
+          expectedTotal: payload.length,
+        },
+      });
+      assert.equal(result.status, "downloaded");
+      assert.equal(existsSync(partPath), false);
+      assert.deepEqual(readFileSync(result.destination), payload);
+    }
+
+    // 5e. sha512 mismatch removes .part and rejects
+    {
+      assetMode = "normal-range";
+      const dir = join(tempRoot, "case-bad-sha");
+      mkdirSync(dir, { recursive: true });
+      const partPath = join(dir, "heimdall-Setup-0.28.4.exe.part");
+
+      await assert.rejects(
+        () =>
+          downloadWindowsAsset({
+            release: {
+              version: "0.28.4",
+              releaseName: "Heimdall v0.28.4",
+              releaseNotes: "",
+              assetUrl,
+              sha512: "deadbeef==",
+            },
+            tempDir: dir,
+            fetchFn,
+          }),
+        /integrity verification/,
+      );
+      assert.equal(existsSync(partPath), false);
+      assert.equal(existsSync(join(dir, "heimdall-Setup-0.28.4.exe")), false);
+    }
+  } finally {
+    server.close();
+    rmSync(tempRoot, { recursive: true, force: true });
   }
 }
 

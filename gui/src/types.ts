@@ -93,7 +93,12 @@ export interface UpdateState {
   availableVersion: string;
   releaseName: string;
   releaseNotes: string;
-  progress: { percent: number } | null;
+  progress: {
+    percent: number;
+    bytesPerSecond?: number;
+    transferred?: number;
+    total?: number;
+  } | null;
   error: string;
   lastCheckedAt: string;
 }

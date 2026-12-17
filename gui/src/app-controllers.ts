@@ -192,20 +192,33 @@ export function useModelInfoCache() {
   return { modelInfoUpdatedAt };
 }
 
+export type UpdateActionBusy = "" | "check" | "download" | "pause" | "install";
+
 export function useUpdateController({ run, setToast }: { run: (name: string, action: () => Promise<void>) => Promise<void>; setToast: (toast: string, kind?: "info" | "error") => void }) {
   const [updateState, setUpdateState] = useState<UpdateState>(defaultUpdateState);
+  const [updateBusy, setUpdateBusy] = useState<UpdateActionBusy>("");
+  const updateStateRef = useRef<UpdateState>(defaultUpdateState);
+  const downloadInFlightRef = useRef(false);
+
+  function syncUpdateState(next: UpdateState) {
+    updateStateRef.current = next;
+    setUpdateState(next);
+  }
 
   useEffect(() => {
     const api = getDesktopApi();
     void api.getUpdateState?.().then((state) => {
       if (state) {
-        setUpdateState(state);
+        syncUpdateState(state);
       }
     }).catch(() => null);
 
     const unsubscribe = api.onUpdateState?.((state) => {
       if (state) {
-        setUpdateState(state);
+        syncUpdateState(state);
+        if (state.status === "downloading" || state.status === "paused" || state.status === "downloaded") {
+          setUpdateBusy((current) => (current === "download" ? "" : current));
+        }
       }
     });
 
@@ -213,33 +226,87 @@ export function useUpdateController({ run, setToast }: { run: (name: string, act
   }, []);
 
   async function checkAppUpdate() {
-    await run("updateCheck", async () => {
+    if (updateBusy === "check" || updateStateRef.current.status === "downloading" || updateStateRef.current.status === "checking") {
+      return;
+    }
+    const wasPaused = updateStateRef.current.status === "paused";
+    const previousVersion = updateStateRef.current.availableVersion;
+    setUpdateBusy("check");
+    try {
       const state = await getDesktopApi().checkForUpdates({ manual: true });
-      setUpdateState(state);
-      const isError = state?.status === "error";
-      setToast(updateToastForState(state, "Update check completed."), isError ? "error" : "info");
-    });
+      syncUpdateState(state);
+      if (state?.error) {
+        setToast(state.error, "error");
+      } else if (wasPaused && state?.status === "paused") {
+        const version = state.availableVersion || previousVersion;
+        setToast(version ? `v${version} is still the latest version. Resume download when ready.` : "No newer version found. Resume download when ready.");
+      } else {
+        const isError = state?.status === "error";
+        setToast(updateToastForState(state, "Update check completed."), isError ? "error" : "info");
+      }
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : String(error), "error");
+    } finally {
+      setUpdateBusy((current) => (current === "check" ? "" : current));
+    }
   }
 
   async function downloadAppUpdate() {
-    await run("updateDownload", async () => {
+    if (downloadInFlightRef.current || updateStateRef.current.status === "downloading" || updateBusy === "pause" || updateBusy === "check") {
+      return;
+    }
+    downloadInFlightRef.current = true;
+    setUpdateBusy((current) => current || "download");
+    try {
       const state = await getDesktopApi().downloadUpdate();
-      setUpdateState(state);
-      const isError = state?.status === "error";
-      setToast(updateToastForState(state, "Update download started."), isError ? "error" : "info");
-    });
+      syncUpdateState(state);
+      if (state?.status === "paused") {
+        return;
+      }
+      if (state?.status === "downloaded" || state?.status === "error" || !state?.supported) {
+        const isError = state?.status === "error";
+        setToast(updateToastForState(state, "Update download started."), isError ? "error" : "info");
+      }
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : String(error), "error");
+    } finally {
+      downloadInFlightRef.current = false;
+      setUpdateBusy((current) => (current === "download" ? "" : current));
+    }
+  }
+
+  async function pauseAppUpdate() {
+    if (updateBusy === "pause" || updateStateRef.current.status !== "downloading") {
+      return;
+    }
+    setUpdateBusy("pause");
+    try {
+      const state = await getDesktopApi().pauseUpdate();
+      syncUpdateState(state);
+      if (state?.status === "paused") {
+        setToast("Update download paused.");
+      } else if (state?.status === "available") {
+        setToast("Update download cancelled.");
+      } else if (state?.status === "error") {
+        setToast(state.error || "Failed to pause update.", "error");
+      }
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : String(error), "error");
+    } finally {
+      setUpdateBusy((current) => (current === "pause" ? "" : current));
+    }
   }
 
   async function installAppUpdate() {
     await run("updateInstall", async () => {
       const state = await getDesktopApi().installUpdate();
-      setUpdateState(state);
+      syncUpdateState(state);
       const isError = state?.status === "error";
       setToast(updateToastForState(state, "Installing update."), isError ? "error" : "info");
     });
   }
 
-  return { updateState, checkAppUpdate, downloadAppUpdate, installAppUpdate };
+  return { updateState, updateBusy, checkAppUpdate, downloadAppUpdate, pauseAppUpdate, installAppUpdate };
 }
 
 export function useNotificationsController({ setToast }: { setToast: (toast: string, kind?: "info" | "error") => void }) {
@@ -323,6 +390,9 @@ function updateToastForState(updateState: UpdateState, fallback: string): string
   }
   if (updateState.status === "available") {
     return `Version ${updateState.availableVersion} is available.`;
+  }
+  if (updateState.status === "paused") {
+    return "Update download paused.";
   }
   if (updateState.status === "downloaded") {
     return "Update downloaded. Restart to update.";

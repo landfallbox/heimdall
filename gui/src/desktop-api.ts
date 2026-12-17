@@ -101,6 +101,7 @@ export interface HeimdallDesktopApi {
   getUpdateState(): Promise<UpdateState>;
   checkForUpdates(options?: { manual?: boolean }): Promise<UpdateState>;
   downloadUpdate(): Promise<UpdateState>;
+  pauseUpdate(): Promise<UpdateState>;
   installUpdate(): Promise<UpdateState>;
   openReleasePage(): Promise<OpenResult>;
   openRepo(): Promise<OpenResult>;

@@ -19,6 +19,22 @@ const health = {
 
 assert.deepEqual(parseIpcRequest("router:start", []), []);
 assert.deepEqual(parseIpcRequest("repo:openRepo", []), []);
+assert.deepEqual(parseIpcRequest("update:pause", []), []);
+assert.equal(
+  (parseIpcResponse("update:pause", {
+    status: "paused",
+    supported: true,
+    mock: false,
+    currentVersion: "0.27.0",
+    availableVersion: "0.28.0",
+    releaseName: "Heimdall v0.28.0",
+    releaseNotes: "",
+    progress: { percent: 42, bytesPerSecond: 0, transferred: 42, total: 100 },
+    error: "",
+    lastCheckedAt: "",
+  }) as any).status,
+  "paused",
+);
 assert.deepEqual(parseIpcRequest("app:setTheme", ["dark"]), ["dark"]);
 assert.throws(
   () => parseIpcRequest("app:setTheme", ["bogus"]),

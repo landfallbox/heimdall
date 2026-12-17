@@ -9,6 +9,7 @@ import {
   Home,
   Info,
   Loader2,
+  Pause,
   Play,
   RefreshCw,
   RotateCcw,
@@ -25,6 +26,7 @@ import { getDesktopApi } from "../desktop-api.ts";
 import { cn } from "../lib/utils.ts";
 import { Button } from "./ui/button.tsx";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip.tsx";
 import { StatusDot, type StatusTone } from "./status-dot.tsx";
 import type { UpdateState } from "../types.ts";
 
@@ -59,9 +61,11 @@ interface SchemeBTopChromeProps {
   routerActive: boolean;
   configChanged: boolean;
   busy: string;
+  updateBusy: string;
   updateState: UpdateState;
   onCheckUpdate: () => Promise<void>;
   onDownloadUpdate: () => Promise<void>;
+  onPauseUpdate: () => Promise<void>;
   onInstallUpdate: () => Promise<void>;
   onReloadConfig: () => void;
   onDismissConfigChanged: () => void;
@@ -80,9 +84,11 @@ export function SchemeBTopChrome({
   routerActive,
   configChanged,
   busy,
+  updateBusy,
   updateState,
   onCheckUpdate,
   onDownloadUpdate,
+  onPauseUpdate,
   onInstallUpdate,
   onReloadConfig,
   onDismissConfigChanged,
@@ -100,8 +106,10 @@ export function SchemeBTopChrome({
             appVersion={appVersion}
             updateState={updateState}
             busy={busy}
+            updateBusy={updateBusy}
             onCheckUpdate={onCheckUpdate}
             onDownloadUpdate={onDownloadUpdate}
+            onPauseUpdate={onPauseUpdate}
             onInstallUpdate={onInstallUpdate}
           />
         </div>
@@ -251,25 +259,34 @@ function VersionUpdateBadge({
   appVersion,
   updateState,
   busy,
+  updateBusy,
   onCheckUpdate,
   onDownloadUpdate,
+  onPauseUpdate,
   onInstallUpdate,
 }: {
   appVersion: string;
   updateState: UpdateState;
   busy: string;
+  updateBusy: string;
   onCheckUpdate: () => Promise<void>;
   onDownloadUpdate: () => Promise<void>;
+  onPauseUpdate: () => Promise<void>;
   onInstallUpdate: () => Promise<void>;
 }) {
   const currentLabel = appVersion ? `v${appVersion}` : "";
-  const isChecking = busy === "updateCheck" || updateState.status === "checking";
-  const isDownloading = busy === "updateDownload" || updateState.status === "downloading";
-  const isInstalling = busy === "updateInstall";
+  const isChecking = updateBusy === "check" || updateState.status === "checking";
+  const isDownloading = updateState.status === "downloading";
+  const isPaused = updateState.status === "paused";
+  const isPausedChecking = isChecking && Boolean(updateState.availableVersion) && updateState.progress !== null;
+  const isPausing = updateBusy === "pause";
+  const isResuming = updateBusy === "download";
+  const isInstalling = updateBusy === "install" || busy === "updateInstall";
   const percent = Math.round(updateState.progress?.percent || 0);
   const hasNewVersion = updateState.supported && Boolean(updateState.availableVersion);
   const downloadFailed = updateState.status === "error" && hasNewVersion;
   const nextLabel = hasNewVersion ? `v${updateState.availableVersion}` : "";
+  const showSideCheck = hasNewVersion && updateState.status !== "downloaded";
 
   if (!updateState.supported) {
     return currentLabel ? (
@@ -278,6 +295,31 @@ function VersionUpdateBadge({
       </span>
     ) : null;
   }
+
+  const sideCheckButton = showSideCheck ? (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex">
+          <button
+            type="button"
+            onClick={() => void onCheckUpdate()}
+            disabled={isDownloading || isChecking || isInstalling}
+            aria-label={isDownloading ? "Pause download to check for updates" : "Check for newer updates"}
+            className="inline-flex size-5.5 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border/70 bg-foreground/[0.04] text-muted-foreground transition-colors hover:bg-foreground/[0.1] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <RefreshCw size={10.5} className={isChecking ? "animate-spin" : undefined} />
+          </button>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">
+        {isDownloading
+          ? "Pause download to check for updates"
+          : isChecking
+            ? "Checking for updates…"
+            : "Check for newer updates"}
+      </TooltipContent>
+    </Tooltip>
+  ) : null;
 
   if (updateState.status === "downloaded") {
     return (
@@ -294,31 +336,118 @@ function VersionUpdateBadge({
     );
   }
 
-  if (updateState.status === "available" || downloadFailed || isDownloading) {
+  if (isDownloading) {
     return (
-      <button
-        type="button"
-        onClick={() => void onDownloadUpdate()}
-        disabled={isDownloading}
-        title={updateState.error || `Download Heimdall ${nextLabel}`}
-        className={cn(
-          "inline-flex h-5.5 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 font-mono text-[10.5px] font-medium transition-colors disabled:opacity-60",
-          downloadFailed
-            ? "border-destructive/35 bg-destructive-soft text-destructive hover:brightness-95"
-            : "border-primary/30 bg-accent/55 text-accent-ink hover:bg-accent/80",
-        )}
-      >
-        {isDownloading ? <Loader2 className="animate-spin" size={10.5} /> : <Download size={10.5} />}
-        <span>
-          {isDownloading
-            ? `${currentLabel ? `${currentLabel} · ` : ""}${percent}%`
-            : downloadFailed
+      <div className="inline-flex items-center gap-1">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              onClick={() => void onPauseUpdate()}
+              disabled={isPausing}
+              aria-label={`Downloading ${nextLabel || "update"} (${percent}%), click to pause`}
+              className="group inline-flex h-5.5 cursor-pointer items-center gap-1.5 rounded-full border border-primary/30 bg-accent/55 px-2.5 font-mono text-[10.5px] font-medium text-accent-ink transition-colors hover:border-warning/40 hover:bg-warning-soft/85 hover:text-warning disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isPausing ? (
+                <Loader2 className="animate-spin" size={10.5} />
+              ) : (
+                <>
+                  <Loader2 className="animate-spin group-hover:hidden" size={10.5} />
+                  <Pause className="hidden group-hover:block" size={10.5} />
+                </>
+              )}
+              <span className="grid place-items-center">
+                <span className={cn("col-start-1 row-start-1", !isPausing && "group-hover:invisible")}>
+                  {isPausing ? `Pausing · ${percent}%` : `${currentLabel ? `${currentLabel} · ` : ""}${percent}%`}
+                </span>
+                {!isPausing && (
+                  <span className="invisible col-start-1 row-start-1 group-hover:visible">
+                    {`Pause · ${percent}%`}
+                  </span>
+                )}
+              </span>
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">
+            {`Downloading ${nextLabel || "update"} (${percent}%) · Click to pause`}
+          </TooltipContent>
+        </Tooltip>
+        {sideCheckButton}
+      </div>
+    );
+  }
+
+  if (isPaused || isPausedChecking) {
+    return (
+      <div className="inline-flex items-center gap-1">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="inline-flex">
+              <button
+                type="button"
+                onClick={() => void onDownloadUpdate()}
+                disabled={isChecking || isResuming}
+                aria-label={`Download paused at ${percent}%, click to resume ${nextLabel || "update"}`}
+                className="group inline-flex h-5.5 cursor-pointer items-center gap-1.5 rounded-full border border-warning/35 bg-warning-soft/80 px-2.5 font-mono text-[10.5px] font-medium text-warning transition-colors hover:border-primary/40 hover:bg-accent/70 hover:text-accent-ink disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isPausedChecking || isResuming ? (
+                  <Pause size={10.5} />
+                ) : (
+                  <>
+                    <Pause className="group-hover:hidden" size={10.5} />
+                    <Play className="hidden group-hover:block" size={10.5} />
+                  </>
+                )}
+                <span className="grid place-items-center">
+                  <span className={cn("col-start-1 row-start-1", !isPausedChecking && !isResuming && "group-hover:invisible")}>
+                    {`${currentLabel ? `${currentLabel} · ` : ""}Paused ${percent}%`}
+                  </span>
+                  {!isPausedChecking && !isResuming && (
+                    <span className="invisible col-start-1 row-start-1 group-hover:visible">
+                      {`Resume · ${percent}%`}
+                    </span>
+                  )}
+                </span>
+              </button>
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">
+            {isPausedChecking
+              ? `Checking for newer updates · Paused at ${percent}%`
+              : `Download paused at ${percent}% · Click to resume ${nextLabel || "update"}`}
+          </TooltipContent>
+        </Tooltip>
+        {sideCheckButton}
+      </div>
+    );
+  }
+
+  if (updateState.status === "available" || downloadFailed) {
+    return (
+      <div className="inline-flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => void onDownloadUpdate()}
+          disabled={isResuming}
+          title={updateState.error || `Download Heimdall ${nextLabel}`}
+          className={cn(
+            "inline-flex h-5.5 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 font-mono text-[10.5px] font-medium transition-colors disabled:opacity-60",
+            downloadFailed
+              ? "border-destructive/35 bg-destructive-soft text-destructive hover:brightness-95"
+              : "border-primary/30 bg-accent/55 text-accent-ink hover:bg-accent/80",
+          )}
+        >
+          {isResuming ? <Loader2 className="animate-spin" size={10.5} /> : <Download size={10.5} />}
+          <span>
+            {downloadFailed
               ? `${currentLabel ? `${currentLabel} · ` : ""}Retry ${nextLabel}`
               : currentLabel
                 ? `${currentLabel} → ${nextLabel}`
                 : `Update ${nextLabel}`}
-        </span>
-      </button>
+          </span>
+        </button>
+        {sideCheckButton}
+      </div>
     );
   }
 

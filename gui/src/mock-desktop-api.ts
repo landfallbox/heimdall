@@ -439,6 +439,7 @@ if (!hasRealPreload) {
     getUpdateState: async () => idleUpdateState(),
     checkForUpdates: async () => idleUpdateState(),
     downloadUpdate: async () => idleUpdateState(),
+    pauseUpdate: async () => idleUpdateState(),
     installUpdate: async () => idleUpdateState(),
     openReleasePage: async () => ({ ok: true }),
     openRepo: async () => {
