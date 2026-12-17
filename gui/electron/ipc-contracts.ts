@@ -215,6 +215,7 @@ export const ipcContracts: Record<string, { request: z.ZodType; response: z.ZodT
   "update:getState": contract(emptyRequest, updateStateSchema),
   "update:check": contract(optionalOptionsRequest(z.object({ manual: z.boolean().optional() })), updateStateSchema),
   "update:download": contract(emptyRequest, updateStateSchema),
+  "update:pause": contract(emptyRequest, updateStateSchema),
   "update:install": contract(emptyRequest, updateStateSchema),
   "update:openReleasePage": contract(emptyRequest, okResponse),
   "repo:openRepo": contract(emptyRequest, okResponse),

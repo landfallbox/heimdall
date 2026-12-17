@@ -7,6 +7,8 @@ import {
   FolderOpen,
   Monitor,
   Moon,
+  Pause,
+  Play,
   RefreshCw,
   Rocket,
   RotateCcw,
@@ -46,12 +48,22 @@ interface AppSettingsPageProps {
   ) => Promise<void>;
   onCheckUpdate: () => void;
   onDownloadUpdate: () => void;
+  onPauseUpdate: () => void;
   onInstallUpdate: () => void;
   onOpenRepo: () => void;
   dataDirState: DataDirState | null;
   onChangeDataDir: () => void;
   onOpenDataDir: () => void;
   busy: string;
+  updateBusy: string;
+}
+
+function formatMegabytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return "0 MB";
+  }
+  const mb = bytes / (1024 * 1024);
+  return `${mb >= 100 ? Math.round(mb) : mb.toFixed(1)} MB`;
 }
 
 export function AppSettingsPage({
@@ -61,36 +73,46 @@ export function AppSettingsPage({
   onSetAppSetting,
   onCheckUpdate,
   onDownloadUpdate,
+  onPauseUpdate,
   onInstallUpdate,
   onOpenRepo,
   dataDirState,
   onChangeDataDir,
   onOpenDataDir,
   busy,
+  updateBusy,
 }: AppSettingsPageProps) {
   const [copiedPath, setCopiedPath] = useState(false);
   const saving = busy === "saveApp";
   const { status, supported } = updateState;
-  const checking = status === "checking";
+  const checking = status === "checking" || updateBusy === "check";
   const downloading = status === "downloading";
+  const paused = status === "paused";
+  const isPausedChecking = checking && Boolean(updateState.availableVersion) && updateState.progress !== null;
+  const percent = Math.round(updateState.progress?.percent || 0);
+  const transferred = Number(updateState.progress?.transferred || 0);
+  const total = Number(updateState.progress?.total || 0);
+  const progressDetail = total > 0 ? `${percent}% (${formatMegabytes(transferred)} / ${formatMegabytes(total)})` : `${percent}%`;
   const newVersion = updateState.availableVersion ? `v${updateState.availableVersion}` : "";
-  const showsNewVersion = Boolean(newVersion) && ["available", "downloading", "downloaded", "error"].includes(status);
+  const showsNewVersion = Boolean(newVersion) && ["available", "downloading", "paused", "checking", "downloaded", "error"].includes(status);
 
   const statusPhrase = !supported
     ? "Packaged build only"
-    : status === "checking"
+    : checking
       ? "Checking…"
       : status === "available"
         ? "Ready to download"
-        : status === "downloading"
-          ? `${Math.round(updateState.progress?.percent || 0)}%`
-          : status === "downloaded"
-            ? "Ready to install"
-            : status === "not-available"
-              ? "Up to date"
-              : status === "error"
-                ? (updateState.availableVersion ? "Download failed" : "Check failed")
-                : "Not checked";
+        : downloading
+          ? `Downloading · ${progressDetail}`
+          : paused
+            ? `Paused · ${progressDetail}`
+            : status === "downloaded"
+              ? "Ready to install"
+              : status === "not-available"
+                ? "Up to date"
+                : status === "error"
+                  ? (updateState.availableVersion ? "Download failed" : "Check failed")
+                  : "Not checked";
 
   async function copyDataDirPath() {
     if (!dataDirState?.dataDir) {
@@ -211,9 +233,21 @@ export function AppSettingsPage({
 
           <div className="flex items-center gap-1.5">
             {(status === "available" || (status === "error" && Boolean(updateState.availableVersion))) && (
-              <Button type="button" size="sm" onClick={onDownloadUpdate} disabled={downloading}>
-                {downloading ? <RefreshCw className="animate-spin" size={12.5} /> : <Download size={12.5} />}
+              <Button type="button" size="sm" onClick={onDownloadUpdate} disabled={updateBusy === "download"}>
+                <Download size={12.5} />
                 <span>{status === "error" ? "Retry" : "Update"}</span>
+              </Button>
+            )}
+            {downloading && (
+              <Button type="button" variant="outline" size="sm" onClick={onPauseUpdate} disabled={updateBusy === "pause"}>
+                <Pause size={12.5} />
+                <span>{updateBusy === "pause" ? "Pausing…" : "Pause"}</span>
+              </Button>
+            )}
+            {(paused || isPausedChecking) && (
+              <Button type="button" size="sm" onClick={onDownloadUpdate} disabled={checking || updateBusy === "download"}>
+                <Play size={12.5} />
+                <span>{updateBusy === "download" ? "Resuming…" : "Resume"}</span>
               </Button>
             )}
             {status === "downloaded" && (
@@ -222,18 +256,23 @@ export function AppSettingsPage({
                 <span>Restart</span>
               </Button>
             )}
-            <Button type="button" variant="outline" size="sm" onClick={onCheckUpdate} disabled={!supported || checking}>
-              <RefreshCw size={12.5} className={checking ? "animate-spin" : undefined} />
-              <span>{checking ? "Checking…" : "Check"}</span>
-            </Button>
+            <span title={downloading ? "Pause download before checking for updates" : "Check for updates"}>
+              <Button type="button" variant="outline" size="sm" onClick={onCheckUpdate} disabled={!supported || checking || downloading}>
+                <RefreshCw size={12.5} className={checking ? "animate-spin" : undefined} />
+                <span>{checking ? "Checking…" : "Check"}</span>
+              </Button>
+            </span>
           </div>
         </div>
 
-        {downloading && (
+        {(downloading || paused || isPausedChecking) && (
           <div className="h-1.5 overflow-hidden rounded-full bg-muted">
             <div
-              className="h-full rounded-full bg-primary transition-[width] duration-300"
-              style={{ width: `${Math.max(2, Math.round(updateState.progress?.percent || 0))}%` }}
+              className={cn(
+                "h-full rounded-full transition-[width] duration-300",
+                paused || isPausedChecking ? "bg-warning/80" : "bg-primary",
+              )}
+              style={{ width: `${Math.max(2, percent)}%` }}
             />
           </div>
         )}

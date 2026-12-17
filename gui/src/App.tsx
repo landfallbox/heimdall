@@ -43,6 +43,7 @@ import { RemoteNotificationDialog } from "./components/remote-notification-dialo
 import { Button } from "./components/ui/button.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./components/ui/dialog.tsx";
 import { Toaster } from "./components/ui/sonner.tsx";
+import { TooltipProvider } from "./components/ui/tooltip.tsx";
 import { AppSettingsPage } from "./pages/application-page.tsx";
 import { FlowPage } from "./pages/flow-page.tsx";
 import { UpstreamsPage } from "./pages/upstreams-page.tsx";
@@ -202,7 +203,7 @@ export default function App() {
     return [...models].sort();
   }, [draft.vendors]);
   const { usage, refreshUsage } = useUsageController();
-  const { updateState, checkAppUpdate, downloadAppUpdate, installAppUpdate } = useUpdateController({ run, setToast: notify });
+  const { updateState, updateBusy, checkAppUpdate, downloadAppUpdate, pauseAppUpdate, installAppUpdate } = useUpdateController({ run, setToast: notify });
   const {
     activeNotification,
     remainingCount,
@@ -1120,6 +1121,7 @@ export default function App() {
   );
 
   return (
+    <TooltipProvider delayDuration={200}>
     <div className="app-shell flex h-screen flex-col overflow-hidden">
       <SchemeBTopChrome
         appName={appName}
@@ -1131,9 +1133,11 @@ export default function App() {
         routerActive={routerActive}
         configChanged={configChanged}
         busy={busy}
+        updateBusy={updateBusy}
         updateState={updateState}
         onCheckUpdate={checkAppUpdate}
         onDownloadUpdate={downloadAppUpdate}
+        onPauseUpdate={pauseAppUpdate}
         onInstallUpdate={installAppUpdate}
         onReloadConfig={() => setModal({ type: "reloadConfig" })}
         onDismissConfigChanged={() => setConfigChanged(false)}
@@ -1241,9 +1245,11 @@ export default function App() {
                   app={draft.app}
                   appVersion={appVersion}
                   updateState={updateState}
+                  updateBusy={updateBusy}
                   onSetAppSetting={setAppSetting}
                   onCheckUpdate={checkAppUpdate}
                   onDownloadUpdate={downloadAppUpdate}
+                  onPauseUpdate={pauseAppUpdate}
                   onInstallUpdate={installAppUpdate}
                   onOpenRepo={() => void openRepo()}
                   dataDirState={dataDirState}
@@ -1496,5 +1502,6 @@ export default function App() {
 
       <Toaster theme={draft.app.theme} />
     </div>
+    </TooltipProvider>
   );
 }

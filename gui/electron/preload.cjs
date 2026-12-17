@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld("heimdall", {
   getUpdateState: () => ipcRenderer.invoke("update:getState"),
   checkForUpdates: (options) => ipcRenderer.invoke("update:check", options),
   downloadUpdate: () => ipcRenderer.invoke("update:download"),
+  pauseUpdate: () => ipcRenderer.invoke("update:pause"),
   installUpdate: () => ipcRenderer.invoke("update:install"),
   openReleasePage: () => ipcRenderer.invoke("update:openReleasePage"),
   openRepo: () => ipcRenderer.invoke("repo:openRepo"),

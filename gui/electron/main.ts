@@ -32,6 +32,7 @@ import { createTrayController, healthDetail } from "./tray-controller.ts";
 import {
   checkForUpdates,
   configureUpdaterLogging,
+  disposeUpdater,
   disposeUpdaterLogging,
   downloadUpdate,
   getUpdateState,
@@ -39,6 +40,7 @@ import {
   installUpdate,
   onUpdateState,
   openReleasePage,
+  pauseUpdate,
   REPO_URL,
 } from "./updater.ts";
 import type { HealthBody, HealthState, RouterActionResult, UpdateState } from "../src/types.ts";
@@ -1372,8 +1374,27 @@ async function recoverRouterAfterFailedUpdate(): Promise<void> {
   }
 }
 
-function handleUpdateStateChanged() {
-  trayController.updateMenu();
+const TRAY_DOWNLOAD_REFRESH_INTERVAL_MS = 1500;
+let lastTrayUpdateStatus = "";
+let lastTrayUpdatePercent = -1;
+let lastTrayUpdateAt = 0;
+
+function handleUpdateStateChanged(state: UpdateState) {
+  const percent = Math.round(Number(state.progress?.percent || 0));
+  const now = Date.now();
+  if (state.status !== "downloading" || state.status !== lastTrayUpdateStatus) {
+    lastTrayUpdateStatus = state.status;
+    lastTrayUpdatePercent = percent;
+    lastTrayUpdateAt = now;
+    trayController.updateMenu();
+    return;
+  }
+
+  if (percent !== lastTrayUpdatePercent && now - lastTrayUpdateAt >= TRAY_DOWNLOAD_REFRESH_INTERVAL_MS) {
+    lastTrayUpdatePercent = percent;
+    lastTrayUpdateAt = now;
+    trayController.updateMenu();
+  }
 }
 
 async function startRouterForBackgroundStartup(): Promise<void> {
@@ -1646,6 +1667,7 @@ const trayController = createTrayController({
   installUpdate: installDownloadedUpdate,
   isQuitting: () => isQuitting,
   openLogFile,
+  pauseUpdate,
   quitApplication,
   restartRouter,
   showMainWindow,
@@ -1711,6 +1733,7 @@ registerIpcHandler("dataDir:open", openDataDir);
 registerIpcHandler("update:getState", getUpdateState);
 registerIpcHandler("update:check", (_event, options) => checkForUpdates(options));
 registerIpcHandler("update:download", downloadUpdate);
+registerIpcHandler("update:pause", pauseUpdate);
 registerIpcHandler("update:install", installDownloadedUpdate);
 registerIpcHandler("update:openReleasePage", openReleasePage);
 registerIpcHandler("repo:openRepo", async () => {
@@ -1816,6 +1839,7 @@ if (!hasSingleInstanceLock) {
     notificationManager = null;
     notificationLogger?.close();
     notificationLogger = null;
+    disposeUpdater();
     disposeUpdaterLogging();
     trayController.dispose();
   });

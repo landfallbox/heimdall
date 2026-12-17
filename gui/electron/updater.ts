@@ -1,11 +1,11 @@
 import electron from "electron";
 import electronUpdater from "electron-updater";
 import type { UpdateDownloadedEvent } from "electron-updater";
-import type { ProgressInfo, UpdateInfo } from "builder-util-runtime";
+import type { CancellationToken, ProgressInfo, UpdateInfo } from "builder-util-runtime";
 import type { Response as ProxyResponse } from "undici";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { createWriteStream, existsSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { createLogger, type Logger } from "../../src/logger.ts";
 import { fetchWithProxy, proxyDescriptionFor } from "../../src/proxy.ts";
@@ -64,6 +64,42 @@ export interface ResolvedWindowsRelease {
   source: "releases-latest" | "latest-yml" | "github-api";
 }
 
+interface ActiveDownloadSession {
+  version: string;
+  controller: AbortController;
+  pauseRequested: boolean;
+  partPath: string;
+  macCancellationToken?: CancellationToken;
+}
+
+interface PausedDownloadContext {
+  version: string;
+  releaseName: string;
+  releaseNotes: string;
+  assetUrl: string;
+  sha512?: string;
+  partPath: string;
+  expectedTotal: number;
+  etag?: string;
+  lastModified?: string;
+}
+
+interface PausedCheckSnapshot {
+  availableVersion: string;
+  releaseName: string;
+  releaseNotes: string;
+  progress: UpdateState["progress"];
+  pendingRelease: PendingRelease | null;
+  pausedDownload: PausedDownloadContext | null;
+}
+
+interface MockDownloadControl {
+  pauseRequested: boolean;
+  pausedPercent: number;
+  pausedVersion: string;
+  wakeDelay: (() => void) | null;
+}
+
 type FetchLike = (url: string, init?: {
   method?: string;
   headers?: Record<string, string>;
@@ -74,6 +110,7 @@ type FetchLike = (url: string, init?: {
   status: number;
   url?: string;
   headers: { get(name: string): string | null };
+  body?: ReadableStream<Uint8Array> | null;
   text(): Promise<string>;
   json(): Promise<unknown>;
 }>;
@@ -84,9 +121,66 @@ let checkingPromise: Promise<UpdateState> | null = null;
 let downloadPromise: Promise<UpdateState> | null = null;
 let updater: AutoUpdater | null = null;
 let pendingRelease: PendingRelease | null = null;
+let activeDownload: ActiveDownloadSession | null = null;
+let pausedDownload: PausedDownloadContext | null = null;
+const sessionPartFiles = new Set<string>();
 let windowsInstallerPath = "";
 let apiReleaseCache: ApiReleaseCacheEntry | null = null;
+let mockDownloadControl: MockDownloadControl = createInitialMockControl();
 const stateListeners = new Set<(state: UpdateState) => void>();
+
+function createInitialMockControl(): MockDownloadControl {
+  return {
+    pauseRequested: false,
+    pausedPercent: 0,
+    pausedVersion: "",
+    wakeDelay: null,
+  };
+}
+
+function resetMockDownload(): void {
+  mockDownloadControl.wakeDelay?.();
+  mockDownloadControl = createInitialMockControl();
+}
+
+function cleanupPartFile(filePath: string | undefined | null): void {
+  if (!filePath) {
+    return;
+  }
+  sessionPartFiles.delete(filePath);
+  try {
+    rmSync(filePath, { force: true });
+  } catch {
+    // 忽略清理失败，避免阻断状态更新或退出。
+  }
+}
+
+function clearPausedDownload(deleteFile = true): void {
+  const partPath = pausedDownload?.partPath;
+  pausedDownload = null;
+  if (deleteFile && partPath) {
+    cleanupPartFile(partPath);
+  }
+}
+
+export function disposeUpdater(): void {
+  if (activeDownload) {
+    activeDownload.pauseRequested = false;
+    activeDownload.controller.abort();
+    activeDownload.macCancellationToken?.cancel();
+  }
+  if (mockDownloadControl.wakeDelay) {
+    mockDownloadControl.pauseRequested = false;
+    mockDownloadControl.wakeDelay();
+    mockDownloadControl.wakeDelay = null;
+  }
+  pausedDownload = null;
+  pendingRelease = null;
+  for (const partPath of [...sessionPartFiles]) {
+    cleanupPartFile(partPath);
+  }
+  resetMockDownload();
+}
 
 let updaterLogger: Logger | null = null;
 
@@ -319,7 +413,19 @@ export function initializeUpdater(): UpdateState {
   });
 
   autoUpdater.on("download-progress", (info: ProgressInfo) => {
+    if (activeDownload?.pauseRequested) {
+      return;
+    }
     update({ status: "downloading", progress: normalizeProgress(info), error: "" });
+  });
+
+  autoUpdater.on("update-cancelled", (info: UpdateInfo) => {
+    update({
+      status: "available",
+      ...normalizeUpdateInfo(info),
+      progress: null,
+      error: "",
+    });
   });
 
   autoUpdater.on("update-downloaded", (event: UpdateDownloadedEvent) => {
@@ -332,6 +438,9 @@ export function initializeUpdater(): UpdateState {
   });
 
   autoUpdater.on("error", (error: Error) => {
+    if (activeDownload?.pauseRequested || activeDownload?.macCancellationToken?.cancelled) {
+      return;
+    }
     update({
       status: "error",
       error: error?.message || String(error),
@@ -357,8 +466,24 @@ export function getUpdateState(): UpdateState {
 export async function checkForUpdates({ manual = false }: { manual?: boolean } = {}): Promise<UpdateState> {
   initializeUpdater();
 
+  if (downloadPromise || updateState.status === "downloading") {
+    return updateState;
+  }
+
+  const pausedSnapshot: PausedCheckSnapshot | null =
+    updateState.status === "paused"
+      ? {
+          availableVersion: updateState.availableVersion,
+          releaseName: updateState.releaseName,
+          releaseNotes: updateState.releaseNotes,
+          progress: updateState.progress ? { ...updateState.progress } : null,
+          pendingRelease,
+          pausedDownload,
+        }
+      : null;
+
   if (isMockUpdateEnabled) {
-    return checkForMockUpdate();
+    return checkForMockUpdate(pausedSnapshot);
   }
 
   if (!isUpdaterSupported) {
@@ -379,20 +504,34 @@ export async function checkForUpdates({ manual = false }: { manual?: boolean } =
     return checkingPromise;
   }
 
-  checkingPromise = checkForWindowsUpdates()
+  checkingPromise = checkForWindowsUpdates(pausedSnapshot)
     .catch((error: unknown) => {
       console.error("[Updater] check failed:", error);
       logUpdaterEvent("error", "updater_check_failed", {
         error: errorChain(error),
         proxy: proxyDescriptionFor(LATEST_RELEASE_API_URL),
       });
+      const message = formatUpdaterError(error, "Failed to check for updates.");
+      if (pausedSnapshot) {
+        pendingRelease = pausedSnapshot.pendingRelease;
+        pausedDownload = pausedSnapshot.pausedDownload;
+        update({
+          status: "paused",
+          availableVersion: pausedSnapshot.availableVersion,
+          releaseName: pausedSnapshot.releaseName,
+          releaseNotes: pausedSnapshot.releaseNotes,
+          progress: pausedSnapshot.progress,
+          error: message,
+        });
+        return updateState;
+      }
       pendingRelease = null;
       update({
         status: "error",
         availableVersion: "",
         releaseName: "",
         releaseNotes: "",
-        error: formatUpdaterError(error, "Failed to check for updates."),
+        error: message,
         progress: null,
       });
       return updateState;
@@ -431,8 +570,12 @@ async function checkForMacUpdates(): Promise<UpdateState> {
   return checkingPromise;
 }
 
-async function checkForWindowsUpdates(): Promise<UpdateState> {
-  update({ status: "checking", error: "", progress: null });
+async function checkForWindowsUpdates(pausedSnapshot: PausedCheckSnapshot | null = null): Promise<UpdateState> {
+  update(
+    pausedSnapshot
+      ? { status: "checking", error: "" }
+      : { status: "checking", error: "", progress: null },
+  );
 
   const resolved = await resolveWindowsLatestRelease({
     currentVersion: getCurrentVersion(),
@@ -454,6 +597,7 @@ async function checkForWindowsUpdates(): Promise<UpdateState> {
   });
 
   if (!newer) {
+    clearPausedDownload(true);
     pendingRelease = null;
     return update({
       status: "not-available",
@@ -470,6 +614,13 @@ async function checkForWindowsUpdates(): Promise<UpdateState> {
     throw new Error(`The latest release does not include a ${WINDOWS_INSTALLER_PREFIX}<version>.exe asset.`);
   }
 
+  const samePausedVersion = Boolean(
+    pausedSnapshot &&
+    version === pausedSnapshot.availableVersion &&
+    (!pausedSnapshot.pausedDownload?.sha512 || !resolved.sha512 || pausedSnapshot.pausedDownload.sha512 === resolved.sha512) &&
+    (!pausedSnapshot.pausedDownload?.partPath || existsSync(pausedSnapshot.pausedDownload.partPath)),
+  );
+
   pendingRelease = {
     version,
     releaseName: resolved.releaseName,
@@ -478,6 +629,28 @@ async function checkForWindowsUpdates(): Promise<UpdateState> {
     ...(resolved.sha512 ? { sha512: resolved.sha512 } : {}),
   };
 
+  if (samePausedVersion && pausedSnapshot) {
+    if (pausedDownload) {
+      pausedDownload = {
+        ...pausedDownload,
+        releaseName: pendingRelease.releaseName,
+        releaseNotes: pendingRelease.releaseNotes,
+        assetUrl: pendingRelease.assetUrl,
+        ...(pendingRelease.sha512 ? { sha512: pendingRelease.sha512 } : {}),
+      };
+    }
+    return update({
+      status: "paused",
+      availableVersion: pausedSnapshot.availableVersion,
+      releaseName: pendingRelease.releaseName,
+      releaseNotes: pendingRelease.releaseNotes,
+      progress: pausedSnapshot.progress,
+      error: "",
+      lastCheckedAt: new Date().toISOString(),
+    });
+  }
+
+  clearPausedDownload(true);
   return update({
     status: "available",
     availableVersion: version,
@@ -919,15 +1092,48 @@ export async function downloadUpdate(): Promise<UpdateState> {
   }
 
   const release = pendingRelease;
-  update({ status: "downloading", error: "", progress: normalizeProgress() });
-  logUpdaterEvent("info", "updater_download_started", {
+  const resumeContext =
+    pausedDownload &&
+    pausedDownload.version === release.version &&
+    pausedDownload.assetUrl === release.assetUrl &&
+    pausedDownload.sha512 === release.sha512
+      ? pausedDownload
+      : null;
+
+  if (!resumeContext && pausedDownload) {
+    clearPausedDownload(true);
+  }
+
+  const session: ActiveDownloadSession = {
+    version: release.version,
+    controller: new AbortController(),
+    pauseRequested: false,
+    partPath: resumeContext?.partPath || "",
+  };
+  activeDownload = session;
+
+  const resumingProgress = resumeContext && updateState.progress
+    ? { ...updateState.progress, bytesPerSecond: 0 }
+    : normalizeProgress();
+
+  update({ status: "downloading", error: "", progress: resumingProgress });
+  logUpdaterEvent("info", resumeContext ? "updater_download_resumed" : "updater_download_started", {
     version: release.version,
     url: release.assetUrl,
     proxy: proxyDescriptionFor(release.assetUrl),
   });
-  downloadPromise = downloadWindowsInstaller(release)
+
+  downloadPromise = downloadWindowsInstaller(release, session, resumeContext)
     .then(() => updateState)
     .catch((error: unknown) => {
+      if (session.pauseRequested) {
+        update({
+          status: "paused",
+          progress: updateState.progress ? { ...updateState.progress, bytesPerSecond: 0 } : normalizeProgress(),
+          error: "",
+        });
+        return updateState;
+      }
       console.error("[Updater] download failed:", error);
       logUpdaterEvent("error", "updater_download_failed", {
         version: release.version,
@@ -942,10 +1148,51 @@ export async function downloadUpdate(): Promise<UpdateState> {
       return updateState;
     })
     .finally(() => {
+      if (activeDownload === session) {
+        activeDownload = null;
+      }
       downloadPromise = null;
     });
 
   return downloadPromise;
+}
+
+export async function pauseUpdate(): Promise<UpdateState> {
+  initializeUpdater();
+
+  if (isMockUpdateEnabled) {
+    if (updateState.status !== "downloading") {
+      return updateState;
+    }
+    mockDownloadControl.pauseRequested = true;
+    mockDownloadControl.wakeDelay?.();
+    if (downloadPromise) {
+      await downloadPromise.catch(() => null);
+    }
+    return updateState;
+  }
+
+  if (!isUpdaterSupported || updateState.status !== "downloading") {
+    return updateState;
+  }
+
+  const session = activeDownload;
+  if (!session) {
+    return updateState;
+  }
+
+  session.pauseRequested = true;
+  if (isMacUpdaterSupported) {
+    session.macCancellationToken?.cancel();
+  } else {
+    session.controller.abort();
+  }
+
+  if (downloadPromise) {
+    await downloadPromise.catch(() => null);
+  }
+
+  return updateState;
 }
 
 async function downloadMacUpdate(): Promise<UpdateState> {
@@ -960,10 +1207,29 @@ async function downloadMacUpdate(): Promise<UpdateState> {
     }
   }
 
+  const cancellationToken = new electronUpdater.CancellationToken();
+  const session: ActiveDownloadSession = {
+    version: updateState.availableVersion,
+    controller: new AbortController(),
+    pauseRequested: false,
+    partPath: "",
+    macCancellationToken: cancellationToken,
+  };
+  activeDownload = session;
+
   update({ status: "downloading", error: "", progress: normalizeProgress() });
-  downloadPromise = getAutoUpdater().downloadUpdate()
+  downloadPromise = getAutoUpdater().downloadUpdate(cancellationToken)
     .then(() => updateState)
     .catch((error: unknown) => {
+      if (session.pauseRequested || cancellationToken.cancelled) {
+        logUpdaterEvent("info", "updater_download_cancelled", { version: session.version });
+        update({
+          status: "available",
+          progress: null,
+          error: "",
+        });
+        return updateState;
+      }
       console.error("[Updater] download failed:", error);
       logUpdaterEvent("error", "updater_download_failed", { error: errorChain(error) });
       update({
@@ -974,24 +1240,172 @@ async function downloadMacUpdate(): Promise<UpdateState> {
       return updateState;
     })
     .finally(() => {
+      if (activeDownload === session) {
+        activeDownload = null;
+      }
       downloadPromise = null;
     });
 
   return downloadPromise;
 }
 
-async function downloadWindowsInstaller(release: PendingRelease): Promise<void> {
-  const assetName = `${WINDOWS_INSTALLER_PREFIX}${release.version}.exe`;
-  const destination = join(app.getPath("temp"), assetName);
+export interface DownloadWindowsAssetOptions {
+  release: PendingRelease;
+  tempDir: string;
+  fetchFn?: FetchLike;
+  signal?: AbortSignal;
+  isPauseRequested?: () => boolean;
+  resumeContext?: {
+    partPath: string;
+    expectedTotal: number;
+    etag?: string;
+    lastModified?: string;
+  } | null;
+  onPartCreated?: (partPath: string) => void;
+  onResponseMeta?: (meta: { partPath: string; expectedTotal: number; etag?: string; lastModified?: string }) => void;
+  onProgress?: (progress: { percent: number; bytesPerSecond: number; transferred: number; total: number }) => void;
+  idleTimeoutMs?: number;
+  progressEmitIntervalMs?: number;
+}
 
-  // Abort the download when no data arrives for DOWNLOAD_IDLE_TIMEOUT_MS.
-  const controller = new AbortController();
+export type DownloadWindowsAssetResult =
+  | {
+      status: "downloaded";
+      destination: string;
+      transferred: number;
+      total: number;
+      elapsedSeconds: number;
+    }
+  | {
+      status: "paused";
+      partPath: string;
+      transferred: number;
+      total: number;
+      etag?: string;
+      lastModified?: string;
+    };
+
+export function parseContentRangeHeader(header: string | null): { start: number; end: number; total: number | null } | null {
+  if (!header) {
+    return null;
+  }
+  const match = /^bytes\s+(\d+)-(\d+)\/(\d+|\*)$/i.exec(header.trim());
+  if (!match) {
+    return null;
+  }
+  const start = Number(match[1]);
+  const end = Number(match[2]);
+  const total = match[3] === "*" ? null : Number(match[3]);
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start) {
+    return null;
+  }
+  if (total !== null && (!Number.isSafeInteger(total) || total <= end)) {
+    return null;
+  }
+  return { start, end, total };
+}
+
+function parseTotalFromUnsatisfiedRange(header: string | null): number | null {
+  if (!header) {
+    return null;
+  }
+  const match = /^bytes\s+\*\/(\d+)$/i.exec(header.trim());
+  if (!match) {
+    return null;
+  }
+  const total = Number(match[1]);
+  return Number.isSafeInteger(total) && total > 0 ? total : null;
+}
+
+function computeFileSha512(filePath: string): Promise<string> {
+  return new Promise((resolvePromise, rejectPromise) => {
+    const hash = createHash("sha512");
+    const stream = createReadStream(filePath);
+    stream.on("data", (chunk) => hash.update(chunk));
+    stream.on("error", rejectPromise);
+    stream.on("end", () => resolvePromise(hash.digest("base64")));
+  });
+}
+
+function closeWriteStream(stream: ReturnType<typeof createWriteStream>): Promise<void> {
+  return new Promise((resolvePromise, rejectPromise) => {
+    if (stream.closed) {
+      resolvePromise();
+      return;
+    }
+    let settled = false;
+    const onError = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      stream.off("close", onClose);
+      rejectPromise(error);
+    };
+    const onClose = () => {
+      if (settled) return;
+      settled = true;
+      stream.off("error", onError);
+      resolvePromise();
+    };
+    stream.once("error", onError);
+    stream.once("close", onClose);
+    stream.end();
+  });
+}
+
+async function cancelBodySafely(body: ReadableStream<Uint8Array> | null | undefined): Promise<void> {
+  if (!body) {
+    return;
+  }
+  try {
+    await body.cancel();
+  } catch {
+    // 忽略取消响应流时的次生错误。
+  }
+}
+
+export async function downloadWindowsAsset(options: DownloadWindowsAssetOptions): Promise<DownloadWindowsAssetResult> {
+  const { release, tempDir } = options;
+  const fetchFn: FetchLike = options.fetchFn ?? (fetchWithProxy as unknown as FetchLike);
+  const idleTimeoutMs = options.idleTimeoutMs ?? DOWNLOAD_IDLE_TIMEOUT_MS;
+  const progressEmitIntervalMs = options.progressEmitIntervalMs ?? PROGRESS_EMIT_INTERVAL_MS;
+  const assetName = `${WINDOWS_INSTALLER_PREFIX}${release.version}.exe`;
+  const destination = join(tempDir, assetName);
+  const partPath = join(tempDir, `${assetName}.part`);
+
+  options.onPartCreated?.(partPath);
+
+  let existingBytes = 0;
+  if (options.resumeContext?.partPath === partPath && existsSync(partPath)) {
+    try {
+      const stat = statSync(partPath);
+      if (stat.isFile() && stat.size > 0) {
+        existingBytes = stat.size;
+      }
+    } catch {
+      existingBytes = 0;
+    }
+  }
+
+  const requestController = new AbortController();
+  let idleTimedOut = false;
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  const onExternalAbort = () => requestController.abort();
+  if (options.signal) {
+    if (options.signal.aborted) {
+      requestController.abort();
+    } else {
+      options.signal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+
   const armIdleTimeout = () => {
     if (idleTimer) {
       clearTimeout(idleTimer);
     }
-    idleTimer = setTimeout(() => controller.abort(), DOWNLOAD_IDLE_TIMEOUT_MS);
+    idleTimer = setTimeout(() => {
+      idleTimedOut = true;
+      requestController.abort();
+    }, idleTimeoutMs);
   };
   const clearIdleTimeout = () => {
     if (idleTimer) {
@@ -1000,126 +1414,361 @@ async function downloadWindowsInstaller(release: PendingRelease): Promise<void> 
     }
   };
 
-  let response: ProxyResponse;
-  try {
+  type FetchOutcome =
+    | { kind: "already-complete"; total: number; etag?: string; lastModified?: string }
+    | { kind: "stream"; response: Awaited<ReturnType<FetchLike>>; append: boolean; initialBytes: number; total: number; etag?: string; lastModified?: string };
+
+  const fetchAttempt = async (rangeStart: number): Promise<Awaited<ReturnType<FetchLike>>> => {
+    const headers: Record<string, string> = { "User-Agent": "Heimdall-Updater" };
+    if (rangeStart > 0) {
+      headers.Range = `bytes=${rangeStart}-`;
+      if (options.resumeContext?.etag) {
+        headers["If-Range"] = options.resumeContext.etag;
+      } else if (options.resumeContext?.lastModified) {
+        headers["If-Range"] = options.resumeContext.lastModified;
+      }
+    }
     armIdleTimeout();
-    response = await fetchWithProxy(release.assetUrl, {
-      headers: { "User-Agent": "Heimdall-Updater" },
-      signal: controller.signal,
-    });
+    try {
+      return await fetchFn(release.assetUrl, {
+        headers,
+        signal: requestController.signal,
+      });
+    } finally {
+      clearIdleTimeout();
+    }
+  };
+
+  const openStreamOutcome = async (): Promise<FetchOutcome> => {
+    let response = await fetchAttempt(existingBytes);
+    let etag = response.headers.get("etag") || options.resumeContext?.etag || undefined;
+    let lastModified = response.headers.get("last-modified") || options.resumeContext?.lastModified || undefined;
+
+    if (response.status === 416) {
+      const unsatisfiedTotal = parseTotalFromUnsatisfiedRange(response.headers.get("content-range"));
+      await cancelBodySafely(response.body);
+      if (existingBytes > 0 && unsatisfiedTotal && existingBytes === unsatisfiedTotal) {
+        return { kind: "already-complete", total: unsatisfiedTotal, etag, lastModified };
+      }
+      rmSync(partPath, { force: true });
+      existingBytes = 0;
+      response = await fetchAttempt(0);
+      etag = response.headers.get("etag") || undefined;
+      lastModified = response.headers.get("last-modified") || undefined;
+    }
+
+    if (response.status === 206) {
+      const parsedRange = parseContentRangeHeader(response.headers.get("content-range"));
+      const expectedTotal = options.resumeContext?.expectedTotal || 0;
+      const rangeMatches = Boolean(
+        existingBytes > 0 &&
+        parsedRange &&
+        parsedRange.start === existingBytes &&
+        (parsedRange.total === null || expectedTotal === 0 || parsedRange.total === expectedTotal),
+      );
+      if (rangeMatches && response.body) {
+        const contentLength = Number(response.headers.get("content-length") || 0);
+        const total = parsedRange!.total ?? (contentLength > 0 ? existingBytes + contentLength : expectedTotal);
+        return { kind: "stream", response, append: true, initialBytes: existingBytes, total, etag, lastModified };
+      }
+      await cancelBodySafely(response.body);
+      rmSync(partPath, { force: true });
+      existingBytes = 0;
+      response = await fetchAttempt(0);
+      etag = response.headers.get("etag") || undefined;
+      lastModified = response.headers.get("last-modified") || undefined;
+    }
+
+    if (!response.ok || !response.body) {
+      await cancelBodySafely(response.body);
+      throw new Error(`Failed to download the update (HTTP ${response.status}).`);
+    }
+
+    const total = Number(response.headers.get("content-length") || 0);
+    return { kind: "stream", response, append: false, initialBytes: 0, total, etag, lastModified };
+  };
+
+  let outcome: FetchOutcome;
+  try {
+    outcome = await openStreamOutcome();
   } catch (error) {
-    clearIdleTimeout();
-    throw toDownloadError(error, controller.signal.aborted);
-  }
-  if (!response.ok || !response.body) {
-    clearIdleTimeout();
-    throw new Error(`Failed to download the update (HTTP ${response.status}).`);
+    options.signal?.removeEventListener("abort", onExternalAbort);
+    if (options.isPauseRequested?.()) {
+      return {
+        status: "paused",
+        partPath: existingBytes > 0 ? partPath : "",
+        transferred: existingBytes,
+        total: options.resumeContext?.expectedTotal || 0,
+        etag: options.resumeContext?.etag,
+        lastModified: options.resumeContext?.lastModified,
+      };
+    }
+    throw toDownloadError(error, idleTimedOut || requestController.signal.aborted);
   }
 
-  const total = Number(response.headers.get("content-length") || 0);
-  const startedAt = Date.now();
-  let transferred = 0;
+  let transferred = outcome.kind === "already-complete" ? outcome.total : outcome.initialBytes;
+  const total = outcome.total;
+  const etag = outcome.etag;
+  const lastModified = outcome.lastModified;
+  const attemptStartedAt = Date.now();
+  let attemptTransferred = 0;
   let lastEmitAt = 0;
 
-  const fileStream = createWriteStream(destination);
-  const hasher = release.sha512 ? createHash("sha512") : null;
-  let streamError: Error | null = null;
-  fileStream.on("error", (error: Error) => {
-    streamError = error;
-    controller.abort();
-  });
-  try {
-    const reader = response.body.getReader();
-    for (;;) {
-      armIdleTimeout();
-      let chunk: ReadableStreamReadResult<Uint8Array>;
-      try {
-        chunk = await reader.read();
-      } catch (error) {
+  if (outcome.kind === "stream") {
+    options.onResponseMeta?.({ partPath, expectedTotal: total, etag, lastModified });
+
+    const fileStream = createWriteStream(partPath, { flags: outcome.append ? "a" : "w" });
+    let streamError: Error | null = null;
+    fileStream.on("error", (error: Error) => {
+      streamError = error;
+      requestController.abort();
+    });
+
+    const reader = outcome.response.body!.getReader();
+    let pausedDuringRead = false;
+
+    try {
+      for (;;) {
+        if (options.isPauseRequested?.() || requestController.signal.aborted) {
+          if (options.isPauseRequested?.()) {
+            pausedDuringRead = true;
+            break;
+          }
+        }
+
+        armIdleTimeout();
+        let chunk: ReadableStreamReadResult<Uint8Array>;
+        try {
+          chunk = await reader.read();
+        } catch (error) {
+          if (options.isPauseRequested?.()) {
+            pausedDuringRead = true;
+            break;
+          }
+          if (streamError) {
+            throw streamError;
+          }
+          throw toDownloadError(error, idleTimedOut || requestController.signal.aborted);
+        } finally {
+          clearIdleTimeout();
+        }
+        if (chunk.done) {
+          break;
+        }
+
+        if (!fileStream.write(chunk.value)) {
+          // Respect backpressure so a slow disk cannot balloon memory usage.
+          await new Promise<void>((resolveDrain, rejectDrain) => {
+            if (streamError) {
+              rejectDrain(streamError);
+              return;
+            }
+            if (requestController.signal.aborted) {
+              rejectDrain(new DOMException("Aborted", "AbortError"));
+              return;
+            }
+            const cleanupDrainListeners = () => {
+              fileStream.off("drain", onDrain);
+              fileStream.off("error", onError);
+              requestController.signal.removeEventListener("abort", onAbortDrain);
+            };
+            const onDrain = () => {
+              cleanupDrainListeners();
+              resolveDrain();
+            };
+            const onError = (error: Error) => {
+              cleanupDrainListeners();
+              rejectDrain(error);
+            };
+            const onAbortDrain = () => {
+              cleanupDrainListeners();
+              rejectDrain(new DOMException("Aborted", "AbortError"));
+            };
+            fileStream.once("drain", onDrain);
+            fileStream.once("error", onError);
+            requestController.signal.addEventListener("abort", onAbortDrain, { once: true });
+          }).catch((drainError) => {
+            if (options.isPauseRequested?.()) {
+              pausedDuringRead = true;
+              return;
+            }
+            throw drainError;
+          });
+          if (pausedDuringRead) {
+            transferred += chunk.value.byteLength;
+            attemptTransferred += chunk.value.byteLength;
+            break;
+          }
+        }
         if (streamError) {
           throw streamError;
         }
-        throw toDownloadError(error, controller.signal.aborted);
-      } finally {
-        clearIdleTimeout();
-      }
-      if (chunk.done) {
-        break;
+        transferred += chunk.value.byteLength;
+        attemptTransferred += chunk.value.byteLength;
+
+        const now = Date.now();
+        if (now - lastEmitAt >= progressEmitIntervalMs) {
+          lastEmitAt = now;
+          const elapsedSeconds = Math.max((now - attemptStartedAt) / 1000, 0.001);
+          options.onProgress?.({
+            percent: total > 0 ? Math.max(0, Math.min(100, Math.round((transferred / total) * 100))) : 0,
+            bytesPerSecond: Math.round(attemptTransferred / elapsedSeconds),
+            transferred,
+            total,
+          });
+        }
       }
 
-      if (!fileStream.write(chunk.value)) {
-        // Respect backpressure so a slow disk cannot balloon memory usage.
-        await new Promise<void>((resolveDrain, rejectDrain) => {
-          if (streamError) {
-            rejectDrain(streamError);
-            return;
-          }
-          const onDrain = () => {
-            fileStream.off("error", onError);
-            resolveDrain();
-          };
-          const onError = (error: Error) => {
-            fileStream.off("drain", onDrain);
-            rejectDrain(error);
-          };
-          fileStream.once("drain", onDrain);
-          fileStream.once("error", onError);
-        });
+      if (pausedDuringRead) {
+        await cancelBodySafely(outcome.response.body);
+        await closeWriteStream(fileStream);
+        options.signal?.removeEventListener("abort", onExternalAbort);
+        return { status: "paused", partPath, transferred, total, etag, lastModified };
       }
-      if (streamError) {
-        throw streamError;
-      }
-      hasher?.update(chunk.value);
-      transferred += chunk.value.byteLength;
 
-      const now = Date.now();
-      if (now - lastEmitAt >= PROGRESS_EMIT_INTERVAL_MS) {
-        lastEmitAt = now;
-        emitDownloadProgress(transferred, total, startedAt);
+      await closeWriteStream(fileStream);
+    } catch (error) {
+      await cancelBodySafely(outcome.response.body);
+      if (options.isPauseRequested?.() && !streamError) {
+        await closeWriteStream(fileStream).catch(() => fileStream.destroy());
+        options.signal?.removeEventListener("abort", onExternalAbort);
+        return { status: "paused", partPath, transferred, total, etag, lastModified };
       }
+      // 发生空闲超时或连接中断时保留已落盘分片，便于 Retry 续传；磁盘写错误则立即销毁。
+      if (!streamError && transferred > 0) {
+        await closeWriteStream(fileStream).catch(() => fileStream.destroy());
+      } else {
+        fileStream.destroy();
+        rmSync(partPath, { force: true });
+      }
+      options.signal?.removeEventListener("abort", onExternalAbort);
+      throw error;
+    } finally {
+      clearIdleTimeout();
     }
 
-    await new Promise<void>((resolvePromise, rejectPromise) => {
-      fileStream.end((error: Error | null) => (error ? rejectPromise(error) : resolvePromise()));
-    });
-  } catch (error) {
-    fileStream.destroy();
-    throw error;
-  } finally {
-    clearIdleTimeout();
+    if (streamError) {
+      options.signal?.removeEventListener("abort", onExternalAbort);
+      throw streamError;
+    }
   }
 
-  if (streamError) {
-    throw streamError;
-  }
+  options.signal?.removeEventListener("abort", onExternalAbort);
+
   // A stream that ended early (e.g. the server dropped the connection) would
   // otherwise be treated as a complete download and installed as a broken exe.
   if (total > 0 && transferred !== total) {
+    rmSync(partPath, { force: true });
     throw new Error(`Downloaded update is incomplete (${transferred} of ${total} bytes). Download it again.`);
   }
-  if (hasher && release.sha512) {
-    const actualSha512 = hasher.digest("base64");
+  if (release.sha512) {
+    const actualSha512 = await computeFileSha512(partPath);
     if (actualSha512 !== release.sha512) {
+      rmSync(partPath, { force: true });
       throw new Error("Downloaded update failed integrity verification. Download it again.");
     }
   }
 
-  logUpdaterEvent("info", "updater_download_completed", {
-    version: release.version,
-    bytes: transferred,
-    total,
-    seconds: Math.round((Date.now() - startedAt) / 1000),
+  rmSync(destination, { force: true });
+  renameSync(partPath, destination);
+
+  return {
+    status: "downloaded",
+    destination,
+    transferred,
+    total: total > 0 ? total : transferred,
+    elapsedSeconds: Math.round((Date.now() - attemptStartedAt) / 1000),
+  };
+}
+
+async function downloadWindowsInstaller(
+  release: PendingRelease,
+  session: ActiveDownloadSession,
+  resumeContext: PausedDownloadContext | null,
+): Promise<void> {
+  const result = await downloadWindowsAsset({
+    release,
+    tempDir: app.getPath("temp"),
+    signal: session.controller.signal,
+    isPauseRequested: () => session.pauseRequested,
+    resumeContext,
+    onPartCreated: (partPath) => {
+      session.partPath = partPath;
+      sessionPartFiles.add(partPath);
+    },
+    onResponseMeta: (meta) => {
+      pausedDownload = {
+        version: release.version,
+        releaseName: release.releaseName,
+        releaseNotes: release.releaseNotes,
+        assetUrl: release.assetUrl,
+        ...(release.sha512 ? { sha512: release.sha512 } : {}),
+        partPath: meta.partPath,
+        expectedTotal: meta.expectedTotal,
+        ...(meta.etag ? { etag: meta.etag } : {}),
+        ...(meta.lastModified ? { lastModified: meta.lastModified } : {}),
+      };
+    },
+    onProgress: (progress) => {
+      update({ status: "downloading", progress, error: "" });
+    },
   });
 
-  windowsInstallerPath = destination;
-  emitDownloadProgress(transferred, total, startedAt);
+  if (result.status === "paused") {
+    if (result.partPath) {
+      pausedDownload = {
+        version: release.version,
+        releaseName: release.releaseName,
+        releaseNotes: release.releaseNotes,
+        assetUrl: release.assetUrl,
+        ...(release.sha512 ? { sha512: release.sha512 } : {}),
+        partPath: result.partPath,
+        expectedTotal: result.total,
+        ...(result.etag ? { etag: result.etag } : {}),
+        ...(result.lastModified ? { lastModified: result.lastModified } : {}),
+      };
+    }
+    const percent = result.total > 0
+      ? Math.max(0, Math.min(100, Math.round((result.transferred / result.total) * 100)))
+      : (updateState.progress?.percent || 0);
+    logUpdaterEvent("info", "updater_download_paused", {
+      version: release.version,
+      bytes: result.transferred,
+      total: result.total,
+    });
+    update({
+      status: "paused",
+      progress: normalizeProgress({
+        percent,
+        bytesPerSecond: 0,
+        transferred: result.transferred,
+        total: result.total,
+      }),
+      error: "",
+    });
+    return;
+  }
+
+  if (session.partPath) {
+    sessionPartFiles.delete(session.partPath);
+  }
+  pausedDownload = null;
+  windowsInstallerPath = result.destination;
+
+  logUpdaterEvent("info", "updater_download_completed", {
+    version: release.version,
+    bytes: result.transferred,
+    total: result.total,
+    seconds: result.elapsedSeconds,
+  });
+
   update({
     status: "downloaded",
     progress: {
       percent: 100,
       bytesPerSecond: 0,
-      transferred,
-      total: total > 0 ? total : transferred,
+      transferred: result.transferred,
+      total: result.total,
     },
     error: "",
   });
@@ -1134,20 +1783,6 @@ function toDownloadError(error: unknown, aborted: boolean): Error {
     return new Error("Failed to connect to the update server. Check your network and try again.");
   }
   return error instanceof Error ? error : new Error(message);
-}
-
-function emitDownloadProgress(transferred: number, total: number, startedAt: number) {
-  const elapsedSeconds = Math.max((Date.now() - startedAt) / 1000, 0.001);
-  update({
-    status: "downloading",
-    progress: {
-      percent: total > 0 ? Math.max(0, Math.min(100, Math.round((transferred / total) * 100))) : 0,
-      bytesPerSecond: Math.round(transferred / elapsedSeconds),
-      transferred,
-      total,
-    },
-    error: "",
-  });
 }
 
 export async function installUpdate(): Promise<UpdateState> {
@@ -1227,11 +1862,27 @@ export async function installUpdate(): Promise<UpdateState> {
   });
 }
 
-async function checkForMockUpdate(): Promise<UpdateState> {
-  update({ status: "checking", error: "", progress: null });
+async function checkForMockUpdate(pausedSnapshot: PausedCheckSnapshot | null = null): Promise<UpdateState> {
+  update(
+    pausedSnapshot
+      ? { status: "checking", error: "" }
+      : { status: "checking", error: "", progress: null },
+  );
   await delay(350);
 
-  if (mockUpdateMode === "error") {
+  const effectiveMode = String(process.env.HEIMDALL_MOCK_UPDATE || mockUpdateMode || "").trim().toLowerCase();
+
+  if (effectiveMode === "error" || effectiveMode === "check-error") {
+    if (pausedSnapshot) {
+      return update({
+        status: "paused",
+        availableVersion: pausedSnapshot.availableVersion,
+        releaseName: pausedSnapshot.releaseName,
+        releaseNotes: pausedSnapshot.releaseNotes,
+        progress: pausedSnapshot.progress,
+        error: "Mock update check failed.",
+      });
+    }
     return update({
       status: "error",
       availableVersion: "",
@@ -1240,22 +1891,38 @@ async function checkForMockUpdate(): Promise<UpdateState> {
     });
   }
 
-  if (["none", "not-available", "up-to-date"].includes(mockUpdateMode)) {
+  if (["none", "not-available", "up-to-date"].includes(effectiveMode)) {
+    resetMockDownload();
     return update({
       status: "not-available",
       availableVersion: "",
       releaseName: "",
       releaseNotes: "",
+      progress: null,
       error: "",
       lastCheckedAt: new Date().toISOString(),
     });
   }
 
-  const status = mockUpdateMode === "downloaded" ? "downloaded" : "available";
+  const candidateVersion = String(process.env.HEIMDALL_MOCK_UPDATE_NEXT_VERSION || mockUpdateVersion).trim();
+  if (pausedSnapshot && candidateVersion === pausedSnapshot.availableVersion) {
+    return update({
+      status: "paused",
+      availableVersion: pausedSnapshot.availableVersion,
+      releaseName: pausedSnapshot.releaseName,
+      releaseNotes: pausedSnapshot.releaseNotes,
+      progress: pausedSnapshot.progress,
+      error: "",
+      lastCheckedAt: new Date().toISOString(),
+    });
+  }
+
+  resetMockDownload();
+  const status = effectiveMode === "downloaded" ? "downloaded" : "available";
   return update({
     status,
-    availableVersion: mockUpdateVersion,
-    releaseName: `Heimdall ${mockUpdateVersion}`,
+    availableVersion: candidateVersion,
+    releaseName: `Heimdall ${candidateVersion}`,
     releaseNotes: "Development-only update preview.",
     progress: status === "downloaded" ? normalizeProgress({ percent: 100, transferred: 104857600, total: 104857600 }) : null,
     error: "",
@@ -1271,14 +1938,42 @@ async function downloadMockUpdate(): Promise<UpdateState> {
   if (!updateState.availableVersion) {
     await checkForMockUpdate();
   }
-  if (!["available", "error"].includes(updateState.status)) {
+  if (!["available", "paused", "error"].includes(updateState.status)) {
     return updateState;
   }
 
   const total = 104857600;
+  const targetVersion = updateState.availableVersion || mockUpdateVersion;
+  const resuming =
+    updateState.status === "paused" &&
+    mockDownloadControl.pausedVersion === targetVersion &&
+    mockDownloadControl.pausedPercent > 0;
+  const startPercent = resuming ? mockDownloadControl.pausedPercent : 0;
+
+  mockDownloadControl.pauseRequested = false;
+  mockDownloadControl.pausedVersion = targetVersion;
+
+  if (resuming && updateState.progress) {
+    update({
+      status: "downloading",
+      progress: { ...updateState.progress, bytesPerSecond: 12582912 },
+      error: "",
+    });
+  }
+
   downloadPromise = (async () => {
-    for (const percent of [8, 24, 47, 73, 91, 100]) {
+    const steps = [8, 24, 47, 73, 91, 100].filter((percent) => percent > startPercent);
+    for (const percent of steps) {
+      if (mockDownloadControl.pauseRequested) {
+        return update({
+          status: "paused",
+          progress: updateState.progress ? { ...updateState.progress, bytesPerSecond: 0 } : normalizeProgress({ percent: startPercent, total }),
+          error: "",
+        });
+      }
+
       if (mockUpdateMode === "download-error" && percent === 73) {
+        resetMockDownload();
         return update({
           status: "error",
           progress: null,
@@ -1286,24 +1981,57 @@ async function downloadMockUpdate(): Promise<UpdateState> {
         });
       }
 
+      mockDownloadControl.pausedPercent = percent;
       update({
         status: percent === 100 ? "downloaded" : "downloading",
         progress: normalizeProgress({
           percent,
-          bytesPerSecond: 12582912,
+          bytesPerSecond: percent === 100 ? 0 : 12582912,
           transferred: Math.round(total * percent / 100),
           total,
         }),
         error: "",
       });
-      await delay(percent === 100 ? 0 : 280);
+
+      if (percent < 100) {
+        await interruptibleMockDelay(280);
+      }
+
+      if (mockDownloadControl.pauseRequested) {
+        return update({
+          status: "paused",
+          progress: updateState.progress ? { ...updateState.progress, bytesPerSecond: 0 } : normalizeProgress({ percent, total }),
+          error: "",
+        });
+      }
     }
+
+    resetMockDownload();
     return updateState;
   })().finally(() => {
     downloadPromise = null;
   });
 
   return downloadPromise;
+}
+
+function interruptibleMockDelay(milliseconds: number): Promise<void> {
+  return new Promise((resolvePromise) => {
+    const timer = setTimeout(() => {
+      if (mockDownloadControl.wakeDelay === wake) {
+        mockDownloadControl.wakeDelay = null;
+      }
+      resolvePromise();
+    }, milliseconds);
+    const wake = () => {
+      clearTimeout(timer);
+      if (mockDownloadControl.wakeDelay === wake) {
+        mockDownloadControl.wakeDelay = null;
+      }
+      resolvePromise();
+    };
+    mockDownloadControl.wakeDelay = wake;
+  });
 }
 
 function delay(milliseconds: number): Promise<void> {

@@ -19,11 +19,54 @@ interface TrayControllerOptions {
   installUpdate: () => Promise<unknown>;
   isQuitting: () => boolean;
   openLogFile: () => Promise<unknown>;
+  pauseUpdate: () => Promise<unknown>;
   quitApplication: () => void;
   restartRouter: () => Promise<RouterActionResult>;
   showMainWindow: () => void;
   startRouter: () => Promise<RouterActionResult>;
   stopRouter: () => Promise<RouterActionResult>;
+}
+
+export function buildTrayUpdateMenuItems(
+  updateState: UpdateState,
+  actions: {
+    onDownload: () => void;
+    onPause: () => void;
+    onInstall: () => void;
+  },
+): MenuItemConstructorOptions[] {
+  const percent = Math.round(Number(updateState.progress?.percent || 0));
+  if (updateState.status === "available") {
+    return [
+      { type: "separator" },
+      { label: `Download update ${updateState.availableVersion}`, click: actions.onDownload },
+    ];
+  }
+  if (updateState.status === "downloading") {
+    return [
+      { type: "separator" },
+      { label: `Pause update download (${percent}%)`, click: actions.onPause },
+    ];
+  }
+  if (updateState.status === "paused") {
+    return [
+      { type: "separator" },
+      { label: `Resume update ${updateState.availableVersion} (${percent}%)`, click: actions.onDownload },
+    ];
+  }
+  if (updateState.status === "checking" && updateState.availableVersion && updateState.progress !== null) {
+    return [
+      { type: "separator" },
+      { label: `Checking updates (${percent}% paused)…`, enabled: false },
+    ];
+  }
+  if (updateState.status === "downloaded") {
+    return [
+      { type: "separator" },
+      { label: `Install update ${updateState.availableVersion}`, click: actions.onInstall },
+    ];
+  }
+  return [];
 }
 
 export function createTrayController({
@@ -34,6 +77,7 @@ export function createTrayController({
   installUpdate,
   isQuitting,
   openLogFile,
+  pauseUpdate,
   quitApplication,
   restartRouter,
   showMainWindow,
@@ -75,17 +119,13 @@ export function createTrayController({
       items.push({ label: "Start Router", click: () => void runRouterAction("Starting Router...", startRouter, "Heimdall failed to start", "Heimdall startup issue") });
     }
 
-    if (["available", "downloading", "downloaded"].includes(updateState.status)) {
-      items.push({ type: "separator" });
-      if (updateState.status === "available") {
-        items.push({ label: `Download update ${updateState.availableVersion}`, click: () => void runUpdateDownload() });
-      } else if (updateState.status === "downloading") {
-        const percent = Number(updateState.progress?.percent || 0).toFixed(0);
-        items.push({ label: `Downloading update ${percent}%`, enabled: false });
-      } else {
-        items.push({ label: `Install update ${updateState.availableVersion}`, click: () => void runUpdateInstall() });
-      }
-    }
+    items.push(
+      ...buildTrayUpdateMenuItems(updateState, {
+        onDownload: () => void runUpdateDownload(),
+        onPause: () => void runUpdatePause(),
+        onInstall: () => void runUpdateInstall(),
+      }),
+    );
 
     items.push(
       { type: "separator" },
@@ -149,13 +189,18 @@ export function createTrayController({
   }
 
   async function runUpdateDownload() {
-    setBusy("Downloading update...");
     try {
       await downloadUpdate();
     } catch {
       // Download failures are surfaced through the update state.
-    } finally {
-      setBusy("");
+    }
+  }
+
+  async function runUpdatePause() {
+    try {
+      await pauseUpdate();
+    } catch {
+      // Pause failures are surfaced through the update state.
     }
   }
 
