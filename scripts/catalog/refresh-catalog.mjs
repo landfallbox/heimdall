@@ -149,7 +149,7 @@ async function healOfficialUrl({ vendor, url, agent, fetcher, warn }) {
 }
 
 /** Renders a JS-heavy (SPA) page with headless Chromium so regex/agent extraction
- * sees real content. Returns null when Playwright is unavailable.
+ * sees real content. Returns { text, html } or null when Playwright is unavailable.
  */
 async function renderSpaPage(url) {
   try {
@@ -159,7 +159,9 @@ async function renderSpaPage(url) {
       const page = await browser.newPage();
       await page.goto(url, { waitUntil: "networkidle", timeout: 45000 });
       const text = await page.evaluate(() => document.body.innerText);
-      return text.length > 500 ? text : null;
+      const html = await page.content();
+      if (text.length > 500 || html.includes("<table")) return { text, html };
+      return null;
     } finally {
       await browser.close();
     }
@@ -210,19 +212,20 @@ async function collectModelInfoVendors(vendorMap, existing, fetcher, agent, warn
           errors.push(`${vendor}: parse failed (${error.message})`);
         }
       }
-      // SPA pages (JS-rendered, e.g. Google's AI Studio) return shells to both
-      // agent and regex: render once with headless Chromium, then re-extract.
+      // SPA pages (JS-rendered, e.g. Google's AI Studio, MiniMax docs) return
+      // shells to both agent and regex: render once with headless Chromium, then
+      // re-extract (agent gets innerText, regex parsers get the rendered HTML).
       if (Object.keys(models).length === 0 && !fromFile) {
         const rendered = await renderSpaPage(url);
         if (rendered) {
           warn(`${vendor}: page is JS-rendered; re-extracted via headless Chromium`);
           if (agent) {
-            const extracted = await extractWithAgent({ text: rendered, vendor, agent, warn });
+            const extracted = await extractWithAgent({ text: rendered.text, vendor, agent, warn });
             models = Object.keys(extracted).length > 0 ? extracted : {};
           }
           if (Object.keys(models).length === 0 && parser?.parse) {
             try {
-              models = (await parser.parse(rendered, { fetchText: fetcher, warn, listUrl: url })) ?? {};
+              models = (await parser.parse(rendered.html, { fetchText: fetcher, warn, listUrl: url })) ?? {};
             } catch (error) {
               warn(`${vendor}: rendered parse failed (${error.message})`);
             }
