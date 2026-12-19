@@ -72,29 +72,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          node -e "
-            const fs = require('fs');
-            const p = 'proposals';
-            const held = fs.existsSync(p + '/model-info-proposal.json') || fs.existsSync(p + '/pricing-proposal.json');
-            const alert = {
-              date: new Date().toISOString().slice(0, 10),
-              runId: process.env.GITHUB_RUN_ID ?? null,
-              vendorsRequested: [],
-              riskLevel: held ? 'yellow' : 'green',
-              isSafeForAutoMerge: !held,
-              hasErrors: held,
-              publishMode: 'gist',
-              gistId: null,
-              publishedToGist: !held,
-              heldForReview: held,
-              fetchErrors: [],
-              warnings: [],
-              added: [],
-              modified: [],
-              keptRetired: [],
-              reasons: held ? ['catalog publish held for review'] : [],
-            };
-            fs.mkdirSync(p, { recursive: true });
-            fs.writeFileSync(p + '/catalog-alerts.json', JSON.stringify(alert, null, 2));
-          "
-          node scripts/pricing-refresh/notify-alerts.mjs --alert-file proposals/catalog-alerts.json
+          if [ -f proposals/catalog-alerts.json ]; then
+            node scripts/pricing-refresh/notify-alerts.mjs --alert-file proposals/catalog-alerts.json
+          fi

@@ -105,7 +105,7 @@ function urlToFixtureFile(url) {
   throw new Error(`no fixture mapping for ${url}`);
 }
 
-async function collectOfficial(vendorMap, existing, fetcher, warn, evidence, now) {
+async function collectOfficial(vendorMap, existing, fetcher, warn, evidence, now, errors) {
   const scrapes = [];
   for (const [vendor, url] of Object.entries(vendorMap)) {
     let content;
@@ -113,6 +113,7 @@ async function collectOfficial(vendorMap, existing, fetcher, warn, evidence, now
       content = await fetcher(url);
     } catch (error) {
       warn(`${vendor}: fetch failed (${error.message})`);
+      errors.push(`${vendor}: fetch failed (${error.message})`);
       continue;
     }
     const parser = await import(`../model-info-refresh/parsers/${vendor}.mjs`).catch(() => null);
@@ -132,6 +133,7 @@ async function collectOfficial(vendorMap, existing, fetcher, warn, evidence, now
         scrapes.push({ vendor, models: models ?? {}, baselineIds: [] });
       } catch (error) {
         warn(`${vendor}: parse failed (${error.message})`);
+        errors.push(`${vendor}: parse failed (${error.message})`);
       }
     }
   }
@@ -168,8 +170,9 @@ async function main() {
 
   // --- model-info collection ---
   const infoScrapes = [];
+  const fetchErrors = [];
   if (!args.fromFile) {
-    infoScrapes.push(...await collectOfficial(infoVendors, existingModelInfo, fetcher, warn, evidence, now));
+    infoScrapes.push(...await collectOfficial(infoVendors, existingModelInfo, fetcher, warn, evidence, now, fetchErrors));
     const aggregates = await fetchAggregateSources({
       fetchText: fetcher,
       existing: existingModelInfo,
@@ -231,6 +234,7 @@ async function main() {
       pricingScrapes.push({ vendor, models, baselineIds: baseline, activeBaselineIds: baseline });
     } catch (error) {
       warn(`pricing ${vendor}: parse failed (${error.message})`);
+      fetchErrors.push(`pricing ${vendor}: parse failed (${error.message})`);
     }
   }
   const pricingMerged = mergePricing(existingPricing, pricingScrapes);
@@ -247,13 +251,13 @@ async function main() {
 
   const infoAssessment = evaluateModelInfoRisk({
     warnings,
-    fetchErrors: [],
+    fetchErrors,
     added: infoMerged.added,
     modified: infoMerged.modified,
   });
   const pricingAssessment = evaluatePricingRisk({
     warnings,
-    fetchErrors: [],
+    fetchErrors,
     added: pricingMerged.added,
     modified: pricingMerged.modified,
     priceDeltaAnomalies: pricingMerged.priceDeltaAnomalies ?? [],
@@ -261,10 +265,37 @@ async function main() {
   console.log(`  model-info gatekeeper: ${infoAssessment.riskLevel.toUpperCase()}`);
   console.log(`  pricing gatekeeper: ${pricingAssessment.riskLevel.toUpperCase()}`);
 
+  const writeAlertFile = () => {
+    if (!args.proposalDir) return;
+    const worst = ["green", "yellow", "red"].reduce((a, b) =>
+      ["green", "yellow", "red"].indexOf(b) > ["green", "yellow", "red"].indexOf(a) &&
+      (infoAssessment.riskLevel === b || pricingAssessment.riskLevel === b) ? b : a,
+      "green");
+    const alertData = {
+      date: new Date().toISOString().slice(0, 10),
+      runId: process.env.GITHUB_RUN_ID ?? null,
+      vendorsRequested: args.only.length > 0 ? args.only : Object.keys(infoVendors),
+      riskLevel: worst,
+      isSafeForAutoMerge: worst === "green",
+      hasErrors: worst !== "green",
+      publishMode: args.publishGist ? "gist" : "local",
+      fetchErrors,
+      warnings,
+      priceDeltaAnomalies: pricingMerged.priceDeltaAnomalies ?? [],
+      added: [...infoMerged.added, ...pricingMerged.added],
+      modified: [...infoMerged.modified, ...pricingMerged.modified],
+      keptRetired: [...infoMerged.keptRetired, ...pricingMerged.keptRetired],
+      reasons: [...infoAssessment.reasons, ...pricingAssessment.reasons],
+    };
+    fs.mkdirSync(args.proposalDir, { recursive: true });
+    fs.writeFileSync(path.join(args.proposalDir, "catalog-alerts.json"), JSON.stringify(alertData, null, 2), "utf8");
+  };
+
   if (args.dryRun) {
     console.log("dry run: not writing any file");
     return;
   }
+  writeAlertFile();
   if (!changed) {
     console.log("no changes; nothing to do");
     return;
