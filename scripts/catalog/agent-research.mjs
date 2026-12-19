@@ -107,6 +107,7 @@ export async function extractWithAgent({ text, vendor, agent, warn, timeoutMs = 
     return {};
   }
   const verified = {};
+  const topQuotes = raw?.quotes ?? {};
   for (const [rawId, fields] of Object.entries(raw?.models ?? {})) {
     const id = canonicalModelId({ vendor, rawId: stripModelsPrefix(rawId) });
     if (!id || !fields || typeof fields !== "object") continue;
