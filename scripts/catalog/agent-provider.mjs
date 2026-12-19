@@ -1,0 +1,80 @@
+// Provider abstraction for the catalog research agent.
+//
+// The concrete service is deliberately not hard-wired (see spec decision #3):
+// any OpenAI-compatible endpoint can be plugged in through environment
+// variables, and tests inject a mock provider. When nothing is configured
+// the pipeline runs deterministic-only and the agent step is skipped.
+//
+// Env contract (all optional):
+//   CATALOG_AGENT_API_KEY   bearer/API key for the endpoint
+//   CATALOG_AGENT_BASE_URL e.g. http://122.193.22.119:8000/v1 or https://api.openai.com/v1
+//   CATALOG_AGENT_MODEL    model id to call (default: Qwen4-35B-A3B, the
+//                          locally hosted Qwen endpoint used by Heimdall)
+//   CATALOG_AGENT_ENABLE  "true" to enable (default: enabled when key+url set)
+export function catalogAgentFromEnv(env = process.env) {
+  const apiKey = String(env.CATALOG_AGENT_API_KEY || "").trim();
+  const baseUrl = String(env.CATALOG_AGENT_BASE_URL || "").trim();
+  const model = String(env.CATALOG_AGENT_MODEL || "Qwen4-35B-A3B").trim();
+  const enable = String(env.CATALOG_AGENT_ENABLE || "").trim().toLowerCase();
+  if (enable === "false" || enable === "0") return null;
+  if (!apiKey || !baseUrl) return null;
+  return {
+    kind: "openai-compatible",
+    baseUrl: baseUrl.replace(/\/+$/, ""),
+    apiKey,
+    model,
+    async extractModelInfo({ text, vendor }) {
+      return openAiCompatibleExtract({ baseUrl: this.baseUrl, apiKey: this.apiKey, model: this.model, text, vendor });
+    },
+  };
+}
+
+// A minimal OpenAI-compatible /chat/completions call with JSON-mode output.
+// The system prompt demands verbatim quotes for every value; the pipeline
+// re-verifies them in code regardless (see agent-research.mjs).
+async function openAiCompatibleExtract({ baseUrl, apiKey, model, text, vendor }) {
+  const body = {
+    model,
+    temperature: 0,
+    response_format: { type: "json_object" },
+    messages: [
+      {
+        role: "system",
+        content:
+          "You extract structured model metadata from vendor documentation pages. " +
+          "For every field you report you MUST quote the exact substring of the page that " +
+          "supports it (the `quotes` object, keyed by the same field path). Never invent " +
+          "values; if the page does not state a field, omit it. Normalize display names to " +
+          "human-friendly brand form (e.g. claude-opus-5-5 -> 'Claude Opus 5.5'). Keys of " +
+          "`models` are the model ids as spelled on the page.",
+      },
+      {
+        role: "user",
+        content: JSON.stringify({ vendor, page: text.slice(0, 60000) }),
+      },
+    ],
+  };
+  const response = await fetch(`${baseUrl}/chat/completions`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw new Error(`agent endpoint responded HTTP ${response.status}`);
+  }
+  const payload = await response.json();
+  const content = payload?.choices?.[0]?.message?.content;
+  if (typeof content !== "string") throw new Error("agent endpoint returned no message content");
+  return JSON.parse(content);
+}
+
+/** Test/double provider: returns canned extractions without any network. */
+export function mockCatalogAgent(impl) {
+  return {
+    kind: "mock",
+    extractModelInfo: impl ?? (async () => ({ models: {} })),
+  };
+}

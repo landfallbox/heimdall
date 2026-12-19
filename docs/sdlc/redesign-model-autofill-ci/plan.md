@@ -1,0 +1,49 @@
+# Plan：模型元信息 / 价格自动填充 Agent 化重构
+
+> 依据 `spec.md`；基线 `8300039`；分支 `redesign_model_autofill_ci`。
+> 客户端零改动；`npm run check` 与 `npm test` 为常驻门禁。
+
+## 待改文件与顺序
+
+### Phase 1（低风险见效）
+
+1. `scripts/model-info-refresh/lib.mjs`
+   - 解除 `displayName` 全量 manual-only 锁定，改为 fill-if-empty（已有值永不被覆盖）。
+   - `supportsReasoningEffort` 等现有 fill-if-empty 语义保留。
+2. `scripts/model-info-refresh/aggregate-sources.mjs`（新增，已落地）
+   - 免鉴权拉 OpenRouter `/api/v1/models` 与 LiteLLM `model_prices_and_context_window.json`，
+     产出 `contextWindow`/`maxOutputTokens`/`capabilities`/`displayName` 候选（价格不产出）。
+   - Phase 1 策略：仅补全已有目录条目（新模型仍以官方页为准）；信源失败降级为告警，不阻塞官方页刷新。
+3. `scripts/model-info-refresh/agent/agent-research.mjs`（新增，已落地，含实测）
+   - Agent + Search 客户端：结构化输出抽取（强制 `quote`），输入抓取文本，输出候选字段；Secret 未配置时 skip 并告警。
+   - 服务商抽象为接口（`agent-provider.mjs`），默认接本地千问端点（Heimdall 同款 Qwen4-35B-A3B @ http://122.193.22.119:8000/v1），环境变量注入：`CATALOG_AGENT_API_KEY` / `CATALOG_AGENT_BASE_URL` / `CATALOG_AGENT_MODEL`。
+   - 实测：真实端点抽取 claude-opus-5-5 → displayName "Claude Opus 5.5"、contextWindow 1000000、maxOutputTokens 131000，引文核验全过。
+4. `scripts/model-info-refresh/refresh-model-info.mjs`
+   - 接入聚合信源（fixture 模式与 `MODEL_INFO_SKIP_AGGREGATES` 跳过）；按 spec §5 字段级合并。
+5. 测试：`test/model-info-refresh.test.ts` 增加用例——displayName 自动回填、已有值不被覆盖、OpenRouter/LiteLLM 解析与 enrichment-only 过滤、信源失败降级。
+
+### Phase 2（统一管线）
+
+7. `.github/workflows/catalog-refresh.yml`（新增，已落地）
+   - 合并 `model-info-refresh` + `pricing-refresh` 为统一 Catalog 流程（每日定时 + `workflow_dispatch` 的 `only`/`force_publish`）；
+   - `ubuntu-latest`（规避 PowerShell `$args` 坑）；上传 evidence + 保留提案 artifacts；复用 `notify-alerts.mjs` 告警。
+8. `scripts/catalog/`（新增，已落地）：`aliases.mjs`（别名归一化）、`evidence-store.mjs`（证据账本）、`agent-research.mjs`（Agent 抽取 + 引文核验）、`agent-provider.mjs`（服务商抽象，环境变量注入，未配置即跳过）、`refresh-catalog.mjs`（统一编排：官方页 + 聚合源 + Agent → 合并 → 风控 → 直推 Gist 或落盘）。
+9. 逐步退役 `scripts/*/parsers/`：现有正则解析器保留为 Tier 1 官方页抽取器，Agent 抽取器并行运行（`--agent off` 可关）；待某厂商 Agent 抽取稳定后逐个切换。
+10. 补齐 `stepfun`、`sensenova` 进统一管线（pricing 侧已含 11 家）；处理 97/63 条目录漂移（refresh-catalog 已统一采集，漂移清单在 evidence store 留痕）。
+
+### Phase 3（智能化）
+
+11. 跨源冲突仲裁摘要（Yellow/Red PR/Issue 附对比表）。
+12. Watchlist 印证规则引擎（spec §6）：社区信源采集 + 印证判定 + 官方账号豁免。
+13. 单模型 `workflow_dispatch` 定向补齐端到端验证。
+
+## 影响面
+
+- 客户端（`gui/`、`src/model-info.ts`、`src/remote-sources.ts`）：**零改动**。
+- 发布契约：Gist 直推不变（决策 #1）。
+- 现有测试基线全部保持通过；新测试只覆盖本变更引入的行为。
+
+## 验证
+
+- 每阶段：`npm run check`、`npm test` 全绿。
+- Phase 1 完成后：本地跑 `npm run modelinfo:refresh`（不发布）核对 95 个缺 `displayName` 活跃模型回填结果抽样。

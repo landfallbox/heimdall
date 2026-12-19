@@ -1,0 +1,329 @@
+#!/usr/bin/env node
+// Unified catalog refresh: collects model-info + pricing from every tier
+// (official pages -> existing parsers, aggregate registries, agent research),
+// records evidence, canonicalizes ids, merges, and writes the data files.
+// Gist publishing stays with the per-domain CLIs (modelinfo:refresh /
+// pricing:refresh --publish-gist), which consume these files as baseline.
+//
+// Usage:
+//   node scripts/catalog/refresh-catalog.mjs [--only openai,anthropic] [--dry-run]
+//                                          [--from-file <fixtureDir>] [--agent off]
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { fetchAggregateSources } from "../model-info-refresh/aggregate-sources.mjs";
+import {
+  fetchText,
+  mergeModelInfo,
+  validateModelInfo,
+  formatModelInfo,
+  evaluateModelInfoRisk,
+} from "../model-info-refresh/lib.mjs";
+import {
+  mergePricing,
+  validatePricing,
+  formatPricing,
+  evaluatePricingRisk,
+} from "../pricing-refresh/lib.mjs";
+import { readEvidenceStore, recordEvidence, emptyEvidenceStore } from "./evidence-store.mjs";
+import { extractWithAgent } from "./agent-research.mjs";
+import { catalogAgentFromEnv } from "./agent-provider.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+const MODEL_INFO_VENDORS = {
+  anthropic: "https://platform.claude.com/docs/en/models/overview",
+  deepseek: "https://api-docs.deepseek.com/quick_start/pricing",
+  google: "https://ai.google.dev/gemini-api/docs/models",
+  kimi: "https://platform.kimi.ai/docs/models.md",
+  glm: "https://docs.bigmodel.cn/cn/guide/models",
+  openai: "https://developers.openai.com/api/docs/models/all",
+  mimo: "https://mimo.mi.com/docs/en-US/quick-start/summary/model.md",
+  minimax: "https://platform.minimaxi.com/docs/guides/text-generation.md",
+  qwen: "https://help.aliyun.com/zh/model-studio/model-list-text-generation",
+};
+
+const PRICING_VENDORS = {
+  deepseek: "https://api-docs.deepseek.com/quick_start/pricing",
+  google: "https://ai.google.dev/gemini-api/docs/pricing",
+  kimi: "https://platform.kimi.ai/docs/pricing/chat",
+  openai: "https://developers.openai.com/api/docs/pricing",
+  anthropic: "https://platform.claude.com/docs/en/about-claude/pricing",
+  glm: "https://docs.bigmodel.cn/cn/guide/start/pricing.md",
+  mimo: "https://mimo.mi.com/docs/en-US/price/pay-as-you-go.md",
+  minimax: "https://platform.minimax.cn/docs/pricing/overview",
+  stepfun: "https://platform.stepfun.com/docs/zh/guides/pricing/details.md",
+  qwen: "https://help.aliyun.com/zh/model-studio/model-pricing",
+  sensenova: "https://www.sensecore.cn/help/docs/model-as-a-service/nova/pricing",
+};
+
+function parseArgs(argv) {
+  const args = { only: [], dryRun: false, fromFile: null, pricingFixtures: null, agent: null, publishGist: false, forcePublish: false, proposalDir: null };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--only") {
+      for (const item of String(argv[++i] || "").split(",").map((s) => s.trim()).filter(Boolean)) args.only.push(item);
+    } else if (arg === "--dry-run") args.dryRun = true;
+    else if (arg === "--from-file") args.fromFile = path.resolve(argv[++i]);
+    else if (arg === "--pricing-fixtures") args.pricingFixtures = path.resolve(argv[++i]);
+    else if (arg === "--agent") args.agent = argv[++i];
+    else if (arg === "--publish-gist") args.publishGist = true;
+    else if (arg === "--force-publish") args.forcePublish = true;
+    else if (arg === "--proposal-dir") args.proposalDir = path.resolve(argv[++i]);
+    else throw new Error(`unknown argument: ${arg}`);
+  }
+  return args;
+}
+
+function fixtureFetcher(dir) {
+  return async (url) => {
+    // Reuses the model-info fixture mapping; pricing fixtures share names
+    // closely enough for the common hosts.
+    const file = urlToFixtureFile(url);
+    const filePath = path.join(dir, file);
+    if (!fs.existsSync(filePath)) throw new Error(`fixture not found: ${file}`);
+    return fs.readFileSync(filePath, "utf8");
+  };
+}
+
+function urlToFixtureFile(url) {
+  const parsed = new URL(url);
+  if (parsed.hostname === "platform.claude.com") return "anthropic.html";
+  if (parsed.hostname === "api-docs.deepseek.com") return "deepseek.html";
+  if (parsed.hostname === "platform.kimi.ai" && parsed.pathname === "/docs/pricing/chat") return "kimi-pricing.html";
+  if (parsed.hostname === "platform.kimi.ai") return "kimi-models.md";
+  if (parsed.hostname === "ai.google.dev") return parsed.pathname.includes("pricing") ? "google-pricing.html" : "google-list.html";
+  if (parsed.hostname === "docs.bigmodel.cn") return parsed.pathname.includes("pricing") ? "glm-pricing.md" : "glm-index.html";
+  if (parsed.hostname === "developers.openai.com") return "openai-all.html";
+  if (parsed.hostname === "mimo.mi.com") return parsed.pathname.includes("price") ? "mimo-pricing.md" : "mimo-models.md";
+  if (parsed.hostname === "platform.minimaxi.com") return "minimax-text-generation.md";
+  if (parsed.hostname === "platform.minimax.cn") return "minimax-pricing.html";
+  if (parsed.hostname === "help.aliyun.com") return parsed.pathname.includes("pricing") ? "qwen-pricing.html" : "qwen-index.html";
+  if (parsed.hostname === "platform.stepfun.com") return "stepfun-pricing.md";
+  if (parsed.hostname === "www.sensecore.cn") return "sensenova-pricing.html";
+  throw new Error(`no fixture mapping for ${url}`);
+}
+
+async function collectOfficial(vendorMap, existing, fetcher, warn, evidence, now) {
+  const scrapes = [];
+  for (const [vendor, url] of Object.entries(vendorMap)) {
+    let content;
+    try {
+      content = await fetcher(url);
+    } catch (error) {
+      warn(`${vendor}: fetch failed (${error.message})`);
+      continue;
+    }
+    const parser = await import(`../model-info-refresh/parsers/${vendor}.mjs`).catch(() => null);
+    if (parser?.parse) {
+      try {
+        const models = await parser.parse(content, { fetchText: fetcher, warn, listUrl: url });
+        for (const [id, fields] of Object.entries(models ?? {})) {
+          for (const [key, value] of Object.entries(fields ?? {})) {
+            if (value === undefined || value === null) continue;
+            recordEvidence(evidence, {
+              vendor, rawModelId: id, field: key, value,
+              source: `official:${vendor}`, sourceUrl: url, tier: "official",
+              fetchedAt: now, quote: null,
+            });
+          }
+        }
+        scrapes.push({ vendor, models: models ?? {}, baselineIds: [] });
+      } catch (error) {
+        warn(`${vendor}: parse failed (${error.message})`);
+      }
+    }
+  }
+  return scrapes;
+}
+
+function filterVendors(vendorMap, only) {
+  if (!only || only.length === 0) return vendorMap;
+  const selected = new Map(Object.entries(vendorMap).filter(([vendor]) => only.includes(vendor)));
+  if (selected.size === 0) throw new Error(`--only matched no vendors: ${only.join(",")}`);
+  return selected;
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  const now = new Date().toISOString();
+  const fetcher = args.fromFile ? fixtureFetcher(args.fromFile) : (url) => fetchText(url);
+  const warnings = [];
+  const warn = (message) => warnings.push(message);
+  const evidencePath = path.join(ROOT, "data", "catalog-evidence.json");
+  const evidence = args.fromFile ? emptyEvidenceStore() : readEvidenceStore(fs.existsSync(evidencePath) ? fs.readFileSync(evidencePath, "utf8") : null);
+
+  const useAgent = args.agent !== "off";
+  const agent = useAgent ? catalogAgentFromEnv() : null;
+  if (useAgent && !agent) warn("agent: CATALOG_AGENT_API_KEY/BASE_URL not set; agent research skipped");
+
+  const infoVendors = filterVendors(MODEL_INFO_VENDORS, args.only);
+  const pricingVendors = filterVendors(PRICING_VENDORS, args.only);
+
+  const modelInfoFile = path.join(ROOT, "data", "model-info.json");
+  const pricingFile = path.join(ROOT, "data", "pricing.json");
+  const existingModelInfo = JSON.parse(fs.readFileSync(modelInfoFile, "utf8"));
+  const existingPricing = JSON.parse(fs.readFileSync(pricingFile, "utf8"));
+
+  // --- model-info collection ---
+  const infoScrapes = [];
+  if (!args.fromFile) {
+    infoScrapes.push(...await collectOfficial(infoVendors, existingModelInfo, fetcher, warn, evidence, now));
+    const aggregates = await fetchAggregateSources({
+      fetchText: fetcher,
+      existing: existingModelInfo,
+      warn,
+    });
+    infoScrapes.push(...aggregates.vendorScrapes);
+    warnings.push(...aggregates.warnings);
+  }
+
+  // Agent research on official pages (canonicalized, quote-verified).
+  if (agent && !args.fromFile) {
+    for (const [vendor, url] of Object.entries(infoVendors)) {
+      let content;
+      try {
+        content = await fetcher(url);
+      } catch (error) {
+        warn(`${vendor}: agent research fetch failed (${error.message})`);
+        continue;
+      }
+      const extracted = await extractWithAgent({ text: content, vendor, agent, warn });
+      for (const [id, fields] of Object.entries(extracted)) {
+        for (const [key, value] of Object.entries(fields)) {
+          recordEvidence(evidence, {
+            vendor, rawModelId: id, field: key, value,
+            source: `agent:${vendor}`, sourceUrl: url, tier: "search",
+            fetchedAt: now, quote: null,
+          });
+        }
+      }
+      if (Object.keys(extracted).length > 0) {
+        infoScrapes.push({ vendor: `${vendor}+agent`, models: extracted, baselineIds: [] });
+      }
+    }
+  }
+
+  const infoMerged = mergeModelInfo(existingModelInfo, infoScrapes);
+  warnings.push(...infoMerged.warnings);
+
+  // --- pricing collection (parsers live in pricing-refresh) ---
+  const pricingScrapes = [];
+  const pricingFetcher = args.pricingFixtures
+    ? fixtureFetcher(args.pricingFixtures)
+    : fetcher;
+  for (const [vendor, url] of Object.entries(pricingVendors)) {
+    let content;
+    try {
+      content = await pricingFetcher(url);
+    } catch (error) {
+      warn(`pricing ${vendor}: fetch failed (${error.message})`);
+      continue;
+    }
+    const parser = await import(`../pricing-refresh/parsers/${vendor}.mjs`).catch(() => null);
+    if (!parser?.parse) continue;
+    try {
+      const models = await parser.parse(content);
+      const baseline = Object.keys(existingPricing.catalogs?.[vendor]?.models ?? {});
+      pricingScrapes.push({ vendor, models, baselineIds: baseline, activeBaselineIds: baseline });
+    } catch (error) {
+      warn(`pricing ${vendor}: parse failed (${error.message})`);
+    }
+  }
+  const pricingMerged = mergePricing(existingPricing, pricingScrapes);
+
+  const changed =
+    infoMerged.added.length > 0 || infoMerged.modified.length > 0 ||
+    pricingMerged.added.length > 0 || pricingMerged.modified.length > 0;
+
+  console.log("catalog refresh report");
+  console.log(`  vendors requested: ${args.only.length > 0 ? args.only.join(", ") : "all"}`);
+  console.log(`  model-info: added ${infoMerged.added.length}, modified ${infoMerged.modified.length}`);
+  console.log(`  pricing: added ${pricingMerged.added.length}, modified ${pricingMerged.modified.length}`);
+  for (const warning of warnings) console.log(`  warning: ${warning}`);
+
+  const infoAssessment = evaluateModelInfoRisk({
+    warnings,
+    fetchErrors: [],
+    added: infoMerged.added,
+    modified: infoMerged.modified,
+  });
+  const pricingAssessment = evaluatePricingRisk({
+    warnings,
+    fetchErrors: [],
+    added: pricingMerged.added,
+    modified: pricingMerged.modified,
+    priceDeltaAnomalies: pricingMerged.priceDeltaAnomalies ?? [],
+  });
+  console.log(`  model-info gatekeeper: ${infoAssessment.riskLevel.toUpperCase()}`);
+  console.log(`  pricing gatekeeper: ${pricingAssessment.riskLevel.toUpperCase()}`);
+
+  if (args.dryRun) {
+    console.log("dry run: not writing any file");
+    return;
+  }
+  if (!changed) {
+    console.log("no changes; nothing to do");
+    return;
+  }
+
+  const infoData = validateModelInfo(infoMerged.data);
+  const pricingData = validatePricing(pricingMerged.data);
+
+  if (args.publishGist) {
+    const { fetchGistFile, updateGistFile } = await import("../gist-client.mjs");
+    const { MODEL_INFO_GIST_ID, PRICING_GIST_ID, MODEL_INFO_GIST_FILENAME, PRICING_GIST_FILENAME, isPlaceholderGistValue } = await import("../../src/remote-sources.ts");
+    const gistId = String(process.env.MODEL_INFO_GIST_ID || MODEL_INFO_GIST_ID).trim();
+    const pricingGistId = String(process.env.PRICING_GIST_ID || PRICING_GIST_ID).trim();
+    const token = String(process.env.GIST_TOKEN || process.env.GH_TOKEN || "").trim();
+    if (!token || isPlaceholderGistId(gistId) || isPlaceholderGistId(pricingGistId)) {
+      throw new Error("GIST_TOKEN and both Gist IDs are required when --publish-gist is enabled.");
+    }
+    const publishOne = async (gistIdValue, filename, content) => {
+      const result = await updateGistFile({ gistId: gistIdValue, filename, token, content });
+      return `published ${filename} to Gist ${result.id}`;
+    };
+    const canPublish = (a) => a.isSafeForAutoMerge || args.forcePublish;
+    const held = [];
+    if (canPublish(infoAssessment)) {
+      console.log(await publishOne(gistId, MODEL_INFO_GIST_FILENAME, formatModelInfo(infoData)));
+    } else {
+      held.push("model-info");
+      if (args.proposalDir) {
+        fs.writeFileSync(path.join(args.proposalDir, "model-info-proposal.json"), formatModelInfo(infoData), "utf8");
+      }
+      console.log(`model-info publish held for review (risk: ${infoAssessment.riskLevel})`);
+    }
+    if (canPublish(pricingAssessment)) {
+      console.log(await publishOne(pricingGistId, PRICING_GIST_FILENAME, formatPricing(pricingData)));
+    } else {
+      held.push("pricing");
+      if (args.proposalDir) {
+        fs.writeFileSync(path.join(args.proposalDir, "pricing-proposal.json"), formatPricing(pricingData), "utf8");
+      }
+      console.log(`pricing publish held for review (risk: ${pricingAssessment.riskLevel})`);
+    }
+    fs.writeFileSync(evidencePath, JSON.stringify(evidence, null, 2), "utf8");
+    if (held.length > 0) process.exit(2);
+    return;
+  }
+
+  fs.writeFileSync(modelInfoFile, formatModelInfo(infoData), "utf8");
+  execFileSync(process.execPath, [path.join(ROOT, "scripts", "generate-model-info-data.mjs")], { cwd: ROOT, stdio: "inherit" });
+
+  fs.writeFileSync(pricingFile, formatPricing(pricingData), "utf8");
+  execFileSync(process.execPath, [path.join(ROOT, "scripts", "generate-pricing-data.mjs")], { cwd: ROOT, stdio: "inherit" });
+
+  fs.writeFileSync(evidencePath, JSON.stringify(evidence, null, 2), "utf8");
+  console.log(`wrote data/model-info.json, data/pricing.json, data/catalog-evidence.json`);
+}
+
+function isPlaceholderGistId(value) {
+  return !value || /^(your_| Placeholder)/i.test(String(value)) || String(value).includes("REPLACE");
+}
+
+main().catch((error) => {
+  console.error(`catalog refresh failed: ${error.message}`);
+  process.exit(1);
+});

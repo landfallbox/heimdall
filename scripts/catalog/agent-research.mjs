@@ -1,0 +1,140 @@
+// Agent research client: replaces fragile regex parsers with an LLM +
+// Search agent that reads scraped pages and extracts structured model info
+// with verbatim quotes. The provider is abstracted behind an interface so
+// the concrete service (Gemini, OpenRouter-hosted models, DeepSeek, ...)
+// can be swapped without touching the pipeline.
+//
+// Anti-hallucination contract (enforced in code, not by prompt):
+//   - every extracted value must carry a `quote` that literally appears in
+//     the scraped text (whitespace-normalized substring match);
+//   - numeric values must literally appear in their quote;
+//   - anything failing verification is dropped with a warning.
+import { canonicalModelId } from "./aliases.mjs";
+
+export const REASONING_EFFORT_LEVELS = ["none", "low", "medium", "high", "xhigh", "max"];
+
+// Fields the agent may extract from a vendor page. displayName is the core
+// win: mechanical scraping never produced it, the agent reads the page's own
+// presentation ("Claude Opus 5.5" next to "claude-opus-5-5") and normalizes.
+export const EXTRACTABLE_FIELDS = [
+  "displayName",
+  "contextWindow",
+  "maxOutputTokens",
+  "capabilities.toolCalling",
+  "capabilities.vision",
+  "capabilities.thinking",
+  "supportsReasoningEffort",
+];
+
+function normalizeWhitespace(text) {
+  return String(text || "").replace(/\s+/g, " ").trim();
+}
+
+/** Verifies a quote is real and (for numbers) that the number appears in it,
+ * accepting K/M-suffixed renderings ("200K" for 204800, "1M" for 1048576). */
+export function verifyQuote({ quote, text, numericFields = {} }) {
+  const normalizedText = normalizeWhitespace(text);
+  const normalizedQuote = normalizeWhitespace(quote);
+  if (!normalizedQuote || !normalizedText.includes(normalizedQuote)) {
+    return { ok: false, reason: "quote not found in scraped text" };
+  }
+  for (const [field, value] of Object.entries(numericFields)) {
+    if (!numeric(value)) continue;
+    const variants = [
+      String(value),
+      `${Math.round(value / 1000)}K`,
+      `${Math.round(value / 1024)}K`,
+      `${Math.round(value / 1000000)}M`,
+      `${Math.round(value / 1048576)}M`,
+      `${(value / 1048576).toFixed(1).replace(/\.0$/, "")}M`,
+    ];
+    if (!variants.some((v) => normalizedQuote.includes(v))) {
+      return { ok: false, reason: `numeric value ${JSON.stringify(value)} for ${field} not found in quote` };
+    }
+  }
+  return { ok: true };
+}
+
+function numeric(value) {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function toCamelCase(key) {
+  // Models often answer in snake_case ("display_name"); accept both.
+  return String(key || "").replace(/_([a-z])/g, (_, c) => c.toUpperCase());
+}
+
+
+
+/**
+ * Runs the research agent for one vendor page. Never throws when the agent
+ * is unavailable: the pipeline degrades to official-page scraping only.
+ *
+ * @param {{
+ *   text: string,
+ *   vendor: string,
+ *   textHash?: string,
+ *   agent: import("./agent-provider.mjs").CatalogAgent | null,
+ *   warn: (msg: string) => void
+ * }} deps
+ * @returns {Promise<Record<string, object>>} canonical id -> verified fields.
+ */
+export async function extractWithAgent({ text, vendor, agent, warn }) {
+  if (!agent) {
+    warn("agent: no provider configured; skipping agent extraction");
+    return {};
+  }
+  let raw;
+  try {
+    raw = await agent.extractModelInfo({ text, vendor });
+  } catch (error) {
+    warn(`agent: extraction failed (${error.message}); falling back to scraping`);
+    return {};
+  }
+  const verified = {};
+  let dropped = 0;
+  const topQuotes = raw?.quotes ?? {};
+  for (const [rawId, fields] of Object.entries(raw?.models ?? {})) {
+    const id = canonicalModelId({ vendor, rawId });
+    if (!id || !fields || typeof fields !== "object") continue;
+    const cleaned = {};
+    let keep = true;
+    for (const [key, value] of Object.entries(fields)) {
+      const field = toCamelCase(key);
+      if (field === "quotes") continue;
+      const quotePath = `models.${rawId}.${key}`;
+      const quote = topQuotes[quotePath] ?? topQuotes[`models.${id}.${field}`] ?? fields.quotes?.[key] ?? fields.quotes?.[field];
+      if (!quote) {
+        dropped += 1;
+        keep = false;
+        warn(`agent: ${id}: missing quote for ${field}; dropped`);
+        continue;
+      }
+      const numericFields = {};
+      if (field === "contextWindow" || field === "maxOutputTokens") numericFields[field] = value;
+      const check = verifyQuote({ quote, text, numericFields });
+      if (!check.ok) {
+        dropped += 1;
+        keep = false;
+        warn(`agent: ${id}: ${field} failed verification (${check.reason}); dropped`);
+        continue;
+      }
+      if (field === "capabilities" && typeof value === "object") {
+        cleaned.capabilities = value;
+      } else if (field === "supportsReasoningEffort" && Array.isArray(value)) {
+        const valid = value.filter((l) => REASONING_EFFORT_LEVELS.includes(l));
+        if (valid.length > 0) cleaned.supportsReasoningEffort = valid;
+      } else if ((field === "contextWindow" || field === "maxOutputTokens") && numeric(value) && value > 0) {
+        cleaned[field] = Math.round(value);
+      } else if (field === "displayName") {
+        const name = String(value).replace(/\s+/g, " ").trim();
+        if (name) cleaned.displayName = name;
+      }
+    }
+    if (keep && Object.keys(cleaned).length > 0) verified[id] = cleaned;
+  }
+  if (dropped > 0) {
+    warn(`agent: dropped ${dropped} unverifiable field claim(s)`);
+  }
+  return verified;
+}

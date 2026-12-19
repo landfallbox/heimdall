@@ -1,0 +1,100 @@
+name: Catalog Refresh (model-info + pricing)
+
+on:
+  schedule:
+    - cron: "0 12 * * *"
+  workflow_dispatch:
+    inputs:
+      force_publish:
+        description: "Publish to Gists even when Gatekeeper flags yellow/red risk"
+        type: boolean
+        default: false
+      only:
+        description: "Optional comma-separated vendor list (e.g. openai,anthropic)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unified catalog refresh
+        env:
+          PRICING_GIST_ID: ${{ vars.PRICING_GIST_ID }}
+          MODEL_INFO_GIST_ID: ${{ vars.MODEL_INFO_GIST_ID }}
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+          # Agent research provider (decision #3): plug any
+          # OpenAI-compatible endpoint here; unset = deterministic-only run.
+          CATALOG_AGENT_API_KEY: ${{ secrets.CATALOG_AGENT_API_KEY }}
+          CATALOG_AGENT_BASE_URL: ${{ secrets.CATALOG_AGENT_BASE_URL }}
+          CATALOG_AGENT_MODEL: ${{ secrets.CATALOG_AGENT_MODEL }}
+        run: |
+          args=("scripts/catalog/refresh-catalog.mjs")
+          if [ "${{ inputs.force_publish }}" = "true" ]; then
+            args+=("--publish-gist" "--force-publish" "--proposal-dir" "proposals")
+          else
+            args+=("--publish-gist" "--proposal-dir" "proposals")
+          fi
+          if [ -n "${{ inputs.only }}" ]; then
+            args+=("--only" "${{ inputs.only }}")
+          fi
+          node "${args[@]}"
+
+      - name: Upload evidence & held proposals
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: catalog-refresh-artifacts
+          path: |
+            data/catalog-evidence.json
+            proposals/
+          if-no-files-found: ignore
+
+      - name: Alert notification (Issue & Email)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const p = 'proposals';
+            const held = fs.existsSync(p + '/model-info-proposal.json') || fs.existsSync(p + '/pricing-proposal.json');
+            const alert = {
+              date: new Date().toISOString().slice(0, 10),
+              runId: process.env.GITHUB_RUN_ID ?? null,
+              vendorsRequested: [],
+              riskLevel: held ? 'yellow' : 'green',
+              isSafeForAutoMerge: !held,
+              hasErrors: held,
+              publishMode: 'gist',
+              gistId: null,
+              publishedToGist: !held,
+              heldForReview: held,
+              fetchErrors: [],
+              warnings: [],
+              added: [],
+              modified: [],
+              keptRetired: [],
+              reasons: held ? ['catalog publish held for review'] : [],
+            };
+            fs.mkdirSync(p, { recursive: true });
+            fs.writeFileSync(p + '/catalog-alerts.json', JSON.stringify(alert, null, 2));
+          "
+          node scripts/pricing-refresh/notify-alerts.mjs --alert-file proposals/catalog-alerts.json
