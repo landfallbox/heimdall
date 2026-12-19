@@ -53,7 +53,7 @@ flowchart TD
 | Tier 1 | 官方 `/models` API、官方 Markdown/OpenAPI/`llms.txt`、官方定价页 | 价格与硬规格最高权重，可自动写 |
 | Tier 1b | OpenRouter `/api/v1/models`（免鉴权）、LiteLLM `model_prices_and_context_window.json`、models.dev | **仅对已有目录的模型**补全缺失元数据与 `displayName`（Phase 1 策略：新模型仍以官方页为准，防止目录膨胀；Phase 2 放开已知厂商新增）。价格不产出（路由加价/币种换算），价格自动发布仍按决策 #2 由官方页与多源一致流程处理 |
 | Tier 2 | Agent + 联网 Search（官方博客/Changelog/RSS） | URL 自愈（404 → 自动找新官方页并验 HTTP 200）、补全冷门字段、综合 `displayName` |
-| Tier 3 | 见 §6 | 仅在印证条件满足时升权 |
+| Tier 3 | 见 §6 | 仅在印证条件满足时升权；适配器已就绪（`COMMUNITY_CLAIMS_FILE`/`COMMUNITY_CLAIMS_URL`），采集器待接信源 key |
 
 ## 5. 字段级合并策略
 
@@ -86,7 +86,7 @@ flowchart TD
 ## 8. 分阶段路线
 
 1. **Phase 1（低风险见效）**：接入 OpenRouter + LiteLLM；Agent 增量回填 95 个缺失 `displayName` 与缺失硬字段；客户端零改动。
-2. **Phase 2（统一管线）**：合并两条 workflow 为统一 Catalog Refresh；Evidence Store + 别名归一化；以「页面清洗 + Agent 结构化抽取 + 引文核验 + URL 自愈」逐步替换 20 个正则解析器；补齐 `stepfun`/`sensenova` 与 97/63 漂移。
+2. **Phase 2（统一管线）**：合并两条 workflow 为统一 Catalog Refresh；Evidence Store + 别名归一化；官方页采集改为 **Agent 抽取优先、正则解析器降级为离线兜底**（生产路径不再依赖脆弱正则）；URL 自愈（404 时 Agent 寻址 + 实抓验证）；补齐 `stepfun`/`sensenova` 与 97/63 漂移（每次运行输出漂移计数与告警文件清单）。
 3. **Phase 3（智能化）**：跨源冲突仲裁摘要（Yellow/Red 附结构化对比）；`workflow_dispatch` 单模型定向补齐（`--model-id`，按厂商前缀定位归属厂商后只补该模型）；社区信源印证雷达（`community-radar.mjs`：官方账号直采信、多方独立印证且无爆料标注才采信、爆料+未标注互相印证视为噱头、其余只进 Watchlist）。
 
 ## 9. 工程避坑
