@@ -7,7 +7,7 @@
 //
 // Every source comes back as vendorScrape entries shaped for mergeModelInfo():
 //   { vendor, models: { [canonicalId]: partialModelInfo }, baselineIds }
-import { canonicalModelId, vendorKeyForSlug, baselineIdsFor } from "../catalog/aliases.mjs";
+import { canonicalModelId, vendorKeyForSlug } from "../catalog/aliases.mjs";
 
 const OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models";
 const LITELLM_JSON_URL =
@@ -79,7 +79,7 @@ export function collectOpenRouter(payload, buckets, warn) {
     if (Object.keys(capabilities).length > 0) model.capabilities = capabilities;
     bucketVendor(buckets, vendorKey, id, model);
   }
-  if (skipped > 0) warn(`openrouter: skipped ${skipped} entries without a vendor/model id`);
+  if (skipped > 0) warn(`skipped ${skipped} entries without a vendor/model id`);
 }
 
 // LiteLLM model_prices_and_context_window.json: flat map of
@@ -113,7 +113,7 @@ export function collectLiteLLM(payload, buckets, warn) {
     if (Object.keys(capabilities).length > 0) model.capabilities = capabilities;
     bucketVendor(buckets, vendorKey, id, model);
   }
-  if (skipped > 0) warn(`litellm: skipped ${skipped} entries without a provider separator`);
+  if (skipped > 0) warn(`skipped ${skipped} entries without a provider separator`);
 }
 
 /**
@@ -126,19 +126,21 @@ export function collectLiteLLM(payload, buckets, warn) {
  * @param {{ fetchText: (url: string) => Promise<string>, existing: object, warn: (msg: string) => void }} deps
  * @returns {Promise<{ vendorScrapes: Array<{ vendor: string, models: object, baselineIds: string[] }>, warnings: string[] }>}
  */
-export async function fetchAggregateSources({ fetchText, existing, warn }) {
+export async function fetchAggregateSources({ fetchText, existing, warn, only = null }) {
   const warnings = [];
+  const info = [];
   const note = (source, message) => warnings.push(`${source}: ${message}`);
+  const infoNote = (source, message) => info.push(`${source}: ${message}`);
   const buckets = new Map(); // vendorKey -> Map(canonicalId -> partial model info)
 
   try {
-    collectOpenRouter(JSON.parse(await fetchText(OPENROUTER_MODELS_URL)), buckets, (m) => note("openrouter", m));
+    collectOpenRouter(JSON.parse(await fetchText(OPENROUTER_MODELS_URL)), buckets, (m) => infoNote("openrouter", m));
   } catch (error) {
     note("openrouter", `fetch failed (${error.message}); continuing without it`);
   }
 
   try {
-    collectLiteLLM(JSON.parse(await fetchText(LITELLM_JSON_URL)), buckets, (m) => note("litellm", m));
+    collectLiteLLM(JSON.parse(await fetchText(LITELLM_JSON_URL)), buckets, (m) => infoNote("litellm", m));
   } catch (error) {
     note("litellm", `fetch failed (${error.message}); continuing without it`);
   }
@@ -146,6 +148,7 @@ export async function fetchAggregateSources({ fetchText, existing, warn }) {
   const vendorScrapes = [];
   const knownIds = new Set(Object.keys(existing.models ?? {}));
   for (const [vendorKey, models] of buckets) {
+    if (only && !only.includes(vendorKey)) continue;
     const enriched = {};
     for (const [id, model] of models) {
       if (knownIds.has(id)) enriched[id] = model;
@@ -154,9 +157,11 @@ export async function fetchAggregateSources({ fetchText, existing, warn }) {
     vendorScrapes.push({
       vendor: vendorKey,
       models: enriched,
-      baselineIds: baselineIdsFor(existing, vendorKey),
+      // Aggregates are enrichment-only: no baseline, so the circuit breaker
+      // never fires on registry data (a thin registry bucket is normal).
+      baselineIds: [],
     });
   }
 
-  return { vendorScrapes, warnings };
+  return { vendorScrapes, warnings, info };
 }

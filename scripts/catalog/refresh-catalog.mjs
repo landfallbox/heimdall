@@ -174,9 +174,11 @@ async function main() {
       fetchText: fetcher,
       existing: existingModelInfo,
       warn,
+      only: args.only,
     });
     infoScrapes.push(...aggregates.vendorScrapes);
     warnings.push(...aggregates.warnings);
+    for (const line of aggregates.info) console.log(`  info: ${line}`);
   }
 
   // Agent research on official pages (canonicalized, quote-verified).
