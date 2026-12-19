@@ -48,7 +48,9 @@ export function verifyQuote({ quote, text, numericFields = {} }) {
       `${Math.round(value / 1048576)}M`,
       `${(value / 1048576).toFixed(1).replace(/\.0$/, "")}M`,
     ];
-    if (!variants.some((v) => normalizedQuote.includes(v))) {
+    // Lowercase renderings ("8k", "1m") — pages often use them.
+    const lower = variants.map((v) => v.toLowerCase());
+    if (![...variants, ...lower].some((v) => normalizedQuote.includes(v))) {
       return { ok: false, reason: `numeric value ${JSON.stringify(value)} for ${field} not found in quote` };
     }
   }
@@ -62,6 +64,11 @@ function numeric(value) {
 function toCamelCase(key) {
   // Models often answer in snake_case ("display_name"); accept both.
   return String(key || "").replace(/_([a-z])/g, (_, c) => c.toUpperCase());
+}
+
+// Agents sometimes echo the prompt's example shape ("models/<id>"); strip it.
+function stripModelsPrefix(id) {
+  return String(id || "").replace(/^models\//i, "");
 }
 
 
@@ -105,14 +112,14 @@ export async function extractWithAgent({ text, vendor, agent, warn, timeoutMs = 
   let dropped = 0;
   const topQuotes = raw?.quotes ?? {};
   for (const [rawId, fields] of Object.entries(raw?.models ?? {})) {
-    const id = canonicalModelId({ vendor, rawId });
+    const id = canonicalModelId({ vendor, rawId: stripModelsPrefix(rawId) });
     if (!id || !fields || typeof fields !== "object") continue;
     const cleaned = {};
     let keep = true;
     for (const [key, value] of Object.entries(fields)) {
       const field = toCamelCase(key);
       if (field === "quotes") continue;
-      const quotePath = `models.${rawId}.${key}`;
+      const quotePath = `models.${stripModelsPrefix(rawId)}.${key}`;
       const quote = topQuotes[quotePath] ?? topQuotes[`models.${id}.${field}`] ?? fields.quotes?.[key] ?? fields.quotes?.[field];
       if (!quote) {
         dropped += 1;
