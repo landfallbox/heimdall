@@ -158,6 +158,18 @@ async function renderSpaPage(url) {
     try {
       const page = await browser.newPage();
       await page.goto(url, { waitUntil: "networkidle", timeout: 45000 });
+      // Dismiss consent interstitials (Google AI Studio shows a cookie banner
+      // with an "OK, got it" button before the real content).
+      await page.evaluate(() => {
+        for (const btn of document.querySelectorAll("button, a, [role=button]")) {
+          const text = (btn.textContent || "").trim().toLowerCase();
+          if (text === "ok, got it" || text === "i agree" || text === "agree") {
+            btn.click();
+            break;
+          }
+        }
+      }).catch(() => {});
+      await page.waitForTimeout(1500);
       const text = await page.evaluate(() => document.body.innerText);
       const html = await page.content();
       if (text.length > 500 || html.includes("<table")) return { text, html };
