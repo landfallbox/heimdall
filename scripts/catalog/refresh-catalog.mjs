@@ -420,8 +420,22 @@ async function main() {
     return;
   }
 
-  const infoData = validateModelInfo(infoMerged.data);
-  const pricingData = validatePricing(pricingMerged.data);
+  let infoData = null;
+  let pricingData = null;
+  try {
+    infoData = validateModelInfo(infoMerged.data);
+    pricingData = validatePricing(pricingMerged.data);
+  } catch (error) {
+    // Invalid data (e.g. an agent-extracted field failing zod) is held for
+    // human review — never crash the run, never publish invalid payloads.
+    warn(`validation failed (${error.message}); holding all changes for review`);
+    if (args.proposalDir) {
+      fs.writeFileSync(path.join(args.proposalDir, "model-info-proposal.json"), JSON.stringify(infoMerged.data, null, 2), "utf8");
+      fs.writeFileSync(path.join(args.proposalDir, "pricing-proposal.json"), JSON.stringify(pricingMerged.data, null, 2), "utf8");
+    }
+    console.log(`held for review: validation failed (alert issue created by notify-alerts.mjs)`);
+    return;
+  }
 
   if (args.publishGist) {
     const { fetchGistFile, updateGistFile } = await import("../gist-client.mjs");
