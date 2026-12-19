@@ -25,11 +25,14 @@ import {
   type ConfigInput,
   type Draft,
   type ThemeMode,
+  type UiScaleMode,
   type VendorDraft,
   getVendorModels,
 } from "./config-draft.ts";
 import { buildDraftFromPreset, type VendorPreset } from "./data/vendor-presets.ts";
 import { applyTheme, setKnownOsDark } from "./theme.ts";
+import { applyUiScale, getEffectiveUiScalePercent, setKnownUiScaleFromMain } from "./ui-scale.ts";
+import { stepUiScale } from "../../src/ui-scale.ts";
 import { useLogsController, useModelInfoCache, useNotificationsController, usePricingCache, useUpdateController, useUsageController } from "./app-controllers.ts";
 import { getDesktopApi, type DataDirState, type SaveConfigResult } from "./desktop-api.ts";
 import type { HealthState } from "./types.ts";
@@ -146,10 +149,20 @@ export default function App() {
   const [configRevision, setConfigRevision] = useState("");
   const [configChanged, setConfigChanged] = useState(false);
   const [dataDirState, setDataDirState] = useState<DataDirState | null>(null);
+  const [effectiveUiScalePercent, setEffectiveUiScalePercent] = useState<number>(() => getEffectiveUiScalePercent());
   const syncHashFromUrlRef = useRef<() => void>(() => {});
   const pendingDiscardActionRef = useRef<(() => void) | null>(null);
   const vendorModelsRequestRef = useRef(0);
   const vendorModelsSourceKeyRef = useRef("");
+  const persistedDraftRef = useRef<Draft>(defaultDraft);
+  const configRevisionRef = useRef("");
+  const appSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const uiScaleSaveTimerRef = useRef<number | null>(null);
+  const uiScaleApplySeqRef = useRef(0);
+  const uiScaleStateRef = useRef<{ mode: UiScaleMode; effectivePercent: number }>({
+    mode: "auto",
+    effectivePercent: getEffectiveUiScalePercent(),
+  });
 
   const notify = useCallback((message: string, kind: "info" | "error" = "info") => {
     if (!message) {
@@ -288,6 +301,43 @@ export default function App() {
     return typeof unsubscribe === "function" ? unsubscribe : undefined;
   }, []);
 
+  function syncUiScaleState(mode: UiScaleMode, effectivePercent: number) {
+    uiScaleStateRef.current = { mode, effectivePercent };
+    setEffectiveUiScalePercent(effectivePercent);
+  }
+
+  function pushUiScaleToMain(mode: UiScaleMode) {
+    const seq = ++uiScaleApplySeqRef.current;
+    void getDesktopApi()
+      .setUiScale?.(mode)
+      .then((response) => {
+        if (seq !== uiScaleApplySeqRef.current || !response) return;
+        const synced = setKnownUiScaleFromMain(mode, response.effectivePercent);
+        syncUiScaleState(mode, synced);
+      })
+      .catch(() => {});
+  }
+
+  useEffect(() => {
+    const api = getDesktopApi();
+    const unsubscribe = api.onUiScaleChange?.(({ mode, effectivePercent }) => {
+      if (uiScaleStateRef.current.mode !== "auto" || mode !== "auto") {
+        return;
+      }
+      syncUiScaleState(mode, setKnownUiScaleFromMain(mode, effectivePercent));
+    });
+    void api
+      .getUiScale?.()
+      .then(({ mode, effectivePercent }) => {
+        if (uiScaleStateRef.current.mode === "auto" && mode === "auto") {
+          syncUiScaleState(mode, setKnownUiScaleFromMain(mode, effectivePercent));
+        }
+      })
+      .catch(() => {});
+
+    return typeof unsubscribe === "function" ? unsubscribe : undefined;
+  }, []);
+
   useEffect(() => {
     if (page === "inspector") {
       void run("logs", refreshLogs);
@@ -327,15 +377,35 @@ export default function App() {
   async function loadState({ toastMessage = "", keepPage }: { toastMessage?: string; keepPage?: Page } = {}) {
     let configLoaded = false;
     setBusy("load");
+    if (uiScaleSaveTimerRef.current !== null) {
+      window.clearTimeout(uiScaleSaveTimerRef.current);
+      uiScaleSaveTimerRef.current = null;
+    }
     try {
       const state = await getDesktopApi().loadConfig();
       setAppName(state.appName || defaultAppName);
       setAppVersion(state.appVersion || "");
       const loadedDraft = toDraft(state.config as ConfigInput);
-      setConfigRevision(state.revision || "");
+      const nextRevision = state.revision || "";
+      configRevisionRef.current = nextRevision;
+      persistedDraftRef.current = loadedDraft;
+      setConfigRevision(nextRevision);
       setDraft(loadedDraft);
       setPersistedDraft(loadedDraft);
       applyTheme(loadedDraft.app.theme);
+      const initialEffectiveScale = applyUiScale(loadedDraft.app.uiScale);
+      syncUiScaleState(loadedDraft.app.uiScale, initialEffectiveScale);
+      try {
+        const scaleResult = await getDesktopApi().setUiScale?.(loadedDraft.app.uiScale);
+        if (scaleResult) {
+          syncUiScaleState(
+            loadedDraft.app.uiScale,
+            setKnownUiScaleFromMain(loadedDraft.app.uiScale, scaleResult.effectivePercent),
+          );
+        }
+      } catch {
+        // Ignore when running against partial mocks.
+      }
       setRestartRequired(false);
       setConfigChanged(false);
       configLoaded = true;
@@ -532,16 +602,27 @@ export default function App() {
   }
 
   async function writeConfig(nextDraft: Draft) {
-    const result = await getDesktopApi().saveConfig({
-      config: toConfig(nextDraft),
-      revision: configRevision,
+    const task = appSaveQueueRef.current.then(async () => {
+      const result = await getDesktopApi().saveConfig({
+        config: toConfig({
+          ...nextDraft,
+          app: persistedDraftRef.current.app,
+        }),
+        revision: configRevisionRef.current || configRevision,
+      });
+      const savedDraft = toDraft(result.config as ConfigInput);
+      const nextRevision = result.revision || "";
+      configRevisionRef.current = nextRevision;
+      persistedDraftRef.current = savedDraft;
+      setConfigRevision(nextRevision);
+      setPersistedDraft(savedDraft);
+      setRestartRequired(result.restartRequired === true || Boolean(result.reloadError));
+      setConfigChanged(false);
+      return { savedDraft, saveResult: result };
     });
-    const savedDraft = toDraft(result.config as ConfigInput);
-    setConfigRevision(result.revision || "");
-    setPersistedDraft(savedDraft);
-    setRestartRequired(result.restartRequired === true || Boolean(result.reloadError));
-    setConfigChanged(false);
-    return { savedDraft, saveResult: result };
+
+    appSaveQueueRef.current = task.then(() => undefined, () => undefined);
+    return task;
   }
 
   async function saveRouter() {
@@ -570,8 +651,180 @@ export default function App() {
     }));
   }
 
-  async function setAppSetting(field: "closeBehavior" | "startAtLogin" | "syncVsCodeModels" | "theme", value: CloseBehavior | boolean | ThemeMode) {
-    if (busy === "saveApp" || value === persistedDraft.app[field]) {
+  function enqueueAppSave(
+    patch: Partial<Draft["app"]>,
+    { onErrorRollback }: { onErrorRollback?: (persistedApp: Draft["app"]) => void } = {},
+  ): Promise<void> {
+    const task = appSaveQueueRef.current.then(async () => {
+      const baseDraft = persistedDraftRef.current;
+      const nextApp = { ...baseDraft.app, ...patch };
+      const unchanged = (Object.keys(patch) as Array<keyof Draft["app"]>).every(
+        (key) => nextApp[key] === baseDraft.app[key],
+      );
+      if (unchanged) {
+        return;
+      }
+
+      try {
+        const result = await getDesktopApi().saveConfig({
+          config: toConfig({
+            ...baseDraft,
+            app: nextApp,
+          }),
+          revision: configRevisionRef.current,
+        });
+        const savedDraft = toDraft(result.config as ConfigInput);
+        const nextRevision = result.revision || "";
+        configRevisionRef.current = nextRevision;
+        persistedDraftRef.current = savedDraft;
+        setConfigRevision(nextRevision);
+        setPersistedDraft(savedDraft);
+        setDraft((current) => ({
+          ...current,
+          app: {
+            ...savedDraft.app,
+            // Preserve newer optimistic uiScale if user kept zooming while save was in flight.
+            uiScale: uiScaleSaveTimerRef.current !== null ? uiScaleStateRef.current.mode : savedDraft.app.uiScale,
+          },
+        }));
+        setConfigChanged(false);
+        if (patch.theme !== undefined) {
+          void getDesktopApi().setTheme(savedDraft.app.theme);
+        }
+        if (patch.syncVsCodeModels === true) {
+          notify(vsCodeSyncToast(result.vsCodeSync));
+        }
+      } catch (error) {
+        onErrorRollback?.(persistedDraftRef.current.app);
+        throw error;
+      }
+    });
+
+    appSaveQueueRef.current = task.catch(() => {});
+    return task;
+  }
+
+  function rollbackUiScaleTo(persistedScale: UiScaleMode) {
+    syncUiScaleState(persistedScale, applyUiScale(persistedScale));
+    setDraft((current) => ({ ...current, app: { ...current.app, uiScale: persistedScale } }));
+    pushUiScaleToMain(persistedScale);
+  }
+
+  async function applyUiScaleSelection(nextMode: UiScaleMode, { debounceSave }: { debounceSave: boolean }) {
+    if (uiScaleSaveTimerRef.current !== null) {
+      window.clearTimeout(uiScaleSaveTimerRef.current);
+      uiScaleSaveTimerRef.current = null;
+    }
+
+    syncUiScaleState(nextMode, applyUiScale(nextMode));
+    setDraft((current) => ({ ...current, app: { ...current.app, uiScale: nextMode } }));
+    pushUiScaleToMain(nextMode);
+
+    const persistScale = () =>
+      enqueueAppSave(
+        { uiScale: uiScaleStateRef.current.mode },
+        { onErrorRollback: (persistedApp) => rollbackUiScaleTo(persistedApp.uiScale) },
+      );
+
+    if (debounceSave) {
+      uiScaleSaveTimerRef.current = window.setTimeout(() => {
+        uiScaleSaveTimerRef.current = null;
+        void persistScale().catch((error) => {
+          console.error("[App uiScaleSave] failed:", error);
+          notify(formatUserErrorMessage(error), "error");
+        });
+      }, 350);
+      return;
+    }
+
+    await run("saveApp", persistScale);
+  }
+
+  useEffect(() => {
+    const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform);
+    const hasPrimaryModifier = (event: { ctrlKey: boolean; metaKey: boolean; altKey: boolean }) =>
+      !event.altKey && (isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
+
+    let wheelDeltaAccum = 0;
+    let lastWheelStepAt = 0;
+
+    const triggerStep = (direction: "in" | "out" | "reset") => {
+      const nextMode = stepUiScale(
+        uiScaleStateRef.current.mode,
+        uiScaleStateRef.current.effectivePercent,
+        direction,
+      );
+      if (nextMode === uiScaleStateRef.current.mode) {
+        return;
+      }
+      void applyUiScaleSelection(nextMode, { debounceSave: true });
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || !hasPrimaryModifier(event)) {
+        return;
+      }
+      if (event.key === "+" || event.key === "=" || event.code === "Equal" || event.code === "NumpadAdd") {
+        event.preventDefault();
+        triggerStep("in");
+      } else if (event.key === "-" || event.key === "_" || event.code === "Minus" || event.code === "NumpadSubtract") {
+        event.preventDefault();
+        triggerStep("out");
+      } else if ((!event.shiftKey && (event.key === "0" || event.code === "Digit0")) || event.code === "Numpad0") {
+        event.preventDefault();
+        triggerStep("reset");
+      }
+    };
+
+    const onWheel = (event: WheelEvent) => {
+      if (!hasPrimaryModifier(event) || event.deltaY === 0) {
+        return;
+      }
+      event.preventDefault();
+      if ((wheelDeltaAccum > 0 && event.deltaY < 0) || (wheelDeltaAccum < 0 && event.deltaY > 0)) {
+        wheelDeltaAccum = 0;
+      }
+      wheelDeltaAccum += event.deltaY;
+      if (Math.abs(wheelDeltaAccum) < 40) {
+        return;
+      }
+      const now = Date.now();
+      if (now - lastWheelStepAt < 120) {
+        wheelDeltaAccum = 0;
+        return;
+      }
+      const direction = wheelDeltaAccum < 0 ? "in" : "out";
+      wheelDeltaAccum = 0;
+      lastWheelStepAt = now;
+      triggerStep(direction);
+    };
+
+    window.addEventListener("keydown", onKeyDown, { capture: true });
+    window.addEventListener("wheel", onWheel, { passive: false, capture: true });
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, { capture: true });
+      window.removeEventListener("wheel", onWheel, { capture: true });
+      if (uiScaleSaveTimerRef.current !== null) {
+        window.clearTimeout(uiScaleSaveTimerRef.current);
+        uiScaleSaveTimerRef.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function setAppSetting(
+    field: "closeBehavior" | "startAtLogin" | "syncVsCodeModels" | "theme" | "uiScale",
+    value: CloseBehavior | boolean | ThemeMode | UiScaleMode,
+  ) {
+    if (field === "uiScale") {
+      if (busy === "saveApp" || (value === persistedDraftRef.current.app.uiScale && uiScaleSaveTimerRef.current === null)) {
+        return;
+      }
+      await applyUiScaleSelection(value as UiScaleMode, { debounceSave: false });
+      return;
+    }
+
+    if (busy === "saveApp" || value === persistedDraftRef.current.app[field]) {
       return;
     }
 
@@ -579,35 +832,28 @@ export default function App() {
       applyTheme(value as ThemeMode);
     }
 
-    await run("saveApp", async () => {
-      let result;
-      try {
-        result = await getDesktopApi().saveConfig({
-          config: toConfig({
-            ...persistedDraft,
-            app: { ...persistedDraft.app, [field]: value },
-          }),
-          revision: configRevision,
-        });
-      } catch (error) {
-        // 保存失败（如 revision 过期）时回滚主题，避免渲染进程与持久化/外壳不一致。
-        if (field === "theme") {
-          applyTheme(persistedDraft.app.theme);
-        }
-        throw error;
+    const patch: Partial<Draft["app"]> = { [field]: value };
+    if (uiScaleSaveTimerRef.current !== null) {
+      window.clearTimeout(uiScaleSaveTimerRef.current);
+      uiScaleSaveTimerRef.current = null;
+      if (uiScaleStateRef.current.mode !== persistedDraftRef.current.app.uiScale) {
+        patch.uiScale = uiScaleStateRef.current.mode;
       }
-      const savedDraft = toDraft(result.config as ConfigInput);
-      setConfigRevision(result.revision || "");
-      setPersistedDraft(savedDraft);
-      setDraft((current) => ({ ...current, app: savedDraft.app }));
-      setConfigChanged(false);
-      if (field === "theme") {
-        void getDesktopApi().setTheme(value as ThemeMode);
-      }
-      if (field === "syncVsCodeModels" && value === true) {
-        notify(vsCodeSyncToast(result.vsCodeSync));
-      }
-    });
+    }
+
+    await run("saveApp", () =>
+      enqueueAppSave(patch, {
+        onErrorRollback: (persistedApp) => {
+          // 保存失败（如 revision 过期）时回滚主题，避免渲染进程与持久化/外壳不一致。
+          if (field === "theme") {
+            applyTheme(persistedApp.theme);
+          }
+          if (patch.uiScale !== undefined) {
+            rollbackUiScaleTo(persistedApp.uiScale);
+          }
+        },
+      }),
+    );
   }
 
   async function syncVsCodeModelsNow() {
@@ -1122,7 +1368,7 @@ export default function App() {
 
   return (
     <TooltipProvider delayDuration={200}>
-    <div className="app-shell flex h-screen flex-col overflow-hidden">
+    <div className="app-shell flex h-full flex-col overflow-hidden">
       <SchemeBTopChrome
         appName={appName}
         appVersion={appVersion}
@@ -1150,7 +1396,7 @@ export default function App() {
           className={
             page === "inspector" || page === "upstreams"
               ? "flex min-h-0 flex-1 flex-col overflow-hidden"
-              : "flex-1 overflow-y-auto"
+              : "flex-1 overflow-auto"
           }
         >
           <AnimatePresence mode="wait">
@@ -1243,6 +1489,7 @@ export default function App() {
               {page === "application" && (
                 <AppSettingsPage
                   app={draft.app}
+                  effectiveUiScalePercent={effectiveUiScalePercent}
                   appVersion={appVersion}
                   updateState={updateState}
                   updateBusy={updateBusy}

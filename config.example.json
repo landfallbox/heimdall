@@ -2,7 +2,8 @@
   "app": {
     "closeBehavior": "tray",
     "startAtLogin": false,
-    "theme": "system"
+    "theme": "system",
+    "uiScale": "auto"
   },
   "router": {
     "host": "127.0.0.1",

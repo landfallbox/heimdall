@@ -366,118 +366,122 @@ export function LogsPage({
         <div className="flex min-h-0 flex-1 gap-4">
           {/* 左侧日志流列表 */}
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[14px] border border-border bg-card shadow-card">
-            <div
-              className={cn(
-                TABLE_GRID_COLS,
-                "shrink-0 border-b border-border/70 bg-surface-recessed px-4 py-2.5 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase select-none",
-              )}
-            >
-              <span className="text-left">Time</span>
-              <span className="text-center">Level</span>
-              <span className="text-left">Event</span>
-              <span className="text-left">Vendor</span>
-              <span className="text-left">Model</span>
-              <span className="text-center">Status</span>
-              <span className="text-right">Latency</span>
-            </div>
-
-            <div ref={listRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto" onScroll={handleScroll}>
-              {logs.hasMore && (
+            <div className="flex min-h-0 flex-1 flex-col overflow-x-auto">
+              <div className="flex min-h-0 min-w-[680px] flex-1 flex-col">
                 <div
                   className={cn(
-                    "border-b border-border/50 bg-surface-recessed/50 py-2 text-center text-[11px] text-muted-foreground",
-                    busy === "olderLogs" && "animate-pulse",
+                    TABLE_GRID_COLS,
+                    "shrink-0 border-b border-border/70 bg-surface-recessed px-4 py-2.5 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase select-none",
                   )}
                 >
-                  {busy === "olderLogs" ? "Loading older entries…" : "Scroll up for older entries"}
+                  <span className="text-left">Time</span>
+                  <span className="text-center">Level</span>
+                  <span className="text-left">Event</span>
+                  <span className="text-left">Vendor</span>
+                  <span className="text-left">Model</span>
+                  <span className="text-center">Status</span>
+                  <span className="text-right">Latency</span>
                 </div>
-              )}
-              {rows.map((row) => {
-                const accent = levelAccent(row.level);
-                const selected = row.id === selectedId;
-                return (
-                  <div
-                    key={row.id}
-                    role="button"
-                    tabIndex={0}
-                    aria-selected={selected}
-                    onClick={() => setSelectedId((curr) => (curr === row.id ? null : row.id))}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        setSelectedId((curr) => (curr === row.id ? null : row.id));
-                      }
-                    }}
-                    className={cn(
-                      TABLE_GRID_COLS,
-                      "min-h-[40px] cursor-pointer border-b border-border/40 px-4 py-2 font-mono text-[12px] transition-colors outline-none last:border-b-0",
-                      accent.row,
-                      selected && "!border-l-primary !bg-accent/70",
-                    )}
-                  >
-                    <time className="text-left font-mono text-[11px] tabular-nums text-muted-foreground">
-                      {formatLogTime(row.time) || "—"}
-                    </time>
 
-                    <div className="flex justify-center">
-                      <span
+                <div ref={listRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto" onScroll={handleScroll}>
+                  {logs.hasMore && (
+                    <div
+                      className={cn(
+                        "border-b border-border/50 bg-surface-recessed/50 py-2 text-center text-[11px] text-muted-foreground",
+                        busy === "olderLogs" && "animate-pulse",
+                      )}
+                    >
+                      {busy === "olderLogs" ? "Loading older entries…" : "Scroll up for older entries"}
+                    </div>
+                  )}
+                  {rows.map((row) => {
+                    const accent = levelAccent(row.level);
+                    const selected = row.id === selectedId;
+                    return (
+                      <div
+                        key={row.id}
+                        role="button"
+                        tabIndex={0}
+                        aria-selected={selected}
+                        onClick={() => setSelectedId((curr) => (curr === row.id ? null : row.id))}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setSelectedId((curr) => (curr === row.id ? null : row.id));
+                          }
+                        }}
                         className={cn(
-                          "flex h-[18px] w-[38px] items-center justify-center rounded-full border font-mono text-[10px] font-bold tracking-wider",
-                          accent.badge,
+                          TABLE_GRID_COLS,
+                          "min-h-[40px] cursor-pointer border-b border-border/40 px-4 py-2 font-mono text-[12px] transition-colors outline-none last:border-b-0",
+                          accent.row,
+                          selected && "!border-l-primary !bg-accent/70",
                         )}
                       >
-                        {accent.text}
-                      </span>
-                    </div>
+                        <time className="text-left font-mono text-[11px] tabular-nums text-muted-foreground">
+                          {formatLogTime(row.time) || "—"}
+                        </time>
 
-                    <div className="flex min-w-0 items-center overflow-hidden text-left">
-                      <span
-                        className="truncate text-[12px] font-semibold text-foreground"
-                        title={row.message || row.event}
-                      >
-                        {row.event}
-                      </span>
-                    </div>
+                        <div className="flex justify-center">
+                          <span
+                            className={cn(
+                              "flex h-[18px] w-[38px] items-center justify-center rounded-full border font-mono text-[10px] font-bold tracking-wider",
+                              accent.badge,
+                            )}
+                          >
+                            {accent.text}
+                          </span>
+                        </div>
 
-                    <div className="flex items-center overflow-hidden text-left">
-                      {row.vendor ? (
-                        <span
-                          className="inline-block max-w-full truncate rounded-full border border-border/60 bg-surface-recessed px-2 py-0.5 text-[10.5px] text-muted-foreground"
-                          title={`Vendor: ${row.vendor}`}
-                        >
-                          {row.vendor}
-                        </span>
-                      ) : (
-                        <span className="text-[11px] text-muted-foreground/35">—</span>
-                      )}
-                    </div>
+                        <div className="flex min-w-0 items-center overflow-hidden text-left">
+                          <span
+                            className="truncate text-[12px] font-semibold text-foreground"
+                            title={row.message || row.event}
+                          >
+                            {row.event}
+                          </span>
+                        </div>
 
-                    <div className="flex items-center overflow-hidden text-left">
-                      {row.model ? (
-                        <span className="inline-block max-w-full truncate font-mono text-[11px] text-foreground/85" title={`Model: ${row.model}`}>
-                          {row.model}
-                        </span>
-                      ) : (
-                        <span className="text-[11px] text-muted-foreground/35">—</span>
-                      )}
-                    </div>
+                        <div className="flex items-center overflow-hidden text-left">
+                          {row.vendor ? (
+                            <span
+                              className="inline-block max-w-full truncate rounded-full border border-border/60 bg-surface-recessed px-2 py-0.5 text-[10.5px] text-muted-foreground"
+                              title={`Vendor: ${row.vendor}`}
+                            >
+                              {row.vendor}
+                            </span>
+                          ) : (
+                            <span className="text-[11px] text-muted-foreground/35">—</span>
+                          )}
+                        </div>
 
-                    <div className="flex justify-center font-mono text-[11px]">
-                      {row.statusCode !== undefined ? (
-                        <span className={cn("rounded-full px-2 py-px font-semibold tabular-nums", statusTone(row.statusCode))}>
-                          {row.statusCode}
-                        </span>
-                      ) : (
-                        <span className="text-muted-foreground/35">—</span>
-                      )}
-                    </div>
+                        <div className="flex items-center overflow-hidden text-left">
+                          {row.model ? (
+                            <span className="inline-block max-w-full truncate font-mono text-[11px] text-foreground/85" title={`Model: ${row.model}`}>
+                              {row.model}
+                            </span>
+                          ) : (
+                            <span className="text-[11px] text-muted-foreground/35">—</span>
+                          )}
+                        </div>
 
-                    <div className="text-right font-mono text-[11px] tabular-nums text-muted-foreground">
-                      {row.elapsedMs !== undefined ? `${row.elapsedMs}ms` : "—"}
-                    </div>
-                  </div>
-                );
-              })}
+                        <div className="flex justify-center font-mono text-[11px]">
+                          {row.statusCode !== undefined ? (
+                            <span className={cn("rounded-full px-2 py-px font-semibold tabular-nums", statusTone(row.statusCode))}>
+                              {row.statusCode}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground/35">—</span>
+                          )}
+                        </div>
+
+                        <div className="text-right font-mono text-[11px] tabular-nums text-muted-foreground">
+                          {row.elapsedMs !== undefined ? `${row.elapsedMs}ms` : "—"}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
             {!stuck && newCount > 0 && (
@@ -500,7 +504,7 @@ export function LogsPage({
           {selectedRow && (
             <aside
               aria-label="Log entry inspector"
-              className="flex w-[356px] shrink-0 flex-col overflow-hidden rounded-[14px] border border-border bg-card shadow-card"
+              className="flex w-[310px] shrink-0 flex-col overflow-hidden rounded-[14px] border border-border bg-card shadow-card xl:w-[356px]"
             >
               <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-surface-recessed px-3.5 py-2.5">
                 <div className="flex min-w-0 items-center gap-2">

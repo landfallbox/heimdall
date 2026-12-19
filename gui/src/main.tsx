@@ -3,9 +3,11 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import { initTheme, readInitialOsDarkFromUrl, readInitialThemeFromUrl } from "./theme.ts";
+import { initUiScale, readInitialEffectiveScaleFromUrl, readInitialUiScaleFromUrl } from "./ui-scale.ts";
 import "./index.css";
 
 initTheme(readInitialThemeFromUrl(), readInitialOsDarkFromUrl());
+initUiScale(readInitialUiScaleFromUrl(), readInitialEffectiveScaleFromUrl());
 
 // Electron 环境（preload 注入了 __heimdallPreload 标记）启用无边框外壳样式：
 // 半透明底壳、系统材质透出、窗口拖拽区。浏览器中保持普通页面布局。
