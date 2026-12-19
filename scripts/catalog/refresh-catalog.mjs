@@ -148,10 +148,30 @@ async function healOfficialUrl({ vendor, url, agent, fetcher, warn }) {
   }
 }
 
+/** Renders a JS-heavy (SPA) page with headless Chromium so regex/agent extraction
+ * sees real content. Returns null when Playwright is unavailable.
+ */
+async function renderSpaPage(url) {
+  try {
+    const { chromium } = await import("playwright");
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const page = await browser.newPage();
+      await page.goto(url, { waitUntil: "networkidle", timeout: 45000 });
+      const text = await page.evaluate(() => document.body.innerText);
+      return text.length > 500 ? text : null;
+    } finally {
+      await browser.close();
+    }
+  } catch (error) {
+    return null;
+  }
+}
+
 /** Collects one vendor page per vendor: agent extraction when available
  * (primary), regex parser fallback (offline / agent-unavailable), evidence
  * recording either way, and URL self-heal on 404. */
-async function collectModelInfoVendors(vendorMap, existing, fetcher, agent, warn, evidence, now, errors) {
+async function collectModelInfoVendors(vendorMap, existing, fetcher, agent, warn, evidence, now, errors, fromFile) {
   const scrapes = [];
   for (const [vendor, url] of Object.entries(vendorMap)) {
     let content = null;
@@ -188,6 +208,25 @@ async function collectModelInfoVendors(vendorMap, existing, fetcher, agent, warn
         } catch (error) {
           warn(`${vendor}: parse failed (${error.message})`);
           errors.push(`${vendor}: parse failed (${error.message})`);
+        }
+      }
+      // SPA pages (JS-rendered, e.g. Google's AI Studio) return shells to both
+      // agent and regex: render once with headless Chromium, then re-extract.
+      if (Object.keys(models).length === 0 && !fromFile) {
+        const rendered = await renderSpaPage(url);
+        if (rendered) {
+          warn(`${vendor}: page is JS-rendered; re-extracted via headless Chromium`);
+          if (agent) {
+            const extracted = await extractWithAgent({ text: rendered, vendor, agent, warn });
+            models = Object.keys(extracted).length > 0 ? extracted : {};
+          }
+          if (Object.keys(models).length === 0 && parser?.parse) {
+            try {
+              models = (await parser.parse(rendered, { fetchText: fetcher, warn, listUrl: url })) ?? {};
+            } catch (error) {
+              warn(`${vendor}: rendered parse failed (${error.message})`);
+            }
+          }
         }
       }
     }
@@ -278,7 +317,7 @@ async function main() {
   let infoScrapes = [];
   const fetchErrors = [];
   if (!args.fromFile) {
-    infoScrapes.push(...await collectModelInfoVendors(infoVendors, existingModelInfo, fetcher, agent, warn, evidence, now, fetchErrors));
+    infoScrapes.push(...await collectModelInfoVendors(infoVendors, existingModelInfo, fetcher, agent, warn, evidence, now, fetchErrors, args.fromFile));
     const aggregates = await fetchAggregateSources({
       fetchText: fetcher,
       existing: existingModelInfo,
