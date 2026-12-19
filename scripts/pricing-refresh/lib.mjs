@@ -571,9 +571,9 @@ export function evaluatePricingRisk({
     isRed = true;
     reasons.push(`${fetchErrors.length} fetch/parse error(s) occurred`);
   }
-  if (warnings.some((w) => /skipped vendor entirely|model count dropped/i.test(w))) {
+  if (warnings.some((w) => /skipped vendor entirely/i.test(w))) {
     isRed = true;
-    reasons.push("Circuit breaker triggered (vendor skipped or model count dropped)");
+    reasons.push("Circuit breaker triggered (vendor skipped: no models parsed)");
   }
   if (warnings.some((w) => /flood risk/i.test(w))) {
     isRed = true;
@@ -584,14 +584,21 @@ export function evaluatePricingRisk({
     reasons.push("Price sanity check failed");
   }
 
-  // Historical models intentionally retained in pricing.json always emit an
-  // informational "keeping retired models" warning; do not hold auto-publish for it.
-  const blockingWarnings = warnings.filter((w) => !/: keeping retired models:/i.test(w));
+  // Information-class warnings (retired models retained, noisy ids filtered,
+  // registry format noise) go to the report but never hold auto-publish.
+  const INFORMATIONAL =
+    /: keeping retired models:|rejected invalid or noisy model id|skipped \d+ entries|aggregate sources proposed/i;
+  const blockingWarnings = warnings.filter((w) => !INFORMATIONAL.test(w));
 
   // Yellow light conditions:
   if (priceDeltaAnomalies.length > 0 || warnings.some((w) => /price delta on/i.test(w))) {
     isYellow = true;
     reasons.push(`Price mutation anomaly detected (>50% delta on ${priceDeltaAnomalies.length} field(s))`);
+  }
+  // Model count dropped is a partial merge (safe by design): yellow, not red.
+  if (blockingWarnings.some((w) => /model count dropped/i.test(w))) {
+    isYellow = true;
+    reasons.push("Model count dropped (partial merge applied; missing models left unretired)");
   }
   if (blockingWarnings.length > 0) {
     isYellow = true;

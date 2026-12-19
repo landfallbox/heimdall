@@ -437,6 +437,21 @@ function baseData(): {
   assert.equal(greenRetiredOnly.riskLevel, "green");
   assert.equal(greenRetiredOnly.isSafeForAutoMerge, true);
 
+  // Green light: information-class warnings (noisy ids, registry noise) alone
+  // do not hold auto-publish either.
+  const greenInformational = evaluatePricingRisk({
+    warnings: [
+      "openai: rejected invalid or noisy model id \"gpt-4o@2024\"",
+      "litellm: skipped 120 entries without a provider separator",
+    ],
+    fetchErrors: [],
+    added: [],
+    modified: [],
+    priceDeltaAnomalies: [],
+  });
+  assert.equal(greenInformational.riskLevel, "green");
+  assert.equal(greenInformational.isSafeForAutoMerge, true);
+
   // Yellow light: warnings present
   const yellowWarn = evaluatePricingRisk({
     warnings: ["some minor warning"],

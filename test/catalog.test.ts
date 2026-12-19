@@ -111,7 +111,7 @@ import { mockCatalogAgent } from "../scripts/catalog/agent-provider.mjs";
     },
   }));
   const warnings: string[] = [];
-  const extracted = await extractWithAgent({ text, vendor: "anthropic", agent, warn: (m) => warnings.push(m) });
+  const extracted = await extractWithAgent({ text, vendor: "anthropic", agent, warn: (m: string) => warnings.push(m) });
   const models = extracted as Record<string, any>;
   assert.deepEqual(Object.keys(models).sort(), ["claude-opus-5-5", "claude-sonnet-5-5"]);
   assert.equal(models["claude-opus-5-5"].displayName, "Claude Opus 5.5");
@@ -134,7 +134,7 @@ import { mockCatalogAgent } from "../scripts/catalog/agent-provider.mjs";
     },
   }));
   const warnings: string[] = [];
-  const extracted = await extractWithAgent({ text, vendor: "anthropic", agent, warn: (m) => warnings.push(m) });
+  const extracted = await extractWithAgent({ text, vendor: "anthropic", agent, warn: (m: string) => warnings.push(m) });
   assert.deepEqual(Object.keys(extracted), []);
   assert.equal(warnings.length, 3);
   assert.ok(warnings.some((w) => w.includes("contextWindow failed verification")));
@@ -157,12 +157,22 @@ import { mockCatalogAgent } from "../scripts/catalog/agent-provider.mjs";
     },
   }));
   const warnings: string[] = [];
-  const extracted = await extractWithAgent({ text, vendor: "anthropic", agent, warn: (m) => warnings.push(m) });
+  const extracted = await extractWithAgent({ text, vendor: "anthropic", agent, warn: (m: string) => warnings.push(m) });
   const models = extracted as Record<string, any>;
   assert.deepEqual(Object.keys(models), ["claude-sonnet-5-5"]);
   assert.equal(models["claude-sonnet-5-5"].displayName, "Claude Sonnet 5.5");
   assert.equal(models["claude-sonnet-5-5"].contextWindow, 1000000);
   assert.equal(warnings.length, 0);
+}
+
+{
+  // A hung agent call times out instead of blocking the pipeline forever.
+  const text = "# Models\n\nclaude-opus-5-5 — Claude Opus 5.5.\n";
+  const agent = mockCatalogAgent(() => new Promise(() => {}));
+  const warnings: string[] = [];
+  const extracted = await extractWithAgent({ text, vendor: "anthropic", agent, warn: (m: string) => warnings.push(m), timeoutMs: 500 });
+  assert.deepEqual(extracted, {});
+  assert.match(warnings[0], /timed out/);
 }
 
 {
@@ -172,7 +182,7 @@ import { mockCatalogAgent } from "../scripts/catalog/agent-provider.mjs";
     text: "anything",
     vendor: "anthropic",
     agent: null,
-    warn: (m) => warnings.push(m),
+    warn: (m: string) => warnings.push(m),
   });
   assert.deepEqual(extracted, {});
   assert.match(warnings[0], /no provider configured/);

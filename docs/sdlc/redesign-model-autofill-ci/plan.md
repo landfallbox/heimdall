@@ -30,6 +30,7 @@
 8. `scripts/catalog/`（新增，已落地）：`aliases.mjs`（别名归一化）、`evidence-store.mjs`（证据账本）、`agent-research.mjs`（Agent 抽取 + 引文核验）、`agent-provider.mjs`（服务商抽象，环境变量注入，未配置即跳过）、`refresh-catalog.mjs`（统一编排：官方页 + 聚合源 + Agent → 合并 → 风控 → 直推 Gist 或落盘）。
 9. 逐步退役 `scripts/*/parsers/`：现有正则解析器保留为 Tier 1 官方页抽取器，Agent 抽取器并行运行（`--agent off` 可关）；待某厂商 Agent 抽取稳定后逐个切换。
 10. 补齐 `stepfun`、`sensenova` 进统一管线（pricing 侧已含 11 家）；处理 97/63 条目录漂移（refresh-catalog 已统一采集，漂移清单在 evidence store 留痕）。
+11. 告警误报 review（2026-12-19）：风控判定区分信息类/风险类警告，移除“任何警告即黄色”兜底；dropped 严重级别两域统一为黄色。真实全量 dry-run 验证 GREEN。
 
 ### Phase 3（智能化）
 

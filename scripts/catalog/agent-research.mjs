@@ -79,14 +79,24 @@ function toCamelCase(key) {
  * }} deps
  * @returns {Promise<Record<string, object>>} canonical id -> verified fields.
  */
-export async function extractWithAgent({ text, vendor, agent, warn }) {
+function withTimeout(promise, ms, message) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    promise.then(
+      (value) => { clearTimeout(timer); resolve(value); },
+      (error) => { clearTimeout(timer); reject(error); },
+    );
+  });
+}
+
+export async function extractWithAgent({ text, vendor, agent, warn, timeoutMs = 120000 }) {
   if (!agent) {
     warn("agent: no provider configured; skipping agent extraction");
     return {};
   }
   let raw;
   try {
-    raw = await agent.extractModelInfo({ text, vendor });
+    raw = await withTimeout(agent.extractModelInfo({ text, vendor }), timeoutMs, `agent extraction timed out after ${Math.round(timeoutMs / 1000)}s`);
   } catch (error) {
     warn(`agent: extraction failed (${error.message}); falling back to scraping`);
     return {};
