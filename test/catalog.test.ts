@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   canonicalModelId,
   vendorKeyForSlug,
@@ -16,6 +19,7 @@ import {
   extractWithAgent,
 } from "../scripts/catalog/agent-research.mjs";
 import { mockCatalogAgent } from "../scripts/catalog/agent-provider.mjs";
+import { evaluateCommunityClaims } from "../scripts/catalog/community-radar.mjs";
 
 // --- alias normalization ---
 {
@@ -186,4 +190,59 @@ import { mockCatalogAgent } from "../scripts/catalog/agent-provider.mjs";
   });
   assert.deepEqual(extracted, {});
   assert.match(warnings[0], /no provider configured/);
+}
+
+// --- community corroboration radar (spec section 6) ---
+{
+  // Official account statements are accurate by default.
+  const official = evaluateCommunityClaims({
+    claims: [{ source: "x:@anthropic", value: "claude-opus-6", isOfficialAccount: true }],
+  });
+  assert.equal(official.verdict, "adopt");
+  assert.ok(official.reasons.some((r) => r.includes("official account")));
+
+  // Two independent unlabeled sources agreeing -> adoptable.
+  const corroborated = evaluateCommunityClaims({
+    claims: [
+      { source: "forum-a", value: "claude-opus-6", isRumor: false },
+      { source: "forum-b", value: "claude-opus-6", isRumor: false },
+    ],
+  });
+  assert.equal(corroborated.verdict, "adopt");
+
+  // A rumor-labeled source agreeing with an unlabeled one is clickbait echo.
+  const echo = evaluateCommunityClaims({
+    claims: [
+      { source: "rumor-blog", value: "claude-opus-6", isRumor: true },
+      { source: "forum-b", value: "claude-opus-6", isRumor: false },
+    ],
+  });
+  assert.equal(echo.verdict, "watchlist");
+  assert.ok(echo.reasons.some((r) => r.includes("clickbait echo")));
+
+  // Single uncorroborated source -> watchlist.
+  const lone = evaluateCommunityClaims({
+    claims: [{ source: "forum-a", value: "claude-opus-6", isRumor: false }],
+  });
+  assert.equal(lone.verdict, "watchlist");
+}
+
+// --- targeted single-model fill (--model-id) ---
+{
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const output = execFileSync(
+    process.execPath,
+    [
+      path.join("scripts", "catalog", "refresh-catalog.mjs"),
+      "--from-file", path.join("test", "fixtures", "model-info"),
+      "--pricing-fixtures", path.join("test", "fixtures", "pricing"),
+      "--model-id", "claude-opus-5-5",
+      "--dry-run",
+    ],
+    { cwd: root, encoding: "utf8" },
+  );
+  assert.match(output, /targeted fill for model: claude-opus-5-5/);
+  // Only the owning vendor (anthropic) is processed; openai is skipped.
+  assert.match(output, /pricing anthropic: fetch failed/);
+  assert.doesNotMatch(output, /pricing openai: fetch failed/);
 }

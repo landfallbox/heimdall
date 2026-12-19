@@ -13,6 +13,10 @@ on:
         description: "Optional comma-separated vendor list (e.g. openai,anthropic)"
         type: string
         default: ""
+      model_id:
+        description: "Optional single model id for targeted fill (e.g. claude-opus-5-5)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -54,6 +58,9 @@ jobs:
           fi
           if [ -n "${{ inputs.only }}" ]; then
             args+=("--only" "${{ inputs.only }}")
+          fi
+          if [ -n "${{ inputs.model_id }}" ]; then
+            args+=("--model-id" "${{ inputs.model_id }}")
           fi
           node "${args[@]}"
 

@@ -86,8 +86,8 @@ flowchart TD
 ## 8. 分阶段路线
 
 1. **Phase 1（低风险见效）**：接入 OpenRouter + LiteLLM；Agent 增量回填 95 个缺失 `displayName` 与缺失硬字段；客户端零改动。
-2. **Phase 2（统一管线）**：合并两条 workflow 为统一 Catalog Refresh；Evidence Store + 别名归一化；逐步以「页面清洗 + Agent 结构化抽取 + 引文核验 + URL 自愈」替换 20 个正则解析器；补齐 `stepfun`/`sensenova` 与 97/63 漂移。
-3. **Phase 3（智能化）**：跨源冲突仲裁摘要；`workflow_dispatch` 单模型定向补齐；Watchlist 预警雷达。
+2. **Phase 2（统一管线）**：合并两条 workflow 为统一 Catalog Refresh；Evidence Store + 别名归一化；以「页面清洗 + Agent 结构化抽取 + 引文核验 + URL 自愈」逐步替换 20 个正则解析器；补齐 `stepfun`/`sensenova` 与 97/63 漂移。
+3. **Phase 3（智能化）**：跨源冲突仲裁摘要（Yellow/Red 附结构化对比）；`workflow_dispatch` 单模型定向补齐（`--model-id`，按厂商前缀定位归属厂商后只补该模型）；社区信源印证雷达（`community-radar.mjs`：官方账号直采信、多方独立印证且无爆料标注才采信、爆料+未标注互相印证视为噱头、其余只进 Watchlist）。
 
 ## 9. 工程避坑
 
