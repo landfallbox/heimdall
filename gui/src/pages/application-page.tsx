@@ -23,13 +23,22 @@ import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { getDesktopApi, type DataDirState } from "../desktop-api.ts";
 import { cn } from "../lib/utils.ts";
-import type { CloseBehavior, Draft, ThemeMode } from "../config-draft.ts";
+import type { CloseBehavior, Draft, ThemeMode, UiScaleMode } from "../config-draft.ts";
 import type { UpdateState } from "../types.ts";
 
 const closeBehaviorOptions = [
   { value: "tray" as CloseBehavior, label: "Keep in tray" },
   { value: "exit" as CloseBehavior, label: "Exit and stop" },
   { value: "ask" as CloseBehavior, label: "Ask every time" },
+];
+
+const uiScaleOptions: Array<{ value: UiScaleMode; label: string }> = [
+  { value: "auto", label: "Auto" },
+  { value: "90", label: "90%" },
+  { value: "100", label: "100%" },
+  { value: "110", label: "110%" },
+  { value: "125", label: "125%" },
+  { value: "150", label: "150%" },
 ];
 
 const themeChoices: Array<{ value: ThemeMode; label: string; icon: typeof Monitor }> = [
@@ -40,11 +49,12 @@ const themeChoices: Array<{ value: ThemeMode; label: string; icon: typeof Monito
 
 interface AppSettingsPageProps {
   app: Draft["app"];
+  effectiveUiScalePercent: number;
   appVersion: string;
   updateState: UpdateState;
   onSetAppSetting: (
-    field: "closeBehavior" | "startAtLogin" | "syncVsCodeModels" | "theme",
-    value: CloseBehavior | boolean | ThemeMode,
+    field: "closeBehavior" | "startAtLogin" | "syncVsCodeModels" | "theme" | "uiScale",
+    value: CloseBehavior | boolean | ThemeMode | UiScaleMode,
   ) => Promise<void>;
   onCheckUpdate: () => void;
   onDownloadUpdate: () => void;
@@ -68,6 +78,7 @@ function formatMegabytes(bytes: number): string {
 
 export function AppSettingsPage({
   app,
+  effectiveUiScalePercent,
   appVersion,
   updateState,
   onSetAppSetting,
@@ -84,6 +95,7 @@ export function AppSettingsPage({
 }: AppSettingsPageProps) {
   const [copiedPath, setCopiedPath] = useState(false);
   const saving = busy === "saveApp";
+  const isMacPlatform = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform);
   const { status, supported } = updateState;
   const checking = status === "checking" || updateBusy === "check";
   const downloading = status === "downloading";
@@ -171,6 +183,27 @@ export function AppSettingsPage({
               </button>
             );
           })}
+        </div>
+
+        <div className="border-t border-border/70 pt-4">
+          <Field
+            label="Interface scale"
+            hint={
+              <span>
+                Active: <code>{effectiveUiScalePercent}%</code>
+                {app.uiScale === "auto" ? " (Auto for current display)" : ""} · Shortcut:{" "}
+                <code>{isMacPlatform ? "⌘" : "Ctrl"}+ / - / 0</code> or{" "}
+                <code>{isMacPlatform ? "⌘" : "Ctrl"}+Wheel</code>
+              </span>
+            }
+          >
+            <SegmentedControl
+              options={uiScaleOptions}
+              value={app.uiScale}
+              onChange={(value) => void onSetAppSetting("uiScale", value)}
+              disabled={saving}
+            />
+          </Field>
         </div>
       </section>
 

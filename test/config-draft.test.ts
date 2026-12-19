@@ -313,4 +313,17 @@ assert.equal(toDraft(normalizeConfig({
   app: { theme: "bogus" },
 })).app.theme, "system");
 
+// The uiScale option round-trips through the app section, defaulting to auto.
+assert.equal(toConfig(toDraft(normalizeConfig({
+  router: { apiKey: "test-token" },
+  app: { uiScale: "125" },
+}))).app.uiScale, "125");
+assert.equal(toDraft(normalizeConfig({
+  router: { apiKey: "test-token" },
+})).app.uiScale, "auto");
+assert.equal(toDraft(normalizeConfig({
+  router: { apiKey: "test-token" },
+  app: { uiScale: "bogus" },
+})).app.uiScale, "auto");
+
 console.log("config draft tests passed");

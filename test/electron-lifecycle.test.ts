@@ -200,6 +200,130 @@ async function runTest() {
     const persistedState = JSON.parse(readFileSync(join(routerDataDir, "notifications-state.json"), "utf8"));
     assert.deepEqual(persistedState.dismissedIds, ["e2e-notice-1"]);
 
+    // Reload the renderer so React syncs its configRevision after the direct IPC saveConfig above.
+    await window.reload();
+    await window.waitForFunction(() => Boolean((window as any).heimdall));
+
+    // UI scaling: relaxed minimum bounds, Settings selector, keyboard shortcuts & wheel step, narrow-window alignment.
+    const [minW, minH] = await electronApp.evaluate(({ BrowserWindow }: any) => BrowserWindow.getAllWindows()[0].getMinimumSize());
+    assert.equal(minW <= 800, true, `Expected minWidth <= 800, got ${minW}`);
+    assert.equal(minH <= 540, true, `Expected minHeight <= 540, got ${minH}`);
+
+    await settingsTab.click();
+    await waitFor(
+      async () => (await settingsTab.getAttribute("aria-current")) === "page",
+      "Did not switch to Settings page.",
+    );
+
+    await window.getByRole("button", { name: "125%", exact: true }).click();
+    await waitFor(
+      async () => {
+        const zoom = await electronApp.evaluate(({ BrowserWindow }: any) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor());
+        const saved = JSON.parse(readFileSync(configPath, "utf8"));
+        return Math.abs(zoom - 1.25) < 0.01 && saved.app?.uiScale === "125";
+      },
+      "Setting UI scale to 125% did not update zoomFactor and config.json.",
+    );
+
+    const domScaleAt125 = await window.evaluate(() => ({
+      cssVar: document.documentElement.style.getPropertyValue("--ui-zoom"),
+      cssZoom: document.documentElement.style.zoom,
+    }));
+    assert.equal(domScaleAt125.cssVar, "1.25");
+    assert.equal(domScaleAt125.cssZoom, "");
+
+    // Persisted 125% survives a full renderer reload.
+    await window.reload();
+    await window.waitForFunction(() => Boolean((window as any).heimdall));
+    await waitFor(
+      async () => {
+        const zoom = await electronApp.evaluate(({ BrowserWindow }: any) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor());
+        return Math.abs(zoom - 1.25) < 0.01;
+      },
+      "Persisted 125% UI scale did not remain active after reload.",
+    );
+
+    // Keyboard step in -> 150%, step out -> 125%, reset -> auto.
+    await settingsTab.click();
+    await waitFor(
+      async () => (await settingsTab.getAttribute("aria-current")) === "page",
+      "Did not return to Settings page after reload.",
+    );
+    const primaryModifier = process.platform === "darwin" ? "Meta" : "Control";
+    await window.keyboard.press(`${primaryModifier}+Equal`);
+    await waitFor(
+      async () => {
+        const zoom = await electronApp.evaluate(({ BrowserWindow }: any) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor());
+        const saved = JSON.parse(readFileSync(configPath, "utf8"));
+        return Math.abs(zoom - 1.5) < 0.01 && saved.app?.uiScale === "150";
+      },
+      "Keyboard zoom in did not step to 150% and persist.",
+    );
+
+    // Resize to minimum 800x540 at 150% zoom and verify titlebar navigation & Settings button do not overlap or clip.
+    await electronApp.evaluate(({ BrowserWindow }: any) => {
+      const win = BrowserWindow.getAllWindows()[0];
+      win.setSize(800, 540);
+    });
+    await window.evaluate(() => new Promise((resolvePromise) => requestAnimationFrame(() => requestAnimationFrame(resolvePromise))));
+    const titlebarCheck = await window.evaluate(() => {
+      const nav = document.querySelector('nav[aria-label="Primary navigation"]')?.getBoundingClientRect();
+      const settingsBtn = document.querySelector('button[aria-label="Settings"]')?.getBoundingClientRect();
+      const viewportWidth = document.documentElement.clientWidth;
+      return {
+        navLeft: nav?.left ?? -1,
+        navRight: nav?.right ?? 9999,
+        settingsLeft: settingsBtn?.left ?? -1,
+        settingsRight: settingsBtn?.right ?? 9999,
+        viewportWidth,
+      };
+    });
+    assert.equal(titlebarCheck.navLeft >= 0, true, JSON.stringify(titlebarCheck));
+    assert.equal(titlebarCheck.navRight <= titlebarCheck.settingsLeft, true, JSON.stringify(titlebarCheck));
+    assert.equal(titlebarCheck.settingsRight <= titlebarCheck.viewportWidth, true, JSON.stringify(titlebarCheck));
+
+    await window.keyboard.press(`${primaryModifier}+Minus`);
+    await waitFor(
+      async () => {
+        const zoom = await electronApp.evaluate(({ BrowserWindow }: any) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor());
+        return Math.abs(zoom - 1.25) < 0.01;
+      },
+      "Keyboard zoom out did not step back to 125%.",
+    );
+
+    await window.keyboard.press(`${primaryModifier}+0`);
+    await waitFor(
+      async () => {
+        const saved = JSON.parse(readFileSync(configPath, "utf8"));
+        const pressed = await window.getByRole("button", { name: "Auto", exact: true }).getAttribute("aria-pressed");
+        return saved.app?.uiScale === "auto" && pressed === "true";
+      },
+      "Keyboard reset (0) did not return to auto.",
+    );
+
+    // Ctrl/Cmd + Wheel steps smoothly and debounces persistence to config.json.
+    const baseUiScale = await window.evaluate(() => (window as any).heimdall.getUiScale());
+    const expectedAfterWheelIn = baseUiScale.effectivePercent >= 150 ? "150"
+      : baseUiScale.effectivePercent >= 125 ? "150"
+      : baseUiScale.effectivePercent >= 110 ? "125"
+      : baseUiScale.effectivePercent >= 100 ? "110"
+      : "100";
+    await window.evaluate((isMac: boolean) => {
+      window.dispatchEvent(new WheelEvent("wheel", {
+        deltaY: -120,
+        ctrlKey: !isMac,
+        metaKey: isMac,
+        cancelable: true,
+      }));
+    }, process.platform === "darwin");
+    await waitFor(
+      async () => {
+        const saved = JSON.parse(readFileSync(configPath, "utf8"));
+        return saved.app?.uiScale === expectedAfterWheelIn;
+      },
+      `Ctrl/Cmd+Wheel did not step and persist UI scale to ${expectedAfterWheelIn}.`,
+    );
+
     const appClosed = electronApp.waitForEvent("close");
     await window.evaluate(() => (window as any).heimdall.quitAndStop()).catch(() => null);
     await appClosed;

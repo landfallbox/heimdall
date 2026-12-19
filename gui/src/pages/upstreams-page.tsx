@@ -237,14 +237,14 @@ export function UpstreamsPage({
   }
 
   const hasMeasuredTrack = isDesktop && trackWidth > 0;
-  const stage2Col1Px = hasMeasuredTrack ? Math.round(trackWidth * 0.36) : 0;
-  const stage2Col2SlotPx = hasMeasuredTrack ? trackWidth - stage2Col1Px : 0;
+  const stage2Col1Px = hasMeasuredTrack ? Math.max(240, Math.round(trackWidth * 0.36)) : 0;
+  const stage2Col2SlotPx = hasMeasuredTrack ? Math.max(352, trackWidth - stage2Col1Px) : 0;
   const stage2Col2InnerPx = hasMeasuredTrack ? Math.max(340, stage2Col2SlotPx - PANEL_GAP) : 0;
 
-  const stage3Col1Px = hasMeasuredTrack ? Math.round(trackWidth * 0.245) : 0;
-  const stage3Col2SlotPx = hasMeasuredTrack ? Math.round(trackWidth * 0.375) : 0;
+  const stage3Col1Px = hasMeasuredTrack ? Math.max(210, Math.round(trackWidth * 0.245)) : 0;
+  const stage3Col2SlotPx = hasMeasuredTrack ? Math.max(332, Math.round(trackWidth * 0.375)) : 0;
   const stage3Col2InnerPx = hasMeasuredTrack ? Math.max(320, stage3Col2SlotPx - PANEL_GAP) : 0;
-  const stage3Col3SlotPx = hasMeasuredTrack ? trackWidth - stage3Col1Px - stage3Col2SlotPx : 0;
+  const stage3Col3SlotPx = hasMeasuredTrack ? Math.max(332, trackWidth - stage3Col1Px - stage3Col2SlotPx) : 0;
   const stage3Col3InnerPx = hasMeasuredTrack ? Math.max(320, stage3Col3SlotPx - PANEL_GAP) : 0;
 
   // 在列 2 从 0 滑入或收起至 0 时锁定目标内宽，仅在「3 栏 -> 2 栏」反向放宽期间临时释放，保证右端按钮始终贴边可见
@@ -293,7 +293,7 @@ export function UpstreamsPage({
 
   return (
     <div className="mx-auto flex min-h-0 w-full max-w-[1440px] flex-1 flex-col px-7 py-5">
-      <div ref={trackRef} className="flex min-h-0 w-full flex-1 flex-col gap-3 md:flex-row md:gap-0">
+      <div ref={trackRef} className="flex min-h-0 w-full flex-1 flex-col gap-3 md:flex-row md:gap-0 md:overflow-x-auto">
         {/* 第 1 栏：Providers Priority（全阶段固定单行顶栏 + 固定行骨架卡片，杜绝任何行跳变） */}
         <motion.aside
           aria-label="Providers priority"

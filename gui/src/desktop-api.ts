@@ -1,6 +1,6 @@
 import type { RemoteModelInfoData } from "../../src/model-info.ts";
 import type { RemotePricingData } from "../../src/usage.ts";
-import type { ThemeMode } from "./config-draft.ts";
+import type { ThemeMode, UiScaleMode } from "./config-draft.ts";
 import type { HealthState, LogAppendEvent, LogFilter, LogPage, NotificationFeedState, UpdateState, UsageSummary } from "./types.ts";
 
 export interface AppState {
@@ -78,6 +78,8 @@ export interface HeimdallDesktopApi {
   setTheme(theme: ThemeMode): Promise<{ ok: boolean }>;
   /** 当前 OS 深色状态（nativeTheme 权威值），用于 onOsDarkChange 订阅握手回放。 */
   getOsDark(): Promise<boolean>;
+  setUiScale(uiScale: UiScaleMode): Promise<{ ok: boolean; effectivePercent: number }>;
+  getUiScale(): Promise<{ mode: UiScaleMode; effectivePercent: number }>;
   hideToTray(): Promise<void>;
   cancelClose(): Promise<void>;
   quitAndStop(): Promise<void>;
@@ -117,6 +119,8 @@ export interface HeimdallDesktopApi {
   onConfigChanged(callback: (payload: { revision: string }) => void): (() => void) | undefined;
   /** 主进程权威推送的 OS 深色状态变化（nativeTheme updated）。 */
   onOsDarkChange(callback: (osDark: boolean) => void): (() => void) | undefined;
+  /** Auto 模式下窗口移动或显示器变更触发的界面缩放变化。 */
+  onUiScaleChange(callback: (payload: { mode: UiScaleMode; effectivePercent: number }) => void): (() => void) | undefined;
   /** router 运行期间日志文件新增行时触发（主进程 fs.watch，推送原始行）。 */
   onLogsAppended(callback: (event: LogAppendEvent) => void): (() => void) | undefined;
   /** 主进程推送远端弹窗通知变化（拉取更新、已读/忽略后刷新）。 */
