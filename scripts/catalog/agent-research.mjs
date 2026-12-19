@@ -59,6 +59,11 @@ function numeric(value) {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+// Agents sometimes return arrays or strings where objects belong.
+function isPlainObject(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function toCamelCase(key) {
   // Models often answer in snake_case ("display_name"); accept both.
   return String(key || "").replace(/_([a-z])/g, (_, c) => c.toUpperCase());
@@ -128,8 +133,14 @@ export async function extractWithAgent({ text, vendor, agent, warn, timeoutMs = 
       warn(`agent: ${id}: ${field} failed verification (${check.reason}); dropped`);
       continue;
       }
-      if (field === "capabilities" && typeof value === "object") {
-        cleaned.capabilities = value;
+      if (field === "capabilities" && isPlainObject(value)) {
+        const capabilities = {};
+        let valid = true;
+        for (const [key, val] of Object.entries(value)) {
+          if (typeof val === "boolean") capabilities[key] = val;
+          else valid = false;
+        }
+        if (valid && Object.keys(capabilities).length > 0) cleaned.capabilities = capabilities;
       } else if (field === "supportsReasoningEffort" && Array.isArray(value)) {
         const valid = value.filter((l) => REASONING_EFFORT_LEVELS.includes(l));
         if (valid.length > 0) cleaned.supportsReasoningEffort = valid;
