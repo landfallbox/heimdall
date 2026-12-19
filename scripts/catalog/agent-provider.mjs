@@ -16,7 +16,7 @@
 export function catalogAgentFromEnv(env = process.env) {
   const apiKey = String(env.CATALOG_AGENT_API_KEY || "").trim();
   const baseUrl = String(env.CATALOG_AGENT_BASE_URL || "").trim();
-  const model = String(env.CATALOG_AGENT_MODEL || "gemini-2.5-flash-lite").trim();
+  const model = String(env.CATALOG_AGENT_MODEL || "gemini-3.5-flash-lite").trim();
   const enable = String(env.CATALOG_AGENT_ENABLE || "").trim().toLowerCase();
   if (enable === "false" || enable === "0") return null;
   if (!apiKey || !baseUrl) return null;

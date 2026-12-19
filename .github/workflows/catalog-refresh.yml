@@ -44,10 +44,10 @@ jobs:
           PRICING_GIST_ID: ${{ vars.PRICING_GIST_ID }}
           MODEL_INFO_GIST_ID: ${{ vars.MODEL_INFO_GIST_ID }}
           GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
-          # Agent research provider: any OpenAI-compatible endpoint reachable from
-          # GitHub runners. Google's OpenAI-compat endpoint (runner-reachable);
-          # local China-hosted endpoints time out from runners. Unset = deterministic-only.
-          CATALOG_AGENT_API_KEY: ${{ secrets.CATALOG_AGENT_API_KEY }}
+          # Agent research provider: reuses the repo's existing GEMINI_API_KEY
+          # (pr_agent.yml) via Google's OpenAI-compatible endpoint — runner-reachable.
+          # Local China-hosted endpoints time out from runners. Unset key = deterministic-only.
+          CATALOG_AGENT_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           CATALOG_AGENT_BASE_URL: ${{ vars.CATALOG_AGENT_BASE_URL }}
           CATALOG_AGENT_MODEL: ${{ vars.CATALOG_AGENT_MODEL }}
         run: |
