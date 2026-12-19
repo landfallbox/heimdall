@@ -9,6 +9,11 @@ import {
   mergeModelInfo,
   NOISE_WORDS,
 } from "../scripts/model-info-refresh/lib.mjs";
+import {
+  collectLiteLLM,
+  collectOpenRouter,
+  fetchAggregateSources,
+} from "../scripts/model-info-refresh/aggregate-sources.mjs";
 import * as anthropic from "../scripts/model-info-refresh/parsers/anthropic.mjs";
 import * as deepseek from "../scripts/model-info-refresh/parsers/deepseek.mjs";
 import * as glm from "../scripts/model-info-refresh/parsers/glm.mjs";
@@ -521,6 +526,32 @@ type ScrapedModels = Record<string, ScrapedModel>;
   assert.deepEqual(effortFill.data.models["claude-manual"].supportsReasoningEffort, ["high"]);
   assert.deepEqual(effortFill.modified, ["claude-empty"]);
 
+  // displayName is fill-if-empty: scraped sources backfill missing names,
+  // an existing (manual) name always wins.
+  const nameFill = mergeModelInfo(
+    {
+      schemaVersion: 1,
+      updatedAt: "2026-01-01",
+      models: {
+        "claude-noname": { contextWindow: 200000 },
+        "claude-named": { displayName: "Claude 3.5 Sonnet", contextWindow: 200000 },
+      },
+    },
+    [
+      {
+        vendor: "anthropic",
+        baselineIds: ["claude-noname", "claude-named"],
+        models: {
+          "claude-noname": { displayName: "Claude 3.5 Sonnet", contextWindow: 200000 },
+          "claude-named": { displayName: "Something Else", contextWindow: 200000 },
+        },
+      },
+    ],
+  );
+  assert.equal(nameFill.data.models["claude-noname"].displayName, "Claude 3.5 Sonnet");
+  assert.equal(nameFill.data.models["claude-named"].displayName, "Claude 3.5 Sonnet");
+  assert.deepEqual(nameFill.modified, ["claude-noname"]);
+
   // Circuit breaker: zero parsed models -> vendor skipped, nothing merged.
   const zero = mergeModelInfo(existing, [{ vendor: "anthropic", baselineIds: ["claude-3-5-sonnet"], models: {} }]);
   assert.equal(zero.added.length, 0);
@@ -794,6 +825,89 @@ type ScrapedModels = Record<string, ScrapedModel>;
   });
   assert.equal(redSkip.riskLevel, "red");
   assert.equal(redSkip.isSafeForAutoMerge, false);
+}
+
+// --- aggregate registries (OpenRouter + LiteLLM enrichment) ---
+{
+  const warnings: string[] = [];
+  const buckets = new Map<string, Map<string, Record<string, unknown>>>();
+  collectOpenRouter(
+    {
+      data: [
+        {
+          id: "anthropic/claude-opus-4.6:online",
+          name: "Claude Opus 4.6",
+          context_length: 200000,
+          top_provider: { max_completion_tokens: 64000 },
+          architecture: { input_modalities: ["text", "image"] },
+          supported_parameters: ["tools", "reasoning"],
+        },
+        { id: "not-a-vendor-model", name: "broken entry" },
+      ],
+    },
+    buckets,
+    (message: string) => warnings.push(message),
+  );
+  const anthropic = buckets.get("anthropic");
+  assert.ok(anthropic);
+  assert.deepEqual([...anthropic.keys()], ["claude-opus-4-6"]);
+  const opus = anthropic?.get("claude-opus-4-6");
+  assert.equal(opus?.displayName, "Claude Opus 4.6");
+  assert.equal(opus?.contextWindow, 200000);
+  assert.equal(opus?.maxOutputTokens, 64000);
+  assert.deepEqual(opus?.capabilities, { vision: true, toolCalling: true, thinking: true });
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /skipped 1 entries/);
+}
+
+{
+  const warnings: string[] = [];
+  const buckets = new Map<string, Map<string, Record<string, unknown>>>();
+  collectLiteLLM(
+    {
+      "anthropic.claude-sonnet-4-v1:0": {
+        mode: "chat",
+        max_input_tokens: 1048576,
+        max_output_tokens: 16384,
+        supports_vision: true,
+        supports_function_calling: true,
+        supports_reasoning: true,
+      },
+      "together/some-hosted-model": { mode: "chat", max_input_tokens: 1000 },
+      "gpt-4o": { mode: "chat", max_input_tokens: 128000 },
+    },
+    buckets,
+    (message: string) => warnings.push(message),
+  );
+  const anthropic = buckets.get("anthropic");
+  assert.deepEqual([...(anthropic?.keys() ?? [])], ["claude-sonnet-4"]);
+  const sonnet = anthropic?.get("claude-sonnet-4");
+  assert.equal(sonnet?.contextWindow, 1048576);
+  assert.equal(sonnet?.maxOutputTokens, 16384);
+  assert.deepEqual(sonnet?.capabilities, { vision: true, toolCalling: true, thinking: true });
+  assert.equal(buckets.has("together"), false);
+  // Bare ids without a provider separator are skipped.
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /skipped 1 entries/);
+}
+
+{
+  // fetchAggregateSources degrades to warnings when a registry is down and
+  // only enriches models already present in the baseline.
+  const existing = { models: { "claude-opus-4-6": { displayName: "Claude Opus 4.6" } } };
+  const result = await fetchAggregateSources({
+    fetchText: async (url) =>
+      url.includes("openrouter")
+        ? JSON.stringify({ data: [{ id: "anthropic/claude-opus-4-6", name: "Claude Opus 4.6", context_length: 200000 }] })
+        : JSON.stringify({ "customvendor.new-thing": { mode: "chat", max_input_tokens: 1000 } }),
+    existing,
+    warn: () => {},
+  });
+  const anthropic = result.vendorScrapes.find((s) => s.vendor === "anthropic");
+  assert.ok(anthropic);
+  assert.deepEqual(Object.keys(anthropic.models), ["claude-opus-4-6"]);
+  // Unknown vendor's new model is dropped (enrichment-only policy).
+  assert.equal(result.vendorScrapes.find((s) => s.vendor === "customvendor"), undefined);
 }
 
 // --- CLI dry run against fixtures (no network, no writes) ---
