@@ -39,6 +39,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Install Playwright Chromium (SPA vendor pages)
+        run: npx playwright install chromium --with-deps
+
       - name: Unified catalog refresh
         env:
           PRICING_GIST_ID: ${{ vars.PRICING_GIST_ID }}
