@@ -201,6 +201,30 @@ type ScrapedModels = Record<string, ScrapedModel>;
   assert.match(degradedWarnings.join("\n"), /thinking page/);
 }
 
+// --- google parser: rendered AI Studio card layout (post-migration page) ---
+{
+  const cardText = [
+    "Gemini Carbon",
+    "Our strongest reasoning model for complex software engineering.",
+    "Model code",
+    "gemini-4-carbon",
+    "Context",
+    "1M tokens",
+    "Max output",
+    "64K / 1M tokens",
+    "Modalities",
+    "Text, Image, Audio, Video, Documents (PDF, Office, OpenDocument)",
+    "Try in AI Studio",
+    "arrow_forward",
+  ].join("\n");
+  const models = google.parseCardText(cardText);
+  assert.deepEqual(Object.keys(models), ["gemini-4-carbon"]);
+  assert.equal(models["gemini-4-carbon"].displayName, "Gemini Carbon");
+  assert.equal(models["gemini-4-carbon"].contextWindow, 1048576);
+  assert.equal(models["gemini-4-carbon"].maxOutputTokens, 65536);
+  assert.deepEqual(models["gemini-4-carbon"].capabilities, { vision: true, toolCalling: true });
+}
+
 // --- kimi parser (models + models-overview effort page, fixture-backed fetch) ---
 {
   const warnings: string[] = [];

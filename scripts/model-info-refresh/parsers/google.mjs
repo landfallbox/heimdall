@@ -16,27 +16,34 @@ const REASONING_EFFORT_LEVELS = ["none", "low", "medium", "high", "xhigh", "max"
 
 export async function parse(content, ctx) {
   const slugs = extractListIds(content);
-  const effort = await fetchEffort(ctx);
-  const models = {};
-  for (const slug of slugs) {
-    let detail;
-    try {
-      detail = await ctx.fetchText(LIST_DETAIL_BASE + slug);
-    } catch (error) {
-      ctx.warn?.(`google: failed to fetch detail page for ${slug}: ${error.message}`);
-      continue;
+  if (slugs.length > 0) {
+    const effort = await fetchEffort(ctx);
+    const models = {};
+    for (const slug of slugs) {
+      let detail;
+      try {
+        detail = await ctx.fetchText(LIST_DETAIL_BASE + slug);
+      } catch (error) {
+        ctx.warn?.(`google: failed to fetch detail page for ${slug}: ${error.message}`);
+        continue;
+      }
+      const parsed = parseDetail(detail);
+      if (Object.keys(parsed).length === 0) continue;
+      // Multi-endpoint pages (e.g. gemini-omni-flash) name a concrete model
+      // code; prefer it as the data key, fall back to the list-page slug.
+      const id = parsed.id ?? slug;
+      delete parsed.id;
+      const levels = effort.get(id);
+      if (levels) parsed.supportsReasoningEffort = levels;
+      models[id] = parsed;
     }
-    const parsed = parseDetail(detail);
-    if (Object.keys(parsed).length === 0) continue;
-    // Multi-endpoint pages (e.g. gemini-omni-flash) name a concrete model
-    // code; prefer it as the data key, fall back to the list-page slug.
-    const id = parsed.id ?? slug;
-    delete parsed.id;
-    const levels = effort.get(id);
-    if (levels) parsed.supportsReasoningEffort = levels;
-    models[id] = parsed;
+    return models;
   }
-  return models;
+  // The docs migrated to a JS-rendered AI Studio page: no <noscript> markdown,
+  // but rendered text carries per-model cards ("Model code / Context / Max
+  // output / Modalities"). parseCardText handles that shape (used when the
+  // pipeline renders the SPA first, e.g. via Playwright).
+  return parseCardText(content);
 }
 
 // Fetches the shared "Levels Supported" table once and maps model id ->
@@ -189,6 +196,64 @@ function* capabilityEntries(value) {
   while ((match = re.exec(value)) !== null) {
     yield { name: match[1].trim(), supported: match[2] === "supported" };
   }
+}
+
+// Parses the rendered AI Studio card layout (post-migration page): each model
+// is a card of short lines — "Title / description / Model code / <id> /
+// Context / <tokens> / Max output / <tokens> / Modalities / <types>".
+// Used when the pipeline renders the JS page first (Playwright) and hands
+// over document.body.innerText.
+export function parseCardText(text) {
+  const lines = String(text ?? "").split(/\r?\n/).map((line) => line.trim());
+  const models = {};
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i] !== "Model code") continue;
+    const id = nextNonEmpty(lines, i + 1);
+    if (!id || !/^[a-z0-9][a-z0-9.\-]*$/.test(id)) continue;
+    const model = {};
+    let j = i + 1;
+    while (j < lines.length && lines[j] !== "Model code" && lines[j] !== "Try in AI Studio") {
+      const line = lines[j];
+      if (line === "Context" || line === "Max output" || line === "Modalities") {
+        const value = nextNonEmpty(lines, j + 1);
+        if (value) {
+          if (line === "Context") {
+            const tokens = parseTokenValue(value.replace(/ tokens$/i, ""));
+            if (tokens !== null) model.contextWindow = tokens;
+          } else if (line === "Max output") {
+            // "64K / 1M tokens" — take the first (standard) limit.
+          const tokens = parseTokenValue(value.split(/\s*\/\s*/)[0].replace(/ tokens$/i, ""));
+          if (tokens !== null) model.maxOutputTokens = tokens;
+          } else {
+            if (/image/i.test(value)) model.capabilities = { ...model.capabilities, vision: true };
+            if (/text/i.test(value)) model.capabilities = { ...model.capabilities, toolCalling: true };
+          }
+        }
+      }
+      j += 1;
+    }
+    // Title: walk up from "Model code", skipping the multi-sentence description,
+    // until a short line with no sentence punctuation — that's the card title.
+    let title = null;
+    for (let k = i - 1; k >= 0; k--) {
+      const candidate = lines[k];
+      if (!candidate) continue;
+      if (candidate.length <= 40 && !/[.!?]/.test(candidate) && candidate !== "arrow_forward") {
+        title = candidate;
+        break;
+      }
+    }
+    if (title) model.displayName = title;
+    if (Object.keys(model).length > 0) models[id] = model;
+  }
+  return models;
+}
+
+function nextNonEmpty(lines, from) {
+  for (let i = from; i < lines.length; i++) {
+    if (lines[i]) return lines[i];
+  }
+  return null;
 }
 
 // Parses the "Levels Supported" pipe table from the thinking page markdown.
