@@ -47,10 +47,8 @@ export function verifyQuote({ quote, text, numericFields = {} }) {
       `${Math.round(value / 1000000)}M`,
       `${Math.round(value / 1048576)}M`,
       `${(value / 1048576).toFixed(1).replace(/\.0$/, "")}M`,
-    ];
-    // Lowercase renderings ("8k", "1m") — pages often use them.
-    const lower = variants.map((v) => v.toLowerCase());
-    if (![...variants, ...lower].some((v) => normalizedQuote.includes(v))) {
+    ].map((v) => [v, v.toLowerCase(), v.replace(/\B(?=(\d{3})+(?!\d))/g, ",")]).flat();
+    if (!variants.some((v) => normalizedQuote.includes(v))) {
       return { ok: false, reason: `numeric value ${JSON.stringify(value)} for ${field} not found in quote` };
     }
   }
@@ -109,21 +107,16 @@ export async function extractWithAgent({ text, vendor, agent, warn, timeoutMs = 
     return {};
   }
   const verified = {};
-  let dropped = 0;
-  const topQuotes = raw?.quotes ?? {};
   for (const [rawId, fields] of Object.entries(raw?.models ?? {})) {
     const id = canonicalModelId({ vendor, rawId: stripModelsPrefix(rawId) });
     if (!id || !fields || typeof fields !== "object") continue;
     const cleaned = {};
-    let keep = true;
     for (const [key, value] of Object.entries(fields)) {
       const field = toCamelCase(key);
       if (field === "quotes") continue;
       const quotePath = `models.${stripModelsPrefix(rawId)}.${key}`;
       const quote = topQuotes[quotePath] ?? topQuotes[`models.${id}.${field}`] ?? fields.quotes?.[key] ?? fields.quotes?.[field];
       if (!quote) {
-        dropped += 1;
-        keep = false;
         warn(`agent: ${id}: missing quote for ${field}; dropped`);
         continue;
       }
@@ -131,10 +124,8 @@ export async function extractWithAgent({ text, vendor, agent, warn, timeoutMs = 
       if (field === "contextWindow" || field === "maxOutputTokens") numericFields[field] = value;
       const check = verifyQuote({ quote, text, numericFields });
       if (!check.ok) {
-        dropped += 1;
-        keep = false;
-        warn(`agent: ${id}: ${field} failed verification (${check.reason}); dropped`);
-        continue;
+      warn(`agent: ${id}: ${field} failed verification (${check.reason}); dropped`);
+      continue;
       }
       if (field === "capabilities" && typeof value === "object") {
         cleaned.capabilities = value;
@@ -148,10 +139,7 @@ export async function extractWithAgent({ text, vendor, agent, warn, timeoutMs = 
         if (name) cleaned.displayName = name;
       }
     }
-    if (keep && Object.keys(cleaned).length > 0) verified[id] = cleaned;
-  }
-  if (dropped > 0) {
-    warn(`agent: dropped ${dropped} unverifiable field claim(s)`);
+    if (Object.keys(cleaned).length > 0) verified[id] = cleaned;
   }
   return verified;
 }
