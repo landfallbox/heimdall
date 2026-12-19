@@ -32,11 +32,11 @@
 10. 补齐 `stepfun`、`sensenova` 进统一管线（pricing 侧已含 11 家）；处理 97/63 条目录漂移（refresh-catalog 已统一采集，漂移清单在 evidence store 留痕）。
 11. 告警误报 review（2026-12-19）：风控判定区分信息类/风险类警告，移除“任何警告即黄色”兜底；dropped 严重级别两域统一为黄色。真实全量 dry-run 验证 GREEN。
 
-### Phase 3（智能化）
+### Phase 3（智能化，已落地）
 
-11. 跨源冲突仲裁摘要（Yellow/Red PR/Issue 附对比表）。
-12. Watchlist 印证规则引擎（spec §6）：社区信源采集 + 印证判定 + 官方账号豁免。
-13. 单模型 `workflow_dispatch` 定向补齐端到端验证。
+11. 跨源冲突仲裁摘要：Yellow/Red 挂起时在 `catalog-alerts.json` 附结构化冲突摘要（抓取错误、警告、风控理由、新增/修改清单）。
+12. 单模型定向补齐：`refresh-catalog.mjs --model-id <id>` 按厂商前缀定位归属厂商，只采集/合并该模型；workflow_dispatch 暴露 `model_id` 输入。
+13. Watchlist 印证规则引擎 `community-radar.mjs`：官方账号直采信；≥2 个非爆料来源独立印证才采信；爆料来源与未标注来源互相印证视为噱头；其余只进 Watchlist（采集适配器待接具体信源 API）。
 
 ## 影响面
 

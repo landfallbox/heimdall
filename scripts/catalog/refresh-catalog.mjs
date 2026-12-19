@@ -29,6 +29,28 @@ import {
 import { readEvidenceStore, recordEvidence, emptyEvidenceStore } from "./evidence-store.mjs";
 import { extractWithAgent } from "./agent-research.mjs";
 import { catalogAgentFromEnv } from "./agent-provider.mjs";
+import { VENDOR_PREFIXES } from "./aliases.mjs";
+import { evaluateCommunityClaims } from "./community-radar.mjs";
+
+/** Vendors that could own a model id (used by --model-id targeted fill). */
+function vendorsForModel(modelId) {
+  return Object.entries(VENDOR_PREFIXES)
+    .filter(([, prefixes]) => prefixes.some((p) => modelId.startsWith(p)))
+    .map(([vendor]) => vendor);
+}
+
+/** Restricts scrapes to a single model (targeted fill). Pricing entries are
+ * keyed "vendor/model", model-info entries are bare ids. */
+function targetModel(scrapes, modelId) {
+  return scrapes.map((scrape) => ({
+    ...scrape,
+    models: Object.fromEntries(
+      Object.entries(scrape.models).filter(([id]) =>
+        id === modelId || id.endsWith(`/${modelId}`) || id.endsWith(`.${modelId}`),
+      ),
+    ),
+  }));
+}
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -59,7 +81,7 @@ const PRICING_VENDORS = {
 };
 
 function parseArgs(argv) {
-  const args = { only: [], dryRun: false, fromFile: null, pricingFixtures: null, agent: null, publishGist: false, forcePublish: false, proposalDir: null };
+  const args = { only: [], dryRun: false, fromFile: null, pricingFixtures: null, agent: null, publishGist: false, forcePublish: false, proposalDir: null, modelId: null };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--only") {
@@ -68,6 +90,7 @@ function parseArgs(argv) {
     else if (arg === "--from-file") args.fromFile = path.resolve(argv[++i]);
     else if (arg === "--pricing-fixtures") args.pricingFixtures = path.resolve(argv[++i]);
     else if (arg === "--agent") args.agent = argv[++i];
+    else if (arg === "--model-id") args.modelId = String(argv[++i] || "").trim();
     else if (arg === "--publish-gist") args.publishGist = true;
     else if (arg === "--force-publish") args.forcePublish = true;
     else if (arg === "--proposal-dir") args.proposalDir = path.resolve(argv[++i]);
@@ -140,11 +163,40 @@ async function collectOfficial(vendorMap, existing, fetcher, warn, evidence, now
   return scrapes;
 }
 
+/** Structured human-readable summary for held (yellow/red) publishes. */
+function buildConflictSummary({ warnings, fetchErrors, reasons, added, modified }) {
+  const lines = ["# Catalog refresh held for review", ""];
+  if (fetchErrors.length > 0) {
+    lines.push("## Fetch / parse errors", "");
+    for (const e of fetchErrors) lines.push(`- ${e}`);
+    lines.push("");
+  }
+  if (warnings.length > 0) {
+    lines.push("## Warnings", "");
+    for (const w of warnings) lines.push(`- ${w}`);
+    lines.push("");
+  }
+  if (reasons.length > 0) {
+    lines.push("## Gatekeeper reasons", "");
+    for (const r of reasons) lines.push(`- ${r}`);
+    lines.push("");
+  }
+  if (added.length > 0) {
+    lines.push(`## New models (${added.length})`, added.map((id) => `- ${id}`).join("\n"), "");
+  }
+  if (modified.length > 0) {
+    lines.push(`## Modified models (${modified.length})`, modified.slice(0, 50).map((id) => `- ${id}`).join("\n"), "");
+    if (modified.length > 50) lines.push(`_...and ${modified.length - 50} more`);
+    lines.push("");
+  }
+  return lines.join("\n");
+}
+
 function filterVendors(vendorMap, only) {
   if (!only || only.length === 0) return vendorMap;
-  const selected = new Map(Object.entries(vendorMap).filter(([vendor]) => only.includes(vendor)));
-  if (selected.size === 0) throw new Error(`--only matched no vendors: ${only.join(",")}`);
-  return selected;
+  const selected = Object.entries(vendorMap).filter(([vendor]) => only.includes(vendor));
+  if (selected.length === 0) throw new Error(`--only matched no vendors: ${only.join(",")}`);
+  return Object.fromEntries(selected);
 }
 
 async function main() {
@@ -160,8 +212,19 @@ async function main() {
   const agent = useAgent ? catalogAgentFromEnv() : null;
   if (useAgent && !agent) warn("agent: CATALOG_AGENT_API_KEY/BASE_URL not set; agent research skipped");
 
-  const infoVendors = filterVendors(MODEL_INFO_VENDORS, args.only);
-  const pricingVendors = filterVendors(PRICING_VENDORS, args.only);
+  let infoVendors = filterVendors(MODEL_INFO_VENDORS, args.only);
+  let pricingVendors = filterVendors(PRICING_VENDORS, args.only);
+
+  // --model-id: targeted single-model fill (workflow_dispatch convenience).
+  if (args.modelId) {
+    const vendors = [...new Set([...vendorsForModel(args.modelId)])];
+    if (vendors.length === 0) {
+      throw new Error(`--model-id ${args.modelId} matches no known vendor prefixes`);
+    }
+    infoVendors = filterVendors(MODEL_INFO_VENDORS, vendors);
+    pricingVendors = filterVendors(PRICING_VENDORS, vendors);
+    console.log(`targeted fill for model: ${args.modelId} (vendors: ${vendors.join(", ")})`);
+  }
 
   const modelInfoFile = path.join(ROOT, "data", "model-info.json");
   const pricingFile = path.join(ROOT, "data", "pricing.json");
@@ -169,7 +232,7 @@ async function main() {
   const existingPricing = JSON.parse(fs.readFileSync(pricingFile, "utf8"));
 
   // --- model-info collection ---
-  const infoScrapes = [];
+  let infoScrapes = [];
   const fetchErrors = [];
   if (!args.fromFile) {
     infoScrapes.push(...await collectOfficial(infoVendors, existingModelInfo, fetcher, warn, evidence, now, fetchErrors));
@@ -210,11 +273,14 @@ async function main() {
     }
   }
 
+  if (args.modelId) {
+    infoScrapes = targetModel(infoScrapes, args.modelId);
+  }
   const infoMerged = mergeModelInfo(existingModelInfo, infoScrapes);
   warnings.push(...infoMerged.warnings);
 
   // --- pricing collection (parsers live in pricing-refresh) ---
-  const pricingScrapes = [];
+  let pricingScrapes = [];
   const pricingFetcher = args.pricingFixtures
     ? fixtureFetcher(args.pricingFixtures)
     : fetcher;
@@ -236,6 +302,9 @@ async function main() {
       warn(`pricing ${vendor}: parse failed (${error.message})`);
       fetchErrors.push(`pricing ${vendor}: parse failed (${error.message})`);
     }
+  }
+  if (args.modelId) {
+    pricingScrapes = targetModel(pricingScrapes, args.modelId);
   }
   const pricingMerged = mergePricing(existingPricing, pricingScrapes);
 
@@ -286,6 +355,13 @@ async function main() {
       modified: [...infoMerged.modified, ...pricingMerged.modified],
       keptRetired: [...infoMerged.keptRetired, ...pricingMerged.keptRetired],
       reasons: [...infoAssessment.reasons, ...pricingAssessment.reasons],
+      conflictSummary: worst === "green" ? "" : buildConflictSummary({
+        warnings,
+        fetchErrors,
+        reasons: [...infoAssessment.reasons, ...pricingAssessment.reasons],
+        added: [...infoMerged.added, ...pricingMerged.added],
+        modified: [...infoMerged.modified, ...pricingMerged.modified],
+      }),
     };
     fs.mkdirSync(args.proposalDir, { recursive: true });
     fs.writeFileSync(path.join(args.proposalDir, "catalog-alerts.json"), JSON.stringify(alertData, null, 2), "utf8");
