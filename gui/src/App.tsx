@@ -11,11 +11,14 @@ import {
   endpointsFromDraft,
   findVendorHealth,
   formatUserErrorMessage,
+  getModelEnableIssues,
+  getVendorEnableIssues,
   getVendorModelsErrorField,
   getVendorModelsLoadMessage,
   getVendorModelsSourceKey,
+  getVendorSaveIssues,
+  getVsCodeSyncIssues,
   validateRouter,
-  validateVendor,
 } from "./app-model.ts";
 import {
   defaultDraft,
@@ -41,6 +44,7 @@ import {
   type PageId,
 } from "./components/winui-shell.tsx";
 import { getVendorModelOptions } from "./app-model.ts";
+import type { SaveButtonAction } from "./components/save-split-button.tsx";
 import { VendorPresetDialog } from "./components/upstream-drawer.tsx";
 import { RemoteNotificationDialog } from "./components/remote-notification-dialog.tsx";
 import { Button } from "./components/ui/button.tsx";
@@ -58,6 +62,12 @@ const defaultAppName = "Heimdall";
 
 type Page = PageId;
 
+type DirtyToggleTarget = { kind: "vendor" } | { kind: "model"; modelIndex: number };
+
+type VendorSaveTarget =
+  | { kind: "vendor"; enabled: boolean }
+  | { kind: "model"; modelIndex: number; enabled: boolean };
+
 type ModalState =
   | { type: "delete"; index: number; name: string }
   | { type: "deleteVendorModel"; index: number; name: string }
@@ -65,11 +75,26 @@ type ModalState =
   | { type: "revertVendor" }
   | { type: "discardVendor" }
   | { type: "enableThinking"; modelIndex: number }
+  | { type: "dirtyToggle"; target: DirtyToggleTarget; enabled: boolean }
+  | { type: "validation"; title: string; description?: string; issues: string[] }
   | { type: "reloadConfig" }
   | { type: "close" }
   | { type: "changeDataDirMenu" }
   | { type: "changeDataDir"; target: string; isReset?: boolean }
   | null;
+
+const SAVE_ACTION_STORAGE_KEY = "heimdall.vendorSaveAction";
+
+function readSaveButtonAction(): SaveButtonAction {
+  if (typeof window === "undefined") {
+    return "save";
+  }
+  try {
+    return window.localStorage.getItem(SAVE_ACTION_STORAGE_KEY) === "saveAndEnable" ? "saveAndEnable" : "save";
+  } catch {
+    return "save";
+  }
+}
 
 interface StatusView {
   label: string;
@@ -136,6 +161,7 @@ export default function App() {
   const [showRouterKey, setShowRouterKey] = useState(false);
   const [modal, setModal] = useState<ModalState>(null);
   const [showVendorKey, setShowVendorKey] = useState(false);
+  const [saveButtonAction, setSaveButtonActionState] = useState<SaveButtonAction>(() => readSaveButtonAction());
   const [vendorEditorIndex, setVendorEditorIndex] = useState<number | null>(null);
   const [vendorEditorDraft, setVendorEditorDraft] = useState<VendorDraft | null>(null);
   const [vendorEditorOriginal, setVendorEditorOriginal] = useState<VendorDraft | null>(null);
@@ -176,6 +202,22 @@ export default function App() {
       toast.info(userMessage);
     }
   }, []);
+
+  const setSaveButtonAction = useCallback((action: SaveButtonAction) => {
+    setSaveButtonActionState(action);
+    if (typeof window === "undefined") {
+      return;
+    }
+    try {
+      window.localStorage.setItem(SAVE_ACTION_STORAGE_KEY, action);
+    } catch {
+      // localStorage may be unavailable; the in-memory preference still works.
+    }
+  }, []);
+
+  function showValidation(title: string, issues: string[], description?: string) {
+    setModal({ type: "validation", title, description, issues });
+  }
 
   const run = useCallback(
     async (name: string, action: () => Promise<void>) => {
@@ -828,6 +870,18 @@ export default function App() {
       return;
     }
 
+    if (field === "syncVsCodeModels" && value === true) {
+      const issues = getVsCodeSyncIssues(persistedDraft.vendors);
+      if (issues.length) {
+        showValidation(
+          "VS Code auto-sync cannot be enabled yet",
+          issues,
+          "Complete the required model metadata (context window and max output tokens) or disable those models first.",
+        );
+        return;
+      }
+    }
+
     if (field === "theme") {
       applyTheme(value as ThemeMode);
     }
@@ -876,30 +930,45 @@ export default function App() {
     }
   }
 
-  function updateVendor(index: number, field: keyof VendorDraft, value: unknown) {
-    const prevSaved = draft.vendors[index];
-    if (!prevSaved) {
+  function setVendorEnabled(index: number, enabled: boolean) {
+    if (busy === "vendors" || busy === "save") {
       return;
     }
-    const nextVendor: VendorDraft = { ...prevSaved, [field]: value };
-    const isEditingSelected = vendorEditorIndex === index && !vendorEditorIsNew && vendorEditorDraft !== null;
-    const candidateForValidation = isEditingSelected
-      ? { ...vendorEditorDraft, [field]: value }
-      : nextVendor;
-    if (field === "enabled" && value && validateVendor(candidateForValidation).hasErrors) {
-      notify("Fix the red Vendor errors before enabling it.", "error");
+    const persistedVendor = persistedDraft.vendors[index];
+    if (!persistedVendor) {
+      return;
+    }
+    const isEditingSelected = vendorEditorIndex === index && vendorEditorDraft !== null;
+    if (isEditingSelected && (vendorEditorIsNew || vendorEditorDirty)) {
+      if (vendorEditorIsNew) {
+        notify("Save this provider first before enabling it.", "error");
+        return;
+      }
+      setModal({ type: "dirtyToggle", target: { kind: "vendor" }, enabled });
       return;
     }
 
-    const vendors = draft.vendors.map((vendor, vendorIndex) => (vendorIndex === index ? nextVendor : vendor));
+    const candidate: VendorDraft = { ...cloneVendor(persistedVendor)!, enabled };
+    if (enabled) {
+      const issues = getVendorEnableIssues(candidate, {
+        syncVsCodeModels: persistedDraft.app.syncVsCodeModels === true,
+      });
+      if (issues.length) {
+        showValidation(
+          "Cannot enable provider",
+          issues,
+          `Fix these issues before enabling ${candidate.name || "this provider"}.`,
+        );
+        return;
+      }
+    }
+
+    const vendors = persistedDraft.vendors.map((vendor, vendorIndex) => (vendorIndex === index ? candidate : vendor));
+    const prevEnabled = persistedVendor.enabled !== false;
     setDraft((current) => ({ ...current, vendors }));
-
-    // 同步当前选中供应商的右侧编辑草稿与基线，避免左右双开关状态脱节
-    const prevDraftField = isEditingSelected ? vendorEditorDraft[field] : undefined;
-    const prevOriginalField = isEditingSelected && vendorEditorOriginal ? vendorEditorOriginal[field] : undefined;
     if (isEditingSelected) {
-      setVendorEditorDraft((current) => (current ? { ...current, [field]: value } : current));
-      setVendorEditorOriginal((current) => (current ? { ...current, [field]: value } : current));
+      setVendorEditorDraft((current) => (current ? { ...current, enabled } : current));
+      setVendorEditorOriginal((current) => (current ? { ...current, enabled } : current));
     }
 
     void run("vendors", async () => {
@@ -907,9 +976,76 @@ export default function App() {
         await persistVendorList(vendors);
       } catch (error) {
         if (isEditingSelected) {
-          setVendorEditorDraft((current) => (current ? { ...current, [field]: prevDraftField } : current));
-          setVendorEditorOriginal((current) => (current ? { ...current, [field]: prevOriginalField } : current));
+          setVendorEditorDraft((current) => (current ? { ...current, enabled: prevEnabled } : current));
+          setVendorEditorOriginal((current) => (current ? { ...current, enabled: prevEnabled } : current));
         }
+        throw error;
+      }
+    });
+  }
+
+  function setVendorModelEnabled(modelIndex: number, enabled: boolean) {
+    if (busy === "vendors" || busy === "save") {
+      return;
+    }
+    if (vendorEditorIndex === null || !vendorEditorDraft) {
+      return;
+    }
+    if (vendorEditorIsNew) {
+      notify("Save this provider first before enabling its models.", "error");
+      return;
+    }
+    if (vendorEditorDirty) {
+      setModal({ type: "dirtyToggle", target: { kind: "model", modelIndex }, enabled });
+      return;
+    }
+    const persistedVendor = persistedDraft.vendors[vendorEditorIndex];
+    if (!persistedVendor) {
+      return;
+    }
+    const candidate = cloneVendor(persistedVendor)!;
+    const models = getVendorModels(candidate);
+    const currentModel = models[modelIndex];
+    if (!currentModel) {
+      return;
+    }
+    const prevEnabled = currentModel.enabled !== false;
+    models[modelIndex] = { ...currentModel, enabled };
+    candidate.models = models;
+    if (enabled) {
+      const issues = getModelEnableIssues(candidate, modelIndex, {
+        syncVsCodeModels: persistedDraft.app.syncVsCodeModels === true,
+      });
+      if (issues.length) {
+        const label = String(models[modelIndex].id || "").trim() || `model #${modelIndex + 1}`;
+        showValidation("Cannot enable model", issues, `Fix these issues before enabling ${label}.`);
+        return;
+      }
+    }
+
+    const vendors = persistedDraft.vendors.map((vendor, index) => (index === vendorEditorIndex ? candidate : vendor));
+    setDraft((current) => ({ ...current, vendors }));
+    setVendorEditorDraft(candidate);
+    setVendorEditorOriginal(cloneVendor(candidate));
+
+    void run("vendors", async () => {
+      try {
+        await persistVendorList(vendors);
+      } catch (error) {
+        setVendorEditorDraft((current) => {
+          if (!current) return current;
+          const currentModels = getVendorModels(current).map((model, index) =>
+            index === modelIndex ? { ...model, enabled: prevEnabled } : model,
+          );
+          return { ...current, models: currentModels };
+        });
+        setVendorEditorOriginal((current) => {
+          if (!current) return current;
+          const currentModels = getVendorModels(current).map((model, index) =>
+            index === modelIndex ? { ...model, enabled: prevEnabled } : model,
+          );
+          return { ...current, models: currentModels };
+        });
         throw error;
       }
     });
@@ -1002,6 +1138,12 @@ export default function App() {
   }
 
   function updateVendorEditor(field: string, value: unknown) {
+    if (field === "enabled") {
+      if (vendorEditorIndex !== null) {
+        setVendorEnabled(vendorEditorIndex, value !== false);
+      }
+      return;
+    }
     if (field === "baseUrl" || field === "apiKey" || field === "authentication") {
       clearVendorModelOptions();
     }
@@ -1009,6 +1151,10 @@ export default function App() {
   }
 
   function updateVendorEditorModel(modelIndex: number, field: string, value: unknown) {
+    if (field === "enabled") {
+      setVendorModelEnabled(modelIndex, value !== false);
+      return;
+    }
     if (field === "enableThinking" && value === true) {
       setModal({ type: "enableThinking", modelIndex });
       return;
@@ -1179,15 +1325,44 @@ export default function App() {
     setModal(null);
   }
 
-  async function saveVendorEditor() {
+  async function saveVendorEditor(target?: VendorSaveTarget) {
     await run("save", async () => {
       if (!vendorEditorDraft) return;
       const savedVendor = cloneVendor(vendorEditorDraft)!;
-      const validation = validateVendor(savedVendor);
-      if (validation.hasErrors) {
-        notify("Fix the red Vendor errors before saving.", "error");
+      let successMessage = "Vendor saved to config.json.";
+      if (target?.kind === "vendor") {
+        savedVendor.enabled = target.enabled;
+        successMessage = target.enabled ? "Provider saved and enabled." : "Provider saved and disabled.";
+      } else if (target?.kind === "model") {
+        const models = getVendorModels(savedVendor);
+        if (!models[target.modelIndex]) {
+          showValidation("Cannot save model", ["The selected model no longer exists."]);
+          return;
+        }
+        models[target.modelIndex] = { ...models[target.modelIndex], enabled: target.enabled };
+        savedVendor.models = models;
+        const modelLabel = String(models[target.modelIndex].id || "").trim() || `model #${target.modelIndex + 1}`;
+        successMessage = target.enabled
+          ? `Model "${modelLabel}" saved and enabled.`
+          : `Model "${modelLabel}" saved and disabled.`;
+      }
+
+      const syncVsCodeModels = persistedDraft.app.syncVsCodeModels === true;
+      const issues = getVendorSaveIssues(savedVendor, {
+        syncVsCodeModels,
+        enableModelIndex: target?.kind === "model" ? target.modelIndex : null,
+      });
+      if (issues.length) {
+        showValidation(
+          syncVsCodeModels ? "VS Code auto-sync needs complete model details" : "Fix the vendor errors before saving",
+          issues,
+          syncVsCodeModels
+            ? "VS Code auto-sync is enabled. Complete the required model metadata before saving."
+            : "Complete the required fields before saving.",
+        );
         return;
       }
+
       const savedIndex = vendorEditorIsNew ? persistedDraft.vendors.length : vendorEditorIndex!;
       const nextDraft: Draft = {
         ...persistedDraft,
@@ -1204,8 +1379,21 @@ export default function App() {
       setVendorEditorOriginal(cloneVendor(persistedVendor));
       setVendorEditorIsNew(false);
       setVendorEditorModelIndex((curr) => (curr !== null && curr >= getVendorModels(persistedVendor).length ? null : curr));
-      notify(configSaveMessage(saveResult, "Vendor saved to config.json."));
+      notify(configSaveMessage(saveResult, successMessage));
     });
+  }
+
+  function confirmDirtyToggle() {
+    if (!modal || modal.type !== "dirtyToggle") {
+      return;
+    }
+    const { target, enabled } = modal;
+    setModal(null);
+    void saveVendorEditor(
+      target.kind === "vendor"
+        ? { kind: "vendor", enabled }
+        : { kind: "model", modelIndex: target.modelIndex, enabled },
+    );
   }
 
   function revertVendorEditor() {
@@ -1449,7 +1637,10 @@ export default function App() {
                   busy={busy}
                   onSelectVendor={requestSelectVendor}
                   onCloseVendor={requestCloseVendorEditor}
-                  onEnableVendorChange={(index, enabled) => updateVendor(index, "enabled", enabled)}
+                  onEnableVendorChange={(index, enabled) => setVendorEnabled(index, enabled)}
+                  onSetModelEnabled={setVendorModelEnabled}
+                  saveAction={saveButtonAction}
+                  onSaveActionChange={setSaveButtonAction}
                   onRemoveVendor={removeVendor}
                   onReorderVendors={reorderVendors}
                   onAddWithPreset={(preset) => requestOpenPresetPicker(preset)}
@@ -1463,7 +1654,8 @@ export default function App() {
                   onLoadVendorModelsOnSelect={loadVendorModelsOnSelect}
                   onSetShowVendorKey={setShowVendorKey}
                   onCopyVendorApiKey={copyVendorApiKey}
-                  onSaveVendor={saveVendorEditor}
+                  onSaveVendor={() => saveVendorEditor()}
+                  onSaveVendorAndEnable={() => saveVendorEditor({ kind: "vendor", enabled: true })}
                   onRevertVendor={requestRevertVendorEditor}
                 />
               )}
@@ -1625,6 +1817,51 @@ export default function App() {
               Cancel
             </Button>
             <Button onClick={confirmEnableThinking}>Enable</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={modal?.type === "dirtyToggle"} onOpenChange={(open) => { if (!open) setModal(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Unsaved changes</DialogTitle>
+            <DialogDescription>
+              {modal?.type === "dirtyToggle" &&
+                (modal.target.kind === "vendor"
+                  ? `You have unsaved changes to ${vendorEditorDraft?.name || "this provider"}. Save them and ${
+                      modal.enabled ? "enable" : "disable"
+                    } this provider?`
+                  : `You have unsaved changes. Save them and ${modal.enabled ? "enable" : "disable"} ${
+                      getVendorModels(vendorEditorDraft)[modal.target.modelIndex]?.id || "this model"
+                    }?`)}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setModal(null)}>
+              Cancel
+            </Button>
+            <Button onClick={confirmDirtyToggle}>
+              {modal?.type === "dirtyToggle" && modal.enabled ? "Save & Enable" : "Save & Disable"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={modal?.type === "validation"} onOpenChange={(open) => { if (!open) setModal(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{modal?.type === "validation" ? modal.title : ""}</DialogTitle>
+            {modal?.type === "validation" && modal.description && <DialogDescription>{modal.description}</DialogDescription>}
+          </DialogHeader>
+          {modal?.type === "validation" && (
+            <ul className="flex max-h-72 list-disc flex-col gap-1.5 overflow-y-auto pl-5 text-xs text-muted-foreground marker:text-destructive">
+              {modal.issues.map((issue, index) => (
+                <li key={`${index}-${issue}`}>{issue}</li>
+              ))}
+            </ul>
+          )}
+          <DialogFooter>
+            <Button onClick={() => setModal(null)}>OK</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

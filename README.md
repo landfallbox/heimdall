@@ -107,7 +107,7 @@ The sync keeps the rest of the file intact but makes the `Heimdall` provider mir
 - If VS Code already stores the provider's `apiKey` as a secret reference (`${input:chat.lm.secret.…}`), that reference is never replaced — opaque secrets can only be managed inside VS Code.
 - Every request under the `Heimdall` provider is routed through the heimdall router, so a model that is not enabled in heimdall cannot work anyway — there is no need to keep one around.
 
-Per-model VS Code metadata (display name, tool calling, vision, thinking, context window, max output tokens, supported reasoning effort) is optional. Expand **VS Code metadata** on a model row in Vendor Settings to fill it in; only the fields you set are written.
+Per-model VS Code metadata (display name, tool calling, vision, thinking, context window, max output tokens, supported reasoning effort) is optional in general. However, while VS Code auto-sync is enabled, enabling or saving a model requires a positive **context window** and **max output tokens** with `contextWindow > maxOutputTokens` (the display name falls back to the model ID); tool calling and vision remain optional. Expand **VS Code metadata** on a model row in Vendor Settings to fill it in; only the fields you set are written.
 
 The target file follows VS Code's per-platform user settings directory (`%APPDATA%\Code\User\chatLanguageModels.json` on Windows, `~/Library/Application Support/Code/User/chatLanguageModels.json` on macOS, `~/.config/Code/User/chatLanguageModels.json` on Linux) and can be overridden with `HEIMDALL_VSCODE_MODELS_FILE`. A **Sync now** button on the Application page runs the merge immediately without changing the configuration.
 

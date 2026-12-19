@@ -14,6 +14,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { ChevronRight, GripVertical, Plus, Search, Server, Trash2, X } from "lucide-react";
 
 import { findVendorHealth, getVendorCircuitSummary, validateVendor } from "../app-model.ts";
+import type { SaveButtonAction } from "../components/save-split-button.tsx";
 import { getVendorModels, type VendorDraft } from "../config-draft.ts";
 import { VENDOR_PRESETS, type VendorPreset } from "../data/vendor-presets.ts";
 import { cn } from "../lib/utils.ts";
@@ -38,6 +39,9 @@ interface UpstreamsPageProps {
   onSelectVendor: (vendorIndex: number, focusModelId?: string) => void;
   onCloseVendor: () => void;
   onEnableVendorChange: (vendorIndex: number, enabled: boolean) => void;
+  onSetModelEnabled: (modelIndex: number, enabled: boolean) => void;
+  saveAction: SaveButtonAction;
+  onSaveActionChange: (action: SaveButtonAction) => void;
   onRemoveVendor: (vendorIndex: number) => void;
   onReorderVendors: (sourceIndex: number, targetIndex: number) => void;
   onAddWithPreset: (preset: VendorPreset | null) => void;
@@ -52,6 +56,7 @@ interface UpstreamsPageProps {
   onSetShowVendorKey: (value: boolean) => void;
   onCopyVendorApiKey: () => Promise<void>;
   onSaveVendor: () => Promise<void>;
+  onSaveVendorAndEnable: () => Promise<void>;
   onRevertVendor: () => void;
 }
 
@@ -132,6 +137,9 @@ export function UpstreamsPage({
   onSelectVendor,
   onCloseVendor,
   onEnableVendorChange,
+  onSetModelEnabled,
+  saveAction,
+  onSaveActionChange,
   onRemoveVendor,
   onReorderVendors,
   onAddWithPreset,
@@ -146,6 +154,7 @@ export function UpstreamsPage({
   onSetShowVendorKey,
   onCopyVendorApiKey,
   onSaveVendor,
+  onSaveVendorAndEnable,
   onRevertVendor,
 }: UpstreamsPageProps) {
   const [filterMode, setFilterMode] = useState<UpstreamFilterMode>("all");
@@ -670,6 +679,14 @@ export function UpstreamsPage({
                   compact={hasModelPanel}
                   onUpdateVendor={onUpdateVendor}
                   onUpdateVendorModel={onUpdateVendorModel}
+                  onSetVendorEnabled={(enabled) => {
+                    if (selectedVendorIndex !== null) {
+                      onEnableVendorChange(selectedVendorIndex, enabled);
+                    }
+                  }}
+                  onSetModelEnabled={onSetModelEnabled}
+                  saveAction={saveAction}
+                  onSaveActionChange={onSaveActionChange}
                   onAddVendorModel={onAddVendorModel}
                   onAddAllVendorModels={onAddAllVendorModels}
                   onRemoveVendorModel={onRemoveVendorModel}
@@ -679,6 +696,7 @@ export function UpstreamsPage({
                   onSetShowVendorKey={onSetShowVendorKey}
                   onCopyVendorApiKey={onCopyVendorApiKey}
                   onSaveVendor={onSaveVendor}
+                  onSaveVendorAndEnable={onSaveVendorAndEnable}
                   onRevertVendor={onRevertVendor}
                   onDeleteVendor={selectedVendorIndex !== null && !isEditorNew ? () => onRemoveVendor(selectedVendorIndex) : undefined}
                   onClose={onCloseVendor}
@@ -714,9 +732,11 @@ export function UpstreamsPage({
                   index={activeModelIndex}
                   modelOptions={vendorModelOptions}
                   circuitState={activeModelCircuitState}
+                  isNew={isEditorNew}
                   busy={busy}
                   onClose={() => onSelectModel(null)}
                   onUpdateVendorModel={onUpdateVendorModel}
+                  onSetModelEnabled={onSetModelEnabled}
                   onRemoveVendorModel={onRemoveVendorModel}
                   onLoadVendorModelsOnSelect={() => void onLoadVendorModelsOnSelect()}
                 />

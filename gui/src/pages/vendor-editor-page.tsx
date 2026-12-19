@@ -24,6 +24,7 @@ import {
 import { Field } from "../components/field.tsx";
 import { SecretInput } from "../components/secret-input.tsx";
 import { SegmentedControl } from "../components/segmented-control.tsx";
+import { SaveSplitButton, type SaveButtonAction } from "../components/save-split-button.tsx";
 import { formatCompactTokenCount, formatPeakHours, formatTokenCount } from "../lib/format.ts";
 import { cn } from "../lib/utils.ts";
 import {
@@ -127,6 +128,10 @@ interface VendorEditorPageProps {
   compact?: boolean;
   onUpdateVendor: (field: string, value: unknown) => void;
   onUpdateVendorModel: (modelIndex: number, field: string, value: unknown) => void;
+  onSetVendorEnabled: (enabled: boolean) => void;
+  onSetModelEnabled: (modelIndex: number, enabled: boolean) => void;
+  saveAction: SaveButtonAction;
+  onSaveActionChange: (action: SaveButtonAction) => void;
   onAddVendorModel: () => void;
   onAddAllVendorModels: () => void;
   onRemoveVendorModel: (modelIndex: number) => void;
@@ -136,6 +141,7 @@ interface VendorEditorPageProps {
   onSetShowVendorKey: (value: boolean) => void;
   onCopyVendorApiKey: () => Promise<void>;
   onSaveVendor: () => Promise<void>;
+  onSaveVendorAndEnable: () => Promise<void>;
   onRevertVendor: () => void;
   onDeleteVendor?: () => void;
   onClose?: () => void;
@@ -154,6 +160,10 @@ export function VendorEditorPage({
   compact = false,
   onUpdateVendor,
   onUpdateVendorModel,
+  onSetVendorEnabled,
+  onSetModelEnabled,
+  saveAction,
+  onSaveActionChange,
   onAddVendorModel,
   onAddAllVendorModels,
   onRemoveVendorModel,
@@ -163,6 +173,7 @@ export function VendorEditorPage({
   onSetShowVendorKey,
   onCopyVendorApiKey,
   onSaveVendor,
+  onSaveVendorAndEnable,
   onRevertVendor,
   onDeleteVendor,
   onClose,
@@ -319,9 +330,16 @@ export function VendorEditorPage({
         <div className="flex shrink-0 items-center gap-1">
           <Switch
             checked={vendor.enabled !== false}
-            onCheckedChange={(checked) => onUpdateVendor("enabled", checked)}
+            onCheckedChange={onSetVendorEnabled}
+            disabled={isNew || busy === "save" || busy === "vendors"}
             aria-label="Enable provider in editor"
-            title={vendor.enabled !== false ? "Disable provider" : "Enable provider"}
+            title={
+              isNew
+                ? "Save this provider first"
+                : vendor.enabled !== false
+                  ? "Disable provider"
+                  : "Enable provider"
+            }
             className="mr-0.5 scale-90"
           />
           <Button
@@ -349,28 +367,24 @@ export function VendorEditorPage({
               <Trash2 size={13.5} />
             </Button>
           )}
-          <Button
-            type="button"
-            size="xs"
-            onClick={() => void onSaveVendor()}
-            disabled={busy === "save"}
-            variant={isDirty || isNew ? "default" : "secondary"}
-            title={
+          <SaveSplitButton
+            action={saveAction}
+            onActionChange={onSaveActionChange}
+            onSave={onSaveVendor}
+            onSaveAndEnable={onSaveVendorAndEnable}
+            busy={busy === "save"}
+            emphasized={isDirty || isNew}
+            saveTitle={
               isDirty || isNew
                 ? `${isNew ? "Draft" : "Unsaved changes"} — Save vendor to config.json (Ctrl+S)`
                 : "Save vendor to config.json (Ctrl+S)"
             }
-            className={cn("relative h-7 rounded-full", compact ? "px-2.5" : "px-3.5")}
-          >
-            {busy === "save" ? <Loader2 className="animate-spin" size={12.5} /> : <Save size={12.5} />}
-            <span>Save</span>
-            {compact && (isDirty || isNew) && (
-              <span
-                aria-label={isNew ? "Draft" : "Unsaved"}
-                className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-warning ring-2 ring-card"
-              />
-            )}
-          </Button>
+            saveAndEnableTitle={
+              isNew
+                ? "Save this provider and enable it"
+                : "Save provider details and enable"
+            }
+          />
           {onClose && (
             <Button
               type="button"
@@ -596,6 +610,8 @@ export function VendorEditorPage({
                     circuitState={model.id ? modelHealthById.get(model.id) : undefined}
                     onSelect={() => onSelectModel?.(activeModelIndex === index ? null : index)}
                     onUpdateVendorModel={onUpdateVendorModel}
+                    onSetModelEnabled={onSetModelEnabled}
+                    switchesDisabled={isNew || busy === "save" || busy === "vendors"}
                     onRemoveVendorModel={onRemoveVendorModel}
                   />
                 ))}
@@ -677,6 +693,8 @@ function ModelListRow({
   circuitState,
   onSelect,
   onUpdateVendorModel,
+  onSetModelEnabled,
+  switchesDisabled = false,
   onRemoveVendorModel,
 }: {
   model: VendorModelDraft;
@@ -685,6 +703,8 @@ function ModelListRow({
   circuitState?: string;
   onSelect: () => void;
   onUpdateVendorModel: (modelIndex: number, field: string, value: unknown) => void;
+  onSetModelEnabled: (modelIndex: number, enabled: boolean) => void;
+  switchesDisabled?: boolean;
   onRemoveVendorModel: (modelIndex: number) => void;
 }) {
   const isModelEnabled = model.enabled !== false;
@@ -728,9 +748,10 @@ function ModelListRow({
         <div onClick={(event) => event.stopPropagation()} className="flex shrink-0 items-center">
           <Switch
             checked={isModelEnabled}
-            onCheckedChange={(checked) => onUpdateVendorModel(index, "enabled", checked)}
+            onCheckedChange={(checked) => onSetModelEnabled(index, checked)}
+            disabled={switchesDisabled}
             aria-label={isModelEnabled ? "Disable model" : "Enable model"}
-            title={isModelEnabled ? "Disable model" : "Enable model"}
+            title={switchesDisabled ? "Save this provider first" : isModelEnabled ? "Disable model" : "Enable model"}
           />
         </div>
 
@@ -813,6 +834,7 @@ export function SelectedModelDetailPane({
   onClose,
   onSaveVendor,
   onUpdateVendorModel,
+  onSetModelEnabled,
   onRemoveVendorModel,
   onLoadVendorModelsOnSelect,
 }: {
@@ -828,6 +850,7 @@ export function SelectedModelDetailPane({
   onClose: () => void;
   onSaveVendor?: () => Promise<void>;
   onUpdateVendorModel: (modelIndex: number, field: string, value: unknown) => void;
+  onSetModelEnabled: (modelIndex: number, enabled: boolean) => void;
   onRemoveVendorModel: (modelIndex: number) => void;
   onLoadVendorModelsOnSelect: () => void;
 }) {
@@ -977,9 +1000,16 @@ export function SelectedModelDetailPane({
         <div className="flex shrink-0 items-center gap-1.5">
           <Switch
             checked={isModelEnabled}
-            onCheckedChange={(checked) => onUpdateVendorModel(index, "enabled", checked)}
+            onCheckedChange={(checked) => onSetModelEnabled(index, checked)}
+            disabled={isNew || busy === "save" || busy === "vendors"}
             aria-label={isModelEnabled ? "Disable model in detail" : "Enable model in detail"}
-            title={isModelEnabled ? "Disable model" : "Enable model"}
+            title={
+              isNew
+                ? "Save this provider first"
+                : isModelEnabled
+                  ? "Disable model"
+                  : "Enable model"
+            }
             className="mr-0.5 scale-90"
           />
           <Button
