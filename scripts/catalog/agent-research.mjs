@@ -89,7 +89,23 @@ function stripModelsPrefix(id) {
  * }} deps
  * @returns {Promise<Record<string, object>>} canonical id -> verified fields.
  */
-function withTimeout(promise, ms, message) {
+// Retries transient endpoint failures (e.g. Gemini HTTP 503) once.
+async function withRetry(fn, { attempts = 2, onRetry } = {}) {
+  let lastError;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await fn();
+    } catch (error) {
+      lastError = error;
+      if (i < attempts - 1 && onRetry) onRetry(error.message);
+    }
+  }
+  throw lastError;
+}
+
+// Runs fn with a total deadline: each attempt is capped so a hung endpoint
+// cannot block the pipeline beyond timeoutMs overall.
+async function withTimeout(promise, ms, message) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(message)), ms);
     promise.then(
@@ -106,7 +122,14 @@ export async function extractWithAgent({ text, vendor, agent, warn, timeoutMs = 
   }
   let raw;
   try {
-    raw = await withTimeout(agent.extractModelInfo({ text, vendor }), timeoutMs, `agent extraction timed out after ${Math.round(timeoutMs / 1000)}s`);
+    raw = await withTimeout(
+      withRetry(
+        () => agent.extractModelInfo({ text, vendor }),
+        { attempts: 2, onRetry: (message) => warn(`agent: ${message}; retrying once`) },
+      ),
+      timeoutMs,
+      `agent extraction timed out after ${Math.round(timeoutMs / 1000)}s`,
+    );
   } catch (error) {
     warn(`agent: extraction failed (${error.message}); falling back to scraping`);
     return {};
