@@ -40,6 +40,19 @@ assert.throws(
   () => parseIpcRequest("app:setTheme", ["bogus"]),
   /Invalid IPC request for app:setTheme: 0/,
 );
+assert.deepEqual(parseIpcRequest("app:setUiScale", ["125"]), ["125"]);
+assert.throws(
+  () => parseIpcRequest("app:setUiScale", ["999"]),
+  /Invalid IPC request for app:setUiScale: 0/,
+);
+assert.deepEqual(
+  parseIpcResponse("app:getUiScale", { mode: "auto", effectivePercent: 125 }),
+  { mode: "auto", effectivePercent: 125 },
+);
+assert.throws(
+  () => parseIpcResponse("app:getUiScale", { mode: "auto", effectivePercent: 133 }),
+  /Invalid IPC response for app:getUiScale: effectivePercent/,
+);
 assert.deepEqual(
   parseIpcRequest("logs:read", [{ limit: 80, cursor: "cm91dGVyLTIwMjYtMDEtMDEubG9n", levels: ["error"], keyword: "REQ-1", startTime: 1, endTime: 2 }]),
   [{ limit: 80, cursor: "cm91dGVyLTIwMjYtMDEtMDEubG9n", levels: ["error"], keyword: "REQ-1", startTime: 1, endTime: 2 }],
@@ -110,6 +123,10 @@ assert.deepEqual(
 assert.deepEqual(
   parseIpcEvent("notifications:updated", { notifications: [], totalCount: 0 }),
   { notifications: [], totalCount: 0 },
+);
+assert.deepEqual(
+  parseIpcEvent("app:uiScaleChanged", { mode: "auto", effectivePercent: 110 }),
+  { mode: "auto", effectivePercent: 110 },
 );
 assert.throws(
   () => parseIpcEvent("logs:appended", { lines: "not-an-array", ts: 1 }),

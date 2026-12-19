@@ -192,14 +192,20 @@
     @apply border-border outline-ring/60;
   }
 
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
   html {
     @apply overflow-hidden;
   }
 
   body {
     @apply bg-background font-sans text-foreground antialiased;
-    min-width: 1040px;
-    min-height: 700px;
+    min-width: 0;
+    min-height: 0;
     font-size: 13.5px;
     line-height: 1.45;
   }
@@ -445,11 +451,11 @@
 }
 
 .electron-shell:not(.platform-mac) .titlebar-strip {
-  padding-right: 148px;
+  padding-right: calc(148px / var(--ui-zoom, 1));
 }
 
 .electron-shell.platform-mac .titlebar-strip {
-  padding-left: 78px;
+  padding-left: calc(78px / var(--ui-zoom, 1));
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -97,27 +97,29 @@ export function SchemeBTopChrome({
 }: SchemeBTopChromeProps) {
   return (
     <header className="shrink-0 bg-background select-none">
-      {/* 单层 50px 原生 Mica 标题控制栏：Windows 右侧留 148px 系统按钮 / macOS 左侧留 78px 交通灯 */}
-      <div className="titlebar-strip relative flex items-center justify-between pl-7 pr-4 text-xs">
+      {/* 单层 50px 原生 Mica 标题控制栏：Windows 右侧留 148px/zoom 系统按钮 / macOS 左侧留 78px/zoom 交通灯 */}
+      <div className="titlebar-strip relative flex items-center justify-between gap-2 pl-4 pr-2 text-xs min-[760px]:pl-5 min-[760px]:pr-3 min-[1020px]:pl-7 min-[1020px]:pr-4">
         <div className="flex min-w-0 items-center gap-2">
           <img src={appIcon} alt="" draggable={false} className="size-4.5 shrink-0 rounded-[5px]" />
-          <span className="truncate text-[13px] font-semibold tracking-tight text-foreground">{appName}</span>
-          <VersionUpdateBadge
-            appVersion={appVersion}
-            updateState={updateState}
-            busy={busy}
-            updateBusy={updateBusy}
-            onCheckUpdate={onCheckUpdate}
-            onDownloadUpdate={onDownloadUpdate}
-            onPauseUpdate={onPauseUpdate}
-            onInstallUpdate={onInstallUpdate}
-          />
+          <span className="hidden truncate text-[13px] font-semibold tracking-tight text-foreground min-[680px]:inline">{appName}</span>
+          <div className="hidden min-[800px]:flex">
+            <VersionUpdateBadge
+              appVersion={appVersion}
+              updateState={updateState}
+              busy={busy}
+              updateBusy={updateBusy}
+              onCheckUpdate={onCheckUpdate}
+              onDownloadUpdate={onDownloadUpdate}
+              onPauseUpdate={onPauseUpdate}
+              onInstallUpdate={onInstallUpdate}
+            />
+          </div>
         </div>
 
-        {/* 居中流畅胶囊主导航（相对整个窗口水平居中，与下方画布对齐） */}
+        {/* 宽屏居中悬浮胶囊导航；窄 CSS 视口回落为正常 flex 排列避免压住两侧按钮 */}
         <nav
           aria-label="Primary navigation"
-          className="absolute left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-border/80 bg-surface-recessed p-1"
+          className="flex shrink-0 items-center gap-0.5 rounded-full border border-border/80 bg-surface-recessed p-1 min-[1020px]:absolute min-[1020px]:left-1/2 min-[1020px]:-translate-x-1/2"
         >
           {primaryNavItems.map((item) => {
             const Icon = item.icon;
@@ -128,8 +130,10 @@ export function SchemeBTopChrome({
                 type="button"
                 onClick={() => onNavigate(item.id)}
                 aria-current={active ? "page" : undefined}
+                aria-label={item.label}
+                title={item.label}
                 className={cn(
-                  "relative flex h-7.5 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[12.5px] transition-colors",
+                  "relative flex h-7.5 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[12px] transition-colors min-[720px]:px-3.5 min-[720px]:text-[12.5px]",
                   active ? "font-semibold text-foreground" : "font-medium text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -141,14 +145,14 @@ export function SchemeBTopChrome({
                   />
                 )}
                 <Icon size={13.5} className={cn("relative z-10 shrink-0", active && "text-accent-ink")} />
-                <span className="relative z-10 whitespace-nowrap">{item.label}</span>
+                <span className="relative z-10 hidden whitespace-nowrap min-[600px]:inline">{item.label}</span>
               </button>
             );
           })}
         </nav>
 
         {/* 右侧：单一动态启停按钮 + Settings 齿轮 */}
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex shrink-0 items-center justify-end gap-2">
           {status.detail && <StatusDetailPopover detail={status.detail} />}
 
           {restartRequired && routerActive && (
