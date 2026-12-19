@@ -79,6 +79,7 @@ flowchart TD
 
 - 保留并升级现有风控：`validatePriceSanity`、`PRICE_BOUNDS`、`ZERO/HIGH_PRICE_WHITELIST`、`checkPriceDeltas`（>50% 拦截）、`evaluatePricingRisk`/`evaluateModelInfoRisk`、Zod `remoteModelInfoSchema`。
 - 新增代码级防幻觉：`quote` 归一化子串匹配；抽取数值必须出现在 `quote` 中。
+- **告警分级（2026-12-19 review 后收紧）**：警告分两类——信息类（退役模型保留、噪音 id 过滤、注册表格式噪音）只进运行报告，不参与风控；风险类（抓取/解析失败、熔断、价格 sanity/突变、批量新增 >3）才计数。`model count dropped` 在两域统一为黄色（部分合成本身安全）。此前“任何警告即黄色”的兜底规则是误报主因，已移除。
 - **Green** → 编译输出直推 Gist（决策 #1）。
 - **Yellow/Red** → 暂停发布，输出多源对比表 + Agent 冲突摘要（沿用 `notify-alerts.mjs` 的 Issue 机制扩展）。
 
@@ -92,3 +93,4 @@ flowchart TD
 
 - CI 若继续 `windows-latest` + PowerShell：**禁用 `$args` 保留变量**（提交 `11cf694` 踩坑）；无强依赖时新 workflow 用 `ubuntu-latest`（Playwright 更快更省）。
 - LLM Secret 未配置前 Gatekeeper 走纯确定性路径（Agent 步骤 skip），不得让 CI fail。
+- Agent 抽取调用有 120s 超时保护：千问端点对大页面响应慢（实测单厂商 25-60s），超时降级为跳过该厂商 Agent 步骤，不阻塞整条管线。

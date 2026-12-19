@@ -345,25 +345,33 @@ export function evaluateModelInfoRisk({
   let isRed = false;
   let isYellow = false;
 
+  // Information-class warnings are expected data-hygiene outcomes (retired
+  // models naturally absent from pages, noisy ids filtered, registry format
+  // noise). They go to the report but never hold auto-publish — flagging
+  // them was the main source of spurious alerts on every healthy run.
+  const INFORMATIONAL =
+    /: keeping retired models:|rejected invalid or noisy model id|skipped \d+ entries|aggregate sources proposed/i;
+  const blockingWarnings = warnings.filter((w) => !INFORMATIONAL.test(w));
+
   if (fetchErrors.length > 0) {
     isRed = true;
     reasons.push(`${fetchErrors.length} fetch/parse error(s) occurred`);
   }
-  if (warnings.some((w) => /skipped vendor entirely/i.test(w))) {
+  if (blockingWarnings.some((w) => /skipped vendor entirely/i.test(w))) {
     isRed = true;
     reasons.push("Circuit breaker triggered (vendor skipped: no models parsed)");
   }
-  if (warnings.some((w) => /model count dropped/i.test(w))) {
+  if (blockingWarnings.some((w) => /model count dropped/i.test(w))) {
     isYellow = true;
     reasons.push("Model count dropped (partial merge applied; missing models left unretired)");
   }
-  if (warnings.some((w) => /flood risk/i.test(w))) {
+  if (blockingWarnings.some((w) => /flood risk/i.test(w))) {
     isYellow = true;
     reasons.push("Flood risk triggered (>5 new models from single vendor)");
   }
-  if (warnings.length > 0) {
+  if (blockingWarnings.length > 0) {
     isYellow = true;
-    reasons.push(`${warnings.length} warning(s) reported`);
+    reasons.push(`${blockingWarnings.length} warning(s) reported`);
   }
   if (added.length > 3) {
     isYellow = true;

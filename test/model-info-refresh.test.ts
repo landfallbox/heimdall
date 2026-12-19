@@ -775,6 +775,21 @@ type ScrapedModels = Record<string, ScrapedModel>;
   assert.equal(green.riskLevel, "green");
   assert.equal(green.isSafeForAutoMerge, true);
 
+  // Green light: information-class warnings alone do not hold auto-publish
+  // (retired models absent from pages, noisy ids filtered, registry noise).
+  const greenInformational = evaluateModelInfoRisk({
+    warnings: [
+      "anthropic: keeping retired models: claude-3-haiku",
+      "openai: rejected invalid or noisy model id \"gpt-4o@2024\"",
+      "litellm: skipped 120 entries without a provider separator",
+    ],
+    fetchErrors: [],
+    added: [],
+    modified: [],
+  });
+  assert.equal(greenInformational.riskLevel, "green");
+  assert.equal(greenInformational.isSafeForAutoMerge, true);
+
   // Yellow light: warnings present
   const yellowWarn = evaluateModelInfoRisk({
     warnings: ["minor warning"],
