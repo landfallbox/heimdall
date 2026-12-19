@@ -217,7 +217,7 @@ type ScrapedModels = Record<string, ScrapedModel>;
     "Try in AI Studio",
     "arrow_forward",
   ].join("\n");
-  const models = google.parseCardText(cardText);
+  const models = google.parseCardText(cardText) as ScrapedModels;
   assert.deepEqual(Object.keys(models), ["gemini-4-carbon"]);
   assert.equal(models["gemini-4-carbon"].displayName, "Gemini Carbon");
   assert.equal(models["gemini-4-carbon"].contextWindow, 1048576);
