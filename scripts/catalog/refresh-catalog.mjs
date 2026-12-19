@@ -457,7 +457,12 @@ async function main() {
       console.log(`pricing publish held for review (risk: ${pricingAssessment.riskLevel})`);
     }
     fs.writeFileSync(evidencePath, JSON.stringify(evidence, null, 2), "utf8");
-    if (held.length > 0) process.exit(2);
+    // Held publishes alert via the Issue/email channel (notify-alerts.mjs);
+    // CI itself stays green — nobody watches the Actions page daily, and a
+    // total pipeline failure still exits 1 on its own.
+    if (held.length > 0) {
+      console.log(`held for review: ${held.join(", ")} (alert issue created by notify-alerts.mjs)`);
+    }
     return;
   }
 

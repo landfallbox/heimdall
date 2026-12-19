@@ -7,14 +7,16 @@
 //
 // Env contract (all optional):
 //   CATALOG_AGENT_API_KEY   bearer/API key for the endpoint
-//   CATALOG_AGENT_BASE_URL e.g. http://122.193.22.119:8000/v1 or https://api.openai.com/v1
-//   CATALOG_AGENT_MODEL    model id to call (default: Qwen4-35B-A3B, the
-//                          locally hosted Qwen endpoint used by Heimdall)
+//   CATALOG_AGENT_BASE_URL e.g. https://generativelanguage.googleapis.com/v1beta/openai
+//                          (Google, runner-reachable) or a self-hosted endpoint
+//   CATALOG_AGENT_MODEL    model id to call (default: gemini-2.5-flash-lite —
+//                          a cheap lightweight model; extraction tasks don't
+//                          need frontier intelligence, quotes are verified in code)
 //   CATALOG_AGENT_ENABLE  "true" to enable (default: enabled when key+url set)
 export function catalogAgentFromEnv(env = process.env) {
   const apiKey = String(env.CATALOG_AGENT_API_KEY || "").trim();
   const baseUrl = String(env.CATALOG_AGENT_BASE_URL || "").trim();
-  const model = String(env.CATALOG_AGENT_MODEL || "Qwen4-35B-A3B").trim();
+  const model = String(env.CATALOG_AGENT_MODEL || "gemini-2.5-flash-lite").trim();
   const enable = String(env.CATALOG_AGENT_ENABLE || "").trim().toLowerCase();
   if (enable === "false" || enable === "0") return null;
   if (!apiKey || !baseUrl) return null;
