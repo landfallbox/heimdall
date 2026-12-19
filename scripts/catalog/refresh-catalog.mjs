@@ -128,37 +128,80 @@ function urlToFixtureFile(url) {
   throw new Error(`no fixture mapping for ${url}`);
 }
 
-async function collectOfficial(vendorMap, existing, fetcher, warn, evidence, now, errors) {
+/** Asks the agent to find a vendor page's new URL after a 404. Returns
+ * the healed URL or null when the agent cannot help. */
+async function healOfficialUrl({ vendor, url, agent, fetcher, warn }) {
+  if (!agent?.findSourceUrl) return null;
+  try {
+    const healed = await agent.findSourceUrl({ vendor, deadUrl: url });
+    if (typeof healed !== "string" || !healed.trim()) return null;
+    const probe = await fetcher(healed).catch(() => null);
+    if (probe === null) {
+      warn(`${vendor}: healed URL ${healed} also failed to fetch; giving up`);
+      return null;
+    }
+    warn(`${vendor}: official page ${url} returned 404; healed to ${healed}`);
+    return healed;
+  } catch (error) {
+    warn(`${vendor}: URL self-heal failed (${error.message})`);
+    return null;
+  }
+}
+
+/** Collects one vendor page per vendor: agent extraction when available
+ * (primary), regex parser fallback (offline / agent-unavailable), evidence
+ * recording either way, and URL self-heal on 404. */
+async function collectModelInfoVendors(vendorMap, existing, fetcher, agent, warn, evidence, now, errors) {
   const scrapes = [];
   for (const [vendor, url] of Object.entries(vendorMap)) {
-    let content;
+    let content = null;
     try {
       content = await fetcher(url);
     } catch (error) {
-      warn(`${vendor}: fetch failed (${error.message})`);
-      errors.push(`${vendor}: fetch failed (${error.message})`);
-      continue;
-    }
-    const parser = await import(`../model-info-refresh/parsers/${vendor}.mjs`).catch(() => null);
-    if (parser?.parse) {
-      try {
-        const models = await parser.parse(content, { fetchText: fetcher, warn, listUrl: url });
-        for (const [id, fields] of Object.entries(models ?? {})) {
-          for (const [key, value] of Object.entries(fields ?? {})) {
-            if (value === undefined || value === null) continue;
-            recordEvidence(evidence, {
-              vendor, rawModelId: id, field: key, value,
-              source: `official:${vendor}`, sourceUrl: url, tier: "official",
-              fetchedAt: now, quote: null,
-            });
-          }
-        }
-        scrapes.push({ vendor, models: models ?? {}, baselineIds: [] });
-      } catch (error) {
-        warn(`${vendor}: parse failed (${error.message})`);
-        errors.push(`${vendor}: parse failed (${error.message})`);
+      if (agent && /HTTP 404/.test(error.message)) {
+        const healed = await healOfficialUrl({ vendor, url, agent, fetcher, warn });
+        if (healed) content = await fetcher(healed).catch(() => null);
+      }
+      if (content === null) {
+        warn(`${vendor}: fetch failed (${error.message})`);
+        errors.push(`${vendor}: fetch failed (${error.message})`);
+        continue;
       }
     }
+    let models = {};
+    let source = `official:${vendor}`;
+    let tier = "official";
+    if (agent) {
+      const extracted = await extractWithAgent({ text: content, vendor, agent, warn });
+      if (Object.keys(extracted).length > 0) {
+        models = extracted;
+        source = `agent:${vendor}`;
+        tier = "search";
+      }
+    }
+    if (Object.keys(models).length === 0) {
+      // Fallback: regex parser (offline runs, or agent produced nothing).
+      const parser = await import(`../model-info-refresh/parsers/${vendor}.mjs`).catch(() => null);
+      if (parser?.parse) {
+        try {
+          models = (await parser.parse(content, { fetchText: fetcher, warn, listUrl: url })) ?? {};
+        } catch (error) {
+          warn(`${vendor}: parse failed (${error.message})`);
+          errors.push(`${vendor}: parse failed (${error.message})`);
+        }
+      }
+    }
+    for (const [id, fields] of Object.entries(models ?? {})) {
+      for (const [key, value] of Object.entries(fields ?? {})) {
+        if (value === undefined || value === null) continue;
+        recordEvidence(evidence, {
+          vendor, rawModelId: id, field: key, value,
+          source, sourceUrl: url, tier,
+          fetchedAt: now, quote: null,
+        });
+      }
+    }
+    scrapes.push({ vendor, models: models ?? {}, baselineIds: [] });
   }
   return scrapes;
 }
@@ -235,7 +278,7 @@ async function main() {
   let infoScrapes = [];
   const fetchErrors = [];
   if (!args.fromFile) {
-    infoScrapes.push(...await collectOfficial(infoVendors, existingModelInfo, fetcher, warn, evidence, now, fetchErrors));
+    infoScrapes.push(...await collectModelInfoVendors(infoVendors, existingModelInfo, fetcher, agent, warn, evidence, now, fetchErrors));
     const aggregates = await fetchAggregateSources({
       fetchText: fetcher,
       existing: existingModelInfo,
@@ -245,31 +288,12 @@ async function main() {
     infoScrapes.push(...aggregates.vendorScrapes);
     warnings.push(...aggregates.warnings);
     for (const line of aggregates.info) console.log(`  info: ${line}`);
-  }
 
-  // Agent research on official pages (canonicalized, quote-verified).
-  if (agent && !args.fromFile) {
-    for (const [vendor, url] of Object.entries(infoVendors)) {
-      let content;
-      try {
-        content = await fetcher(url);
-      } catch (error) {
-        warn(`${vendor}: agent research fetch failed (${error.message})`);
-        continue;
-      }
-      const extracted = await extractWithAgent({ text: content, vendor, agent, warn });
-      for (const [id, fields] of Object.entries(extracted)) {
-        for (const [key, value] of Object.entries(fields)) {
-          recordEvidence(evidence, {
-            vendor, rawModelId: id, field: key, value,
-            source: `agent:${vendor}`, sourceUrl: url, tier: "search",
-            fetchedAt: now, quote: null,
-          });
-        }
-      }
-      if (Object.keys(extracted).length > 0) {
-        infoScrapes.push({ vendor: `${vendor}+agent`, models: extracted, baselineIds: [] });
-      }
+    // Community radar (Tier 3): adoptable corroboration fills remaining gaps.
+    const { collectCommunityClaims } = await import("./community-sources.mjs");
+    const adopted = await collectCommunityClaims({ fetchText: fetcher, warn, evidence });
+    if (adopted.length > 0) {
+      console.log(`  community radar: ${adopted.length} model(s) corroborated`);
     }
   }
 
@@ -307,6 +331,21 @@ async function main() {
     pricingScrapes = targetModel(pricingScrapes, args.modelId);
   }
   const pricingMerged = mergePricing(existingPricing, pricingScrapes);
+
+  // Catalog drift: models present in one file but absent in the other (the 97/63
+  // gap from the handoff). Reported per run so drift shrinks as fills land.
+  const infoIds = new Set(Object.keys(infoMerged.data.models ?? {}));
+  const pricingIds = new Set();
+  for (const catalog of Object.values(pricingMerged.data.catalogs ?? {})) {
+    for (const id of Object.keys(catalog.models ?? {})) {
+      pricingIds.add(id.replace(/^[^/]+\//, ""));
+    }
+  }
+  const missingPricing = [...infoIds].filter((id) => !pricingIds.has(id));
+  const missingInfo = [...pricingIds].filter((id) => !infoIds.has(id));
+  if (missingPricing.length > 0 || missingInfo.length > 0) {
+    console.log(`  drift: ${missingPricing.length} model(s) lack pricing, ${missingInfo.length} lack model-info`);
+  }
 
   const changed =
     infoMerged.added.length > 0 || infoMerged.modified.length > 0 ||
@@ -355,6 +394,10 @@ async function main() {
       modified: [...infoMerged.modified, ...pricingMerged.modified],
       keptRetired: [...infoMerged.keptRetired, ...pricingMerged.keptRetired],
       reasons: [...infoAssessment.reasons, ...pricingAssessment.reasons],
+      drift: {
+        missingPricing,
+        missingInfo,
+      },
       conflictSummary: worst === "green" ? "" : buildConflictSummary({
         warnings,
         fetchErrors,

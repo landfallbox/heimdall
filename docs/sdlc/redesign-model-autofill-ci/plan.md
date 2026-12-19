@@ -28,8 +28,9 @@
    - 合并 `model-info-refresh` + `pricing-refresh` 为统一 Catalog 流程（每日定时 + `workflow_dispatch` 的 `only`/`force_publish`）；
    - `ubuntu-latest`（规避 PowerShell `$args` 坑）；上传 evidence + 保留提案 artifacts；复用 `notify-alerts.mjs` 告警。
 8. `scripts/catalog/`（新增，已落地）：`aliases.mjs`（别名归一化）、`evidence-store.mjs`（证据账本）、`agent-research.mjs`（Agent 抽取 + 引文核验）、`agent-provider.mjs`（服务商抽象，环境变量注入，未配置即跳过）、`refresh-catalog.mjs`（统一编排：官方页 + 聚合源 + Agent → 合并 → 风控 → 直推 Gist 或落盘）。
-9. 逐步退役 `scripts/*/parsers/`：现有正则解析器保留为 Tier 1 官方页抽取器，Agent 抽取器并行运行（`--agent off` 可关）；待某厂商 Agent 抽取稳定后逐个切换。
-10. 补齐 `stepfun`、`sensenova` 进统一管线（pricing 侧已含 11 家）；处理 97/63 条目录漂移（refresh-catalog 已统一采集，漂移清单在 evidence store 留痕）。
+9. 逐步退役 `scripts/*/parsers/`：官方页采集改为 Agent 抽取优先，正则解析器保留为离线兜底（Agent 关闭时），生产路径不再依赖脆弱正则。URL 自愈：404 时 Agent 寻址 + 实抓验证（`agent-provider.mjs` 的 `findSourceUrl`）。
+10. 补齐 `stepfun`、`sensenova` 进统一管线（pricing 侧已含 11 家）；处理 97/63 条目录漂移：每次运行计算 missingPricing/missingInfo 并输出计数、写入告警文件（`catalog-alerts.json` 的 drift 字段）。
+11. 社区信源适配器 `community-sources.mjs`：支持 `COMMUNITY_CLAIMS_FILE`（本地 JSON）与 `COMMUNITY_CLAIMS_URL`（HTTP 端点）两种输入，归一化后交印证引擎，采信的结果按 community 级写入证据账本；采集器（X/论坛 API）等用户提供信源 key 后接入。
 11. 告警误报 review（2026-12-19）：风控判定区分信息类/风险类警告，移除“任何警告即黄色”兜底；dropped 严重级别两域统一为黄色。真实全量 dry-run 验证 GREEN。
 
 ### Phase 3（智能化，已落地）

@@ -26,6 +26,9 @@ export function catalogAgentFromEnv(env = process.env) {
     async extractModelInfo({ text, vendor }) {
       return openAiCompatibleExtract({ baseUrl: this.baseUrl, apiKey: this.apiKey, model: this.model, text, vendor });
     },
+    async findSourceUrl({ vendor, deadUrl }) {
+      return openAiCompatibleFindUrl({ baseUrl: this.baseUrl, apiKey: this.apiKey, model: this.model, vendor, deadUrl });
+    },
   };
 }
 
@@ -71,10 +74,46 @@ async function openAiCompatibleExtract({ baseUrl, apiKey, model, text, vendor })
   return JSON.parse(content);
 }
 
+// URL self-heal: the vendor moved its docs page (404). The agent searches for
+// the new location and returns a candidate URL; the pipeline verifies it with
+// a real fetch before adopting it.
+async function openAiCompatibleFindUrl({ baseUrl, apiKey, model, vendor, deadUrl }) {
+  const body = {
+    model,
+    temperature: 0,
+    response_format: { type: "json_object" },
+    messages: [
+      {
+        role: "system",
+        content:
+          "You find the current official documentation URL for a vendor's model list or pricing page. " +
+          "The old URL is dead. Search the web for the vendor's official docs and return " +
+          "{\"url\": \"https://...\"} with the single best official URL. Never return a community mirror.",
+      },
+      { role: "user", content: JSON.stringify({ vendor, deadUrl }) },
+    ],
+  };
+  const response = await fetch(`${baseUrl}/chat/completions`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`agent endpoint responded HTTP ${response.status}`);
+  const payload = await response.json();
+  const content = payload?.choices?.[0]?.message?.content;
+  if (typeof content !== "string") throw new Error("agent endpoint returned no message content");
+  const parsed = JSON.parse(content);
+  return typeof parsed?.url === "string" ? parsed.url : null;
+}
+
 /** Test/double provider: returns canned extractions without any network. */
-export function mockCatalogAgent(impl) {
+export function mockCatalogAgent({ extractModelInfo, findSourceUrl } = {}) {
   return {
     kind: "mock",
-    extractModelInfo: impl ?? (async () => ({ models: {} })),
+    extractModelInfo: extractModelInfo ?? (async () => ({ models: {} })),
+    findSourceUrl: findSourceUrl ?? (async () => null),
   };
 }
