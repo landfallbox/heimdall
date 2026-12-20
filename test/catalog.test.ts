@@ -20,7 +20,7 @@ assert.equal(contexts[0].vendor, "anthropic");
 assert.equal(contexts[0].url, "https://docs.example/anthropic");
 assert.equal(contexts[0].text.includes("claude-opus-6"), true);
 const approver = mockCatalogAgent({
-  arbitrateAnomaly: async ({ kind }) => (
+  arbitrateAnomaly: async ({ kind }: { kind: string }) => (
     kind === "batch_addition"
       ? { decision: "approved", reason: "vendor released a model family" }
       : { decision: "approved", reason: "legitimate price cut" }

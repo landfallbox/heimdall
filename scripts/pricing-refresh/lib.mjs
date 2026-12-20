@@ -553,7 +553,8 @@ export function mergePricing(existing, vendorScrapes) {
  *   fetchErrors?: string[],
  *   added?: string[],
  *   modified?: string[],
- *   priceDeltaAnomalies?: Array<{ vendor: string, id: string, path: string, prevVal: any, nextVal: any, ratio: number }>
+ *   priceDeltaAnomalies?: Array<{ vendor: string, id: string, path: string, prevVal: any, nextVal: any, ratio: number, arbitrationKey?: string, arbitrationReason?: string }>,
+ *   approvedAdditions?: { approvedVendors?: string[], approvedIds?: string[], approvedDeltaKeys?: string[] } | null
  * }} [options]
  * @returns {{ riskLevel: "green" | "yellow" | "red", isSafeForAutoMerge: boolean, reasons: string[] }}
  */

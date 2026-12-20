@@ -13,11 +13,20 @@
 // Threshold math and agent access never mix in this module; evaluate*Risk and
 // merge* keep their deterministic behavior.
 import { canonicalModelId } from "./aliases.mjs";
+
 const DEFAULT_TIMEOUT_MS = 90000;
 export const ARBITRATION_PAGE_SNIPPET_CHARS = 12000;
 
-/** Reshapes every scrape into { vendor, url, text } so the agent can see the
- * page a claimed model came from. Empty entries are skipped. */
+/**
+ * @typedef {{ vendor: string, url: string | null, text: string }} PageContext
+ * @typedef {PageContext & { vendor: string, url: string | null, text: string }} RawPageContext
+ */
+
+/**
+ * @param {Array<{ vendor: string, models?: Record<string, unknown>, sourceText?: string }>} scrapes
+ * @param {Record<string, string> | null} [vendorMap]
+ * @returns {PageContext[]}
+ */
 export function buildPageContexts(scrapes, vendorMap) {
   const contexts = [];
   for (const scrape of scrapes ?? []) {
@@ -34,7 +43,9 @@ export function buildPageContexts(scrapes, vendorMap) {
 }
 
 /** One rewrite pass: raw ids -> canonical ids; per-vendor page snippets that
- * the verdict fields reference. Pure: input arrays are never mutated. */
+ * the verdict fields reference. Pure: input arrays are never mutated.
+ * @param {{ vendorGroups?: Array<{ vendor: string, modelIds?: string[] }>, pageContexts?: PageContext[] }} args
+ */
 export function buildArbitrationContext({ vendorGroups, pageContexts }) {
   const groups = (vendorGroups ?? []).map((group) => {
     const idRewrites = {};
@@ -56,7 +67,10 @@ export function buildArbitrationContext({ vendorGroups, pageContexts }) {
 }
 
 /** Returns the canonical id set the agent positively approved. Falls back to
- * the legacy { approvedAll } contract when present. */
+ * the legacy { approvedAll } contract when present.
+ * @param {{ batch?: Array<{ decision?: string, confirmed?: string[] }>, approvedAll?: boolean } | null} [arbitration]
+ * @returns {{ approvedIds: string[], fallbackAll: boolean }}
+ */
 export function approvedAdditionsFrom(arbitration) {
   if (!arbitration) return { approvedIds: [], fallbackAll: false };
   if (arbitration.approvedAll) return { approvedIds: [], fallbackAll: true };
@@ -71,7 +85,10 @@ export function approvedAdditionsFrom(arbitration) {
 }
 
 /** Delta keys ("vendor/id") the agent approved. Suspicious verdicts never
- * approve anything, even if the agent's shape mixed fields. */
+ * approve anything, even if the agent's shape mixed fields.
+ * @param {{ deltas?: Array<{ decision?: string, confirmed?: string[] }> } | null} [arbitration]
+ * @returns {Set<string>}
+ */
 export function approvedDeltaKeys(arbitration) {
   const set = new Set();
   for (const group of arbitration?.deltas ?? []) {
@@ -81,6 +98,10 @@ export function approvedDeltaKeys(arbitration) {
   return set;
 }
 
+/**
+ * @param {{ deltas?: Array<{ decision?: string, reason?: string, anomalyKeys?: string[] }> } | null} [arbitration]
+ * @returns {Map<string, string[]>}
+ */
 export function deltaArbitrationRecord(arbitration) {
   const byKey = new Map();
   for (const group of arbitration?.deltas ?? []) {
@@ -93,6 +114,11 @@ export function deltaArbitrationRecord(arbitration) {
   return byKey;
 }
 
+/**
+ * @param {string} modelId
+ * @param {PageContext[]} pageContexts
+ * @returns {boolean}
+ */
 function idOnPages(modelId, pageContexts) {
   const needle = String(modelId).replace(/\s+/g, "").toLowerCase();
   return (pageContexts ?? []).some((c) => c.text.replace(/\s+/g, "").toLowerCase().includes(needle));
@@ -107,7 +133,16 @@ function normalizeVerdict(raw) {
 
 /** Asks the agent to judge one anomaly group; returns a normalized verdict.
  * Agent failure/timeout/unconfigure always degrade to "unavailable" (the
- * caller then keeps the deterministic hard warnings — fail-safe). */
+ * caller then keeps the deterministic hard warnings — fail-safe).
+ * @param {{
+ *   kind: string,
+ *   payload: unknown,
+ *   pageContexts?: PageContext[],
+ *   agent?: { arbitrateAnomaly?: (args: { kind: string, payload: unknown, pageContexts?: PageContext[] }) => Promise<{ decision?: string, reason?: string }> } | null,
+ *   timeoutMs?: number,
+ * }} args
+ * @returns {Promise<{ decision: "approved" | "suspicious" | "unavailable", reason: string, durationMs?: number }>}
+ */
 export async function arbitrateAnomaly({ kind, payload, pageContexts, agent, timeoutMs = DEFAULT_TIMEOUT_MS }) {
   if (!agent?.arbitrateAnomaly) {
     return { decision: "unavailable", reason: "no agent provider configured" };
@@ -134,7 +169,16 @@ export async function arbitrateAnomaly({ kind, payload, pageContexts, agent, tim
 /** Per-vendor batch/flood arbitration. On approval the id list is
  * cross-checked against the fetched page texts: ids present on a page are
  * `confirmed`, ids found nowhere are demoted to `suspicious` (cannot be an
- * extraction error — but also cannot be showcased as page-verified). */
+ * extraction error — but also cannot be showcased as page-verified).
+ * @param {{
+ *   vendor: string,
+ *   modelIds: string[],
+ *   pageContexts?: PageContext[],
+ *   agent?: { arbitrateAnomaly?: (args: { kind: string, payload: unknown, pageContexts?: PageContext[] }) => Promise<{ decision?: string, reason?: string }> } | null,
+ *   timeoutMs?: number,
+ * }} args
+ * @returns {Promise<{ vendor: string, decision: string, reason: string, durationMs?: number, confirmed?: string[], suspicious?: string[] }>}
+ */
 export async function arbitrateBatchAddition({ vendor, modelIds, pageContexts, agent, timeoutMs }) {
   const vendorPages = (pageContexts ?? []).filter((c) => c.vendor === vendor);
   const verdict = await arbitrateAnomaly({
@@ -153,7 +197,15 @@ export async function arbitrateBatchAddition({ vendor, modelIds, pageContexts, a
   return { vendor, ...verdict, confirmed, suspicious: unlisted };
 }
 
-/** Groups price-delta anomalies by vendor and arbitrates each vendor once. */
+/** Groups price-delta anomalies by vendor and arbitrates each vendor once.
+ * @param {{
+ *   anomalies?: Array<{ vendor: string, id: string, path: string, prevVal: any, nextVal: any, ratio: number, arbitrationKey?: string }>,
+ *   pageContexts?: PageContext[],
+ *   agent?: { arbitrateAnomaly?: (args: { kind: string, payload: unknown, pageContexts?: PageContext[] }) => Promise<{ decision?: string, reason?: string }> } | null,
+ *   timeoutMs?: number,
+ * }} args
+ * @returns {Promise<{ groups: Array<{ vendor: string, decision: string, reason: string, durationMs?: number, anomalies: any[], anomalyKeys: string[], confirmed: string[] }> }>}
+ */
 export async function arbitratePriceDeltas({ anomalies = [], pageContexts = [], agent, timeoutMs }) {
   const byVendor = new Map();
   for (const anomaly of anomalies) {
@@ -189,7 +241,9 @@ export async function arbitratePriceDeltas({ anomalies = [], pageContexts = [], 
   return { groups };
 }
 
-/** Authored arbitration record for the alert file (JSON-safe data only). */
+/** Authored arbitration record for the alert file (JSON-safe data only).
+ * @param {{ batch?: any[], deltas?: any[], pageContexts?: PageContext[] }} args
+ */
 export function arbitrationRecord({ batch, deltas, pageContexts }) {
   return {
     batch: (batch ?? []).map((g) => ({
@@ -209,7 +263,11 @@ export function arbitrationRecord({ batch, deltas, pageContexts }) {
   };
 }
 
-/** Removes the hard warnings the agent has approved away. Pure. */
+/** Removes the hard warnings the agent has approved away. Pure.
+ * @param {string[]} warnings
+ * @param {{ batch?: Array<{ vendor: string, decision?: string }>, deltas?: Array<{ decision?: string, confirmed?: string[] }> } | null} [arbitration]
+ * @returns {string[]}
+ */
 export function removeApprovedWarnings(warnings, arbitration) {
   const approvedVendors = new Set((arbitration?.batch ?? []).filter((g) => g.decision === "approved").map((g) => g.vendor));
   const approvedKeys = approvedDeltaKeys(arbitration);
@@ -226,7 +284,11 @@ export function removeApprovedWarnings(warnings, arbitration) {
 }
 
 /** Pricing evaluator contract: drops agent-approved anomalies, annotates the
- * survivors with the arbitration reason for alert rendering. */
+ * survivors with the arbitration reason for alert rendering.
+ * @param {Array<Record<string, any>>} anomalies
+ * @param {{ batch?: any[], deltas?: any[] } | null} [arbitration]
+ * @returns {Array<Record<string, any>>}
+ */
 export function filterPriceDeltaAnomalies(anomalies, arbitration) {
   const approved = approvedDeltaKeys(arbitration);
   const suspicionByDeltaKey = deltaArbitrationRecord(arbitration);
