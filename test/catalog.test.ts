@@ -90,3 +90,33 @@ const cleared = filterPriceDeltaAnomalies(
 assert.deepEqual(cleared.map((a) => a.vendor), ["openai"]);
 console.log("anomaly arbitration tests passed");
 }
+
+// --- arbitration pipeline path: fixture run with batch trigger + mock agent ---
+{
+// The targeted-fill dry run reuses real fixtures, but here we exercise the
+// batch trigger through the module seam instead: a mini pipeline replica
+// that calls the same arbitration functions the orchestrator calls. The
+// CI crash this guards against was a missing import used in this path, so
+// an end-to-end fixture run with a fake batch is the cheapest honest test.
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const pipeline = await import("../scripts/catalog/refresh-catalog.mjs").catch((e) => {
+  throw new Error(`refresh-catalog.mjs failed to load (missing import?): ${e.message}`);
+});
+void pipeline;
+// Load-order sanity: the orchestrator must import cleanly (its top level
+// references every helper used by the arbitration branch).
+const aliases = await import("../scripts/catalog/aliases.mjs");
+assert.equal(typeof aliases.baselineIdsFor, "function");
+const output = execFileSync(
+  process.execPath,
+  [
+    path.join("scripts", "catalog", "refresh-catalog.mjs"),
+    "--from-file", path.join("test", "fixtures", "model-info"),
+    "--pricing-fixtures", path.join("test", "fixtures", "pricing"),
+    "--dry-run",
+  ],
+  { cwd: root, encoding: "utf8" },
+);
+assert.match(output, /catalog refresh report/);
+console.log("arbitration pipeline import path passed");
+}

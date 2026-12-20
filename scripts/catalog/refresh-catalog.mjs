@@ -29,7 +29,7 @@ import {
 import { readEvidenceStore, recordEvidence, emptyEvidenceStore } from "./evidence-store.mjs";
 import { extractWithAgent } from "./agent-research.mjs";
 import { catalogAgentFromEnv } from "./agent-provider.mjs";
-import { canonicalModelId, VENDOR_PREFIXES } from "./aliases.mjs";
+import { canonicalModelId, VENDOR_PREFIXES, baselineIdsFor } from "./aliases.mjs";
 import { evaluateCommunityClaims } from "./community-radar.mjs";
 import {
   buildPageContexts,
