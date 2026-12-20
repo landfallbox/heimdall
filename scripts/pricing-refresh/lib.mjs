@@ -520,14 +520,16 @@ export function mergePricing(existing, vendorScrapes) {
       }
 
       if (!entriesEqual(current, incoming)) {
-        // Delta guard: check for price mutations > 50%
+        // Delta guard: check for price mutations > 50%. The anomaly list is
+        // data for the arbitration step, not a verdict: the agent gets
+        // old/new values plus the source page and judges (see refresh-catalog).
         const deltas = checkPriceDeltas(current, incoming, { vendor, id });
         for (const delta of deltas) {
           const pct = (delta.ratio * 100).toFixed(1);
           warnings.push(
             `${vendor}/${id}: price delta on ${delta.path} exceeded 50% (${delta.prevVal} -> ${delta.nextVal}, ${pct}%)`,
           );
-          priceDeltaAnomalies.push(delta);
+          priceDeltaAnomalies.push({ ...delta, arbitrationKey: `${vendor}/${id}` });
         }
 
         currentModels[id] = { ...incoming, cachedInputPerMillion: incoming.cachedInputPerMillion ?? null };
@@ -561,6 +563,7 @@ export function evaluatePricingRisk({
   added = [],
   modified = [],
   priceDeltaAnomalies = [],
+  approvedAdditions = null,
 } = {}) {
   const reasons = [];
   let isRed = false;
@@ -576,8 +579,19 @@ export function evaluatePricingRisk({
     reasons.push("Circuit breaker triggered (vendor skipped: no models parsed)");
   }
   if (warnings.some((w) => /flood risk/i.test(w))) {
-    isRed = true;
-    reasons.push("Flood risk triggered (>5 new models from single vendor)");
+    // Agent-approved release waves don't hold the publish; the surviving
+    // semantics are: flood is a trigger for the arbitration step, not a
+    // verdict by itself.
+    const approvedVendors = approvedAdditions?.approvedVendors ?? [];
+    const unapproved = warnings
+      .filter((w) => /flood risk/i.test(w))
+      .filter((w) => !approvedVendors.includes(w.split(":")[0]?.trim()));
+    if (unapproved.length > 0) {
+      isRed = true;
+      reasons.push("Flood risk triggered (>5 new models from single vendor)");
+    } else {
+      reasons.push("Flood risk arbitrated as a legitimate vendor release (no hold)");
+    }
   }
   if (warnings.some((w) => /price sanity violation/i.test(w))) {
     isRed = true;
@@ -588,12 +602,25 @@ export function evaluatePricingRisk({
   // registry format noise) go to the report but never hold auto-publish.
   const INFORMATIONAL =
     /: keeping retired models:|rejected invalid or noisy model id|skipped \d+ entries|aggregate sources proposed/i;
-  const blockingWarnings = warnings.filter((w) => !INFORMATIONAL.test(w));
+  const blockingWarnings = warnings.filter(
+    (w) =>
+      !INFORMATIONAL.test(w) &&
+      !(/flood risk/i.test(w) && (approvedAdditions?.approvedVendors ?? []).includes(w.split(":")[0]?.trim())),
+  );
 
   // Yellow light conditions:
   if (priceDeltaAnomalies.length > 0 || warnings.some((w) => /price delta on/i.test(w))) {
-    isYellow = true;
-    reasons.push(`Price mutation anomaly detected (>50% delta on ${priceDeltaAnomalies.length} field(s))`);
+    // Arbitrated deltas: only anomalies the agent did NOT approve remain.
+    const approvedSet = new Set(approvedAdditions?.approvedDeltaKeys ?? []);
+    const remainingAnomalies = priceDeltaAnomalies.filter(
+      (a) => !approvedSet.has(a.arbitrationKey ?? `${a.vendor}/${a.id}`),
+    );
+    if (remainingAnomalies.length > 0 || (!approvedAdditions && warnings.some((w) => /price delta on/i.test(w)))) {
+      isYellow = true;
+      reasons.push(`Price mutation anomaly detected (>50% delta on ${remainingAnomalies.length} field(s))`);
+    } else if (remainingAnomalies.length === 0) {
+      reasons.push("Price mutation arbitrated as a legitimate vendor price change (no hold)");
+    }
   }
   // Model count dropped is a partial merge (safe by design): yellow, not red.
   if (blockingWarnings.some((w) => /model count dropped/i.test(w))) {
@@ -605,8 +632,13 @@ export function evaluatePricingRisk({
     reasons.push(`${blockingWarnings.length} warning(s) reported`);
   }
   if (added.length > 3) {
-    isYellow = true;
-    reasons.push(`Batch addition: ${added.length} models added (threshold: <= 3 for green)`);
+    // Same arbitration-aware semantics as evaluateModelInfoRisk.
+    const approvedSet = new Set(approvedAdditions?.approvedIds ?? []);
+    const remaining = added.filter((id) => !approvedSet.has(id));
+    if (remaining.length > 3) {
+      isYellow = true;
+      reasons.push(`Batch addition: ${remaining.length} models added (threshold: <= 3 for green; ${approvedSet.size} arbitrated as legitimate)`);
+    }
   }
 
   let riskLevel = "green";

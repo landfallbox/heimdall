@@ -22,6 +22,7 @@
 | 2 | 无官方源自动发布尺度 | **OpenRouter + LiteLLM 多源一致时全字段（含价格）允许自动发布**；单源或仅 Tier 2 支持时价格留人工 |
 | 3 | LLM/Agent 服务 | **已接入本地千问端点**（Heimdall 同款 Qwen4-35B-A3B @ `http://122.193.22.119:8000/v1`，OpenAI 兼容格式），环境变量注入：`CATALOG_AGENT_API_KEY` / `CATALOG_AGENT_BASE_URL` / `CATALOG_AGENT_MODEL`；CI 配同名 Secrets 即启用，未配置自动跳过 |
 | 4 | 社区信源（Tier 3） | 默认不可靠，**但满足多方印证条件时可采信**（§6）；官方账号在社交平台发布视为准确 |
+| 5 | 异常阈值语义（2026-12-20 与用户确认） | 确定性阈值（批量新增 ≤3、单厂商新增 >5、价格突变 >50%）**只是触发器不是裁决**：触发后把原始上下文（新 id 清单 / 旧新价格 + 来源页文本）交给 Agent 裁决「真实厂商变动 vs 抽取错误」。批准 → 摘除关联告警照常发布（厂商调价/同时发布多模型是正常商业行为，如 DeepSeek 降价 10 倍、一次发布 Sora/Luna 三模型）；可疑 → 保留告警并附 Agent 理由；Agent 不可用/超时 → fail-safe 保留硬告警（宁可多报不漏报） |
 
 ## 3. 架构总览
 
@@ -77,9 +78,10 @@ flowchart TD
 
 ## 7. Gatekeeper 与发布
 
-- 保留并升级现有风控：`validatePriceSanity`、`PRICE_BOUNDS`、`ZERO/HIGH_PRICE_WHITELIST`、`checkPriceDeltas`（>50% 拦截）、`evaluatePricingRisk`/`evaluateModelInfoRisk`、Zod `remoteModelInfoSchema`。
+- 保留并升级现有风控：`validatePriceSanity`、`PRICE_BOUNDS`、`ZERO/HIGH_PRICE_WHITELIST`、`checkPriceDeltas`（>50% 触发）、`evaluatePricingRisk`/`evaluateModelInfoRisk`、Zod `remoteModelInfoSchema`。
 - 新增代码级防幻觉：`quote` 归一化子串匹配；抽取数值必须出现在 `quote` 中。
-- **告警分级（2026-12-19 review 后收紧）**：警告分两类——信息类（退役模型保留、噪音 id 过滤、注册表格式噪音）只进运行报告，不参与风控；风险类（抓取/解析失败、熔断、价格 sanity/突变、批量新增 >3）才计数。`model count dropped` 在两域统一为黄色（部分合成本身安全）。此前“任何警告即黄色”的兜底规则是误报主因，已移除。
+- **告警分级（2026-12-19 review 后收紧）**：警告分两类——信息类（退役模型保留、噪音 id 过滤、注册表格式噪音）只进运行报告，不参与风控；风险类（抓取/解析失败、熔断、价格 sanity/突变、批量新增）才计数。`model count dropped` 在两域统一为黄色（部分合成本身安全）。此前「任何警告即黄色」的兜底规则是误报主因，已移除。
+- **异常仲裁（2026-12-20 决策 #5，`arbitration.mjs`）**：批量新增/单厂商 flood/价格突变阈值只作为仲裁触发器。触发后 Agent 拿到新 id 清单或旧新价格 + 来源页文本（`sourceText` 随 scrape 传递），裁决 `approved`（摘除关联告警与计数，照常发布）或 `suspicious`（保留告警、附理由、标进 Issue）；Agent 不可用/超时（90s）一律 `unavailable` → 保留原硬告警（fail-safe）。批准的批量新增按「id 是否真实出现在来源页文本」复核，页面上找不到的 id 不进 confirmed。仲裁记录写入 `catalog-alerts.json` 的 `arbitration` 字段，Issue 渲染区分「仲裁正常（已放行）」与「仲裁可疑（待人工）」。
 - **Green** → 编译输出直推 Gist（决策 #1）。
 - **Yellow/Red** → 暂停发布，输出多源对比表 + Agent 冲突摘要（沿用 `notify-alerts.mjs` 的 Issue 机制扩展）。
 

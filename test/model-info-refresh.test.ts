@@ -864,6 +864,34 @@ type ScrapedModels = Record<string, ScrapedModel>;
   });
   assert.equal(redSkip.riskLevel, "red");
   assert.equal(redSkip.isSafeForAutoMerge, false);
+
+  // Arbitration (decision #5): batch additions the agent confirmed as a real
+  // release wave neither trip the >3 threshold nor the flood warning hold.
+  const approvedWave = evaluateModelInfoRisk({
+    warnings: ["anthropic: flood risk: abnormally large batch (5 new models; threshold: 5)"],
+    fetchErrors: [],
+    added: ["a-1", "a-2", "a-3", "a-4", "a-5"],
+    modified: [],
+    approvedAdditions: {
+      approvedVendors: ["anthropic"],
+      approvedIds: ["a-1", "a-2", "a-3", "a-4", "a-5"],
+    },
+  });
+  assert.equal(approvedWave.riskLevel, "green");
+  assert.equal(approvedWave.isSafeForAutoMerge, true);
+
+  // Only approved ids are subtracted: a mixed wave (some suspicious) still
+  // holds when the unapproved remainder exceeds the threshold.
+  const mixedWave = evaluateModelInfoRisk({
+    warnings: [],
+    fetchErrors: [],
+    added: ["a-1", "a-2", "a-3", "a-4", "b-1", "b-2"],
+    modified: [],
+    approvedAdditions: { approvedVendors: ["anthropic"], approvedIds: ["a-1", "a-2"] },
+  });
+  assert.equal(mixedWave.riskLevel, "yellow");
+  assert.ok(mixedWave.reasons.some((r) => r.includes("4 models added") && r.includes("2 arbitrated")));
+  console.log("gatekeeper risk evaluation tests passed");
 }
 
 // --- aggregate registries (OpenRouter + LiteLLM enrichment) ---

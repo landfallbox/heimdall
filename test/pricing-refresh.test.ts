@@ -506,6 +506,51 @@ function baseData(): {
   });
   assert.equal(redFlood.riskLevel, "red");
   assert.equal(redFlood.isSafeForAutoMerge, false);
+
+  // Arbitration (decision #5): an agent-approved release wave neither
+  // triggers the flood red light nor the batch-added yellow light.
+  const approvedWave = evaluatePricingRisk({
+    warnings: ["test: flood risk: abnormally large batch (6 new models; threshold: 5)"],
+    fetchErrors: [],
+    added: ["test/m-1", "test/m-2", "test/m-3", "test/m-4", "test/m-5", "test/m-6"],
+    modified: [],
+    priceDeltaAnomalies: [],
+    approvedAdditions: {
+      approvedVendors: ["test"],
+      approvedIds: ["test/m-1", "test/m-2", "test/m-3", "test/m-4", "test/m-5", "test/m-6"],
+    },
+  });
+  assert.equal(approvedWave.riskLevel, "green");
+  assert.equal(approvedWave.isSafeForAutoMerge, true);
+
+  // Arbitration fail-safe: without a record the same shape stays red/yellow.
+  const unarbitratedWave = evaluatePricingRisk({
+    warnings: ["test: flood risk: abnormally large batch (6 new models; threshold: 5)"],
+    fetchErrors: [],
+    added: ["test/m-1", "test/m-2", "test/m-3", "test/m-4", "test/m-5", "test/m-6"],
+    modified: [],
+    priceDeltaAnomalies: [],
+  });
+  assert.equal(unarbitratedWave.riskLevel, "red");
+
+  // Arbitration: only the agent-approved delta is cleared; a second anomaly
+  // from another vendor still holds the publish.
+  const approvedDelta = evaluatePricingRisk({
+    warnings: [
+      "test/model-a: price delta on inputPerMillion exceeded 50% (10 -> 1, 90.0%)",
+      "other/model-b: price delta on outputPerMillion exceeded 50% (1 -> 9, 800.0%)",
+    ],
+    fetchErrors: [],
+    added: [],
+    modified: ["test/model-a", "other/model-b"],
+    priceDeltaAnomalies: [
+      { vendor: "test", id: "model-a", path: "inputPerMillion", prevVal: 10, nextVal: 1, ratio: 0.9, arbitrationKey: "test/model-a" },
+      { vendor: "other", id: "model-b", path: "outputPerMillion", prevVal: 1, nextVal: 9, ratio: 8.0, arbitrationKey: "other/model-b" },
+    ],
+    approvedAdditions: { approvedDeltaKeys: ["test/model-a"] },
+  });
+  assert.equal(approvedDelta.riskLevel, "yellow");
+  assert.ok(approvedDelta.reasons.some((r) => r.includes("1 field(s)")));
   console.log("gatekeeper risk evaluation tests passed");
 }
 
