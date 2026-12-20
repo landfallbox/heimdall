@@ -203,7 +203,10 @@ async function main() {
       bodyLines.push("");
       bodyLines.push("#### 🤔 Agent 仲裁判定可疑（等待人工确认）");
       for (const g of arbitrationSuspicious) {
-        const subject = g.kind === "delta" ? `${g.vendor} 价格突变` : `${g.vendor} 批量新增 (${(g.modelIds ?? []).length} 个)`;
+        const ids = g.modelIds ?? [];
+        const subject = g.kind === "delta"
+          ? `${g.vendor} 价格突变`
+          : `${g.vendor} 批量新增 (${ids.length} 个: ${ids.slice(0, 12).join(", ")}${ids.length > 12 ? " 等" : ""})`;
         bodyLines.push(`- ${subject}: ${g.reason || "agent 未给出理由"}`);
       }
     }
@@ -211,8 +214,13 @@ async function main() {
       bodyLines.push("");
       bodyLines.push("#### ✅ Agent 仲裁判定为正常变动（已自动放行）");
       for (const g of arbitrationApproved) {
-        const subject = g.kind === "delta" ? `${g.vendor} 价格突变 (${(g.anomalyKeys ?? []).length} 处)` : `${g.vendor} 批量新增 (${(g.confirmed ?? g.modelIds ?? []).length} 个)`;
-        bodyLines.push(`- ${subject}: ${g.reason || "agent 判定为真实厂商变动"}`);
+        const ids = g.confirmed ?? [];
+        const demoted = (g.suspicious ?? []).length;
+        const demotedNote = demoted > 0 ? `；另有 ${demoted} 个 id 因未出现在页面上被降级为可疑` : "";
+        const subject = g.kind === "delta"
+          ? `${g.vendor} 价格突变 (${(g.anomalyKeys ?? []).length} 处)`
+          : `${g.vendor} 批量新增 (${ids.length} 个: ${ids.slice(0, 12).join(", ")}${ids.length > 12 ? " 等" : ""})`;
+        bodyLines.push(`- ${subject}: ${g.reason || "agent 判定为真实厂商变动"}${demotedNote}`);
       }
     }
     if (data.reasons && data.reasons.length > 0) {
