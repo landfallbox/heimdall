@@ -250,6 +250,10 @@ export function arbitrationRecord({ batch, deltas, pageContexts }) {
       vendor: g.vendor,
       decision: g.decision,
       reason: g.reason,
+      // Suspicious groups keep their full id list so a human reviewer can
+      // see exactly which candidates the agent flagged (approved groups
+      // instead show page-confirmed + demoted ids).
+      modelIds: g.modelIds ?? [],
       confirmed: g.confirmed ?? (g.decision === "approved" ? g.modelIds ?? [] : []),
       suspicious: g.suspicious ?? [],
     })),
