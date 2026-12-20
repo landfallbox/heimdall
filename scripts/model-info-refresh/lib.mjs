@@ -331,7 +331,8 @@ export function mergeModelInfo(existing, vendorScrapes) {
  *   warnings?: string[],
  *   fetchErrors?: string[],
  *   added?: string[],
- *   modified?: string[]
+ *   modified?: string[],
+ *   approvedAdditions?: { approvedVendors?: string[], approvedIds?: string[] } | null
  * }} [options]
  * @returns {{ riskLevel: "green" | "yellow" | "red", isSafeForAutoMerge: boolean, reasons: string[] }}
  */
