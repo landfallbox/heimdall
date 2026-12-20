@@ -340,6 +340,7 @@ export function evaluateModelInfoRisk({
   fetchErrors = [],
   added = [],
   modified = [],
+  approvedAdditions = null,
 } = {}) {
   const reasons = [];
   let isRed = false;
@@ -366,16 +367,38 @@ export function evaluateModelInfoRisk({
     reasons.push("Model count dropped (partial merge applied; missing models left unretired)");
   }
   if (blockingWarnings.some((w) => /flood risk/i.test(w))) {
-    isYellow = true;
-    reasons.push("Flood risk triggered (>5 new models from single vendor)");
+    // With an arbitration record, an agent-approved vendor's flood triggers
+    // no longer hold the publish (the ids were verified as a real release).
+    const unapproved = blockingWarnings.filter(
+      (w) => !approvedAdditions?.approvedVendors?.includes(w.split(":")[0]?.trim()),
+    );
+    if (unapproved.length > 0) {
+      isYellow = true;
+      reasons.push("Flood risk triggered (>5 new models from single vendor)");
+      for (const w of unapproved) reasons.push(`  flood: ${w}`);
+    } else {
+      reasons.push("Flood risk arbitrated as a legitimate vendor release (no hold)");
+    }
   }
   if (blockingWarnings.length > 0) {
-    isYellow = true;
-    reasons.push(`${blockingWarnings.length} warning(s) reported`);
+    const blockingNonArbitrated = blockingWarnings.filter(
+      (w) => !(approvedAdditions?.approvedVendors?.includes(w.split(":")[0]?.trim()) && /flood risk/.test(w)),
+    );
+    if (blockingNonArbitrated.length > 0) {
+      isYellow = true;
+      reasons.push(`${blockingNonArbitrated.length} warning(s) reported`);
+    }
   }
   if (added.length > 3) {
-    isYellow = true;
-    reasons.push(`Batch addition: ${added.length} models added (threshold: <= 3 for green)`);
+    // Arbitrated batch additions (agent confirmed a real release wave) do
+    // not trip the threshold: the hard limit guards against extraction
+    // garbage, not against vendors launching several models at once.
+    const approvedSet = new Set(approvedAdditions?.approvedIds ?? []);
+    const remaining = added.filter((id) => !approvedSet.has(id));
+    if (remaining.length > 3) {
+      isYellow = true;
+      reasons.push(`Batch addition: ${remaining.length} models added (threshold: <= 3 for green; ${approvedSet.size} arbitrated as legitimate)`);
+    }
   }
 
   let riskLevel = "green";

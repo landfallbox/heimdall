@@ -29,8 +29,17 @@ import {
 import { readEvidenceStore, recordEvidence, emptyEvidenceStore } from "./evidence-store.mjs";
 import { extractWithAgent } from "./agent-research.mjs";
 import { catalogAgentFromEnv } from "./agent-provider.mjs";
-import { VENDOR_PREFIXES } from "./aliases.mjs";
+import { canonicalModelId, VENDOR_PREFIXES } from "./aliases.mjs";
 import { evaluateCommunityClaims } from "./community-radar.mjs";
+import {
+  buildPageContexts,
+  approvedDeltaKeys,
+  arbitrateBatchAddition,
+  arbitratePriceDeltas,
+  arbitrationRecord,
+  removeApprovedWarnings,
+  filterPriceDeltaAnomalies,
+} from "./arbitration.mjs";
 
 /** Vendors that could own a model id (used by --model-id targeted fill). */
 function vendorsForModel(modelId) {
@@ -184,17 +193,22 @@ async function renderSpaPage(url) {
 
 /** Collects one vendor page per vendor: agent extraction when available
  * (primary), regex parser fallback (offline / agent-unavailable), evidence
- * recording either way, and URL self-heal on 404. */
+ * recording either way, and URL self-heal on 404. `sourceText` keeps the raw
+ * page text (agent input or raw fetch) so the arbitration step can show the
+ * agent the page a suspicious anomaly came from. */
 async function collectModelInfoVendors(vendorMap, existing, fetcher, agent, warn, evidence, now, errors, fromFile) {
   const scrapes = [];
   for (const [vendor, url] of Object.entries(vendorMap)) {
     let content = null;
+    let baseText = null;
     try {
       content = await fetcher(url);
+      baseText = content;
     } catch (error) {
       if (agent && /HTTP 404/.test(error.message)) {
         const healed = await healOfficialUrl({ vendor, url, agent, fetcher, warn });
         if (healed) content = await fetcher(healed).catch(() => null);
+        if (content !== null) baseText = content;
       }
       if (content === null) {
         warn(`${vendor}: fetch failed (${error.message})`);
@@ -205,8 +219,10 @@ async function collectModelInfoVendors(vendorMap, existing, fetcher, agent, warn
     let models = {};
     let source = `official:${vendor}`;
     let tier = "official";
+    let mentionText = baseText;
     if (agent) {
       const extracted = await extractWithAgent({ text: content, vendor, agent, warn });
+      mentionText = content;
       if (Object.keys(extracted).length > 0) {
         models = extracted;
         source = `agent:${vendor}`;
@@ -231,6 +247,7 @@ async function collectModelInfoVendors(vendorMap, existing, fetcher, agent, warn
         const rendered = await renderSpaPage(url);
         if (rendered) {
           warn(`${vendor}: page is JS-rendered; re-extracted via headless Chromium`);
+          mentionText = rendered.text;
           if (agent) {
             const extracted = await extractWithAgent({ text: rendered.text, vendor, agent, warn });
             models = Object.keys(extracted).length > 0 ? extracted : {};
@@ -255,7 +272,7 @@ async function collectModelInfoVendors(vendorMap, existing, fetcher, agent, warn
         });
       }
     }
-    scrapes.push({ vendor, models: models ?? {}, baselineIds: [] });
+    scrapes.push({ vendor, models: models ?? {}, baselineIds: [], sourceText: mentionText ?? "" });
   }
   return scrapes;
 }
@@ -386,6 +403,83 @@ async function main() {
   }
   const pricingMerged = mergePricing(existingPricing, pricingScrapes);
 
+  // --- anomaly arbitration (spec decision #5) ---
+  // The deterministic thresholds (batch <=3, flood >5, price delta >50%) are
+  // triggers only: when one fires, the agent judges real-world change vs
+  // extraction error. Approved anomalies are removed from the alert path;
+  // suspicious/unavailable ones keep the hard warnings (fail-safe).
+  const pageContexts = buildPageContexts(infoScrapes, infoVendors);
+  const batchTriggers =
+    infoMerged.added.length > 3 ||
+    pricingMerged.added.length > 3 ||
+    [...warnings, ...(pricingMerged.warnings ?? [])].some((w) => /flood risk/.test(w));
+  let visibleWarnings = warnings;
+  let arbitratedInfoIds = new Set();
+  let arbitratedPricingKeys = new Set();
+  let arbitratedApprovedVendors = [];
+  let arbitratedDeltaAnomalies = pricingMerged.priceDeltaAnomalies ?? [];
+  let arbitration = null;
+  if (batchTriggers || arbitratedDeltaAnomalies.length > 0) {
+    const batchGroups = [];
+    if (batchTriggers) {
+      for (const scrape of infoScrapes) {
+        const baseline = new Set(baselineIdsFor(existingModelInfo, scrape.vendor));
+        const newIds = Object.keys(scrape.models ?? {}).filter((id) => !baseline.has(id));
+        if (newIds.length > 0) batchGroups.push({ vendor: scrape.vendor, modelIds: newIds.sort() });
+      }
+      for (const id of pricingMerged.added) {
+        const vendor = String(id).split("/")[0];
+        if (!batchGroups.some((g) => g.vendor === vendor)) {
+          const vendorIds = pricingMerged.added.filter((key) => key.startsWith(`${vendor}/`));
+          batchGroups.push({ vendor, modelIds: vendorIds, domain: "pricing" });
+        }
+      }
+    }
+    if (agent && (batchGroups.length > 0 || arbitratedDeltaAnomalies.length > 0)) {
+      const arbitratedBatch = [];
+      for (const group of batchGroups) {
+        const verdict = await arbitrateBatchAddition({
+          vendor: group.vendor,
+          modelIds: group.modelIds,
+          pageContexts,
+          agent,
+        });
+        arbitratedBatch.push({ ...group, ...verdict });
+      }
+      const deltaGroups = arbitratedDeltaAnomalies.length > 0
+        ? (await arbitratePriceDeltas({
+            anomalies: arbitratedDeltaAnomalies,
+            pageContexts,
+            agent,
+          })).groups
+        : [];
+      const arbitrationRecordData = arbitrationRecord({ batch: arbitratedBatch, deltas: deltaGroups, pageContexts });
+      arbitration = arbitrationRecordData;
+      const approvedModelInfoIds = new Set(
+        arbitratedBatch.filter((g) => g.decision === "approved" && !g.domain).flatMap((g) => g.confirmed ?? []),
+      );
+      const approvedPricingKeys = new Set(
+        arbitratedBatch.filter((g) => g.decision === "approved" && g.domain === "pricing").flatMap((g) => g.confirmed ?? []),
+      );
+      for (const key of approvedDeltaKeys(arbitrationRecordData)) approvedPricingKeys.add(key);
+      visibleWarnings = removeApprovedWarnings(warnings, arbitration);
+      arbitratedInfoIds = approvedModelInfoIds;
+      arbitratedPricingKeys = approvedPricingKeys;
+      arbitratedApprovedVendors = arbitratedBatch.filter((g) => g.decision === "approved").map((g) => g.vendor);
+      arbitratedDeltaAnomalies = filterPriceDeltaAnomalies(arbitratedDeltaAnomalies, arbitration);
+      console.log(`  arbitration: ${arbitratedBatch.length} batch group(s), ${deltaGroups.length} delta group(s)`);
+      for (const g of arbitratedBatch) {
+        console.log(`    batch ${g.vendor}: ${g.decision}${g.reason ? ` — ${String(g.reason).replace(/\s+/g, " ").slice(0, 140)}` : ""}`);
+      }
+      for (const g of deltaGroups) {
+        console.log(`    delta ${g.vendor}: ${g.decision}${g.reason ? ` — ${String(g.reason).replace(/\s+/g, " ").slice(0, 140)}` : ""}`);
+      }
+    } else if (!agent) {
+      console.log("  arbitration: triggers present but no agent configured; deterministic rules apply as-is");
+    }
+  }
+  warnings.length = 0;
+  warnings.push(...visibleWarnings);
   // Catalog drift: models present in one file but absent in the other (the 97/63
   // gap from the handoff). Reported per run so drift shrinks as fills land.
   const infoIds = new Set(Object.keys(infoMerged.data.models ?? {}));
@@ -416,13 +510,22 @@ async function main() {
     fetchErrors,
     added: infoMerged.added,
     modified: infoMerged.modified,
+    approvedAdditions: {
+      approvedVendors: arbitratedApprovedVendors,
+      approvedIds: [...arbitratedInfoIds],
+    },
   });
   const pricingAssessment = evaluatePricingRisk({
     warnings,
     fetchErrors,
     added: pricingMerged.added,
     modified: pricingMerged.modified,
-    priceDeltaAnomalies: pricingMerged.priceDeltaAnomalies ?? [],
+    priceDeltaAnomalies: arbitratedDeltaAnomalies,
+    approvedAdditions: {
+      approvedVendors: arbitratedApprovedVendors,
+      approvedIds: pricingMerged.added.filter((key) => arbitratedPricingKeys.has(key)),
+      approvedDeltaKeys: [...arbitratedPricingKeys],
+    },
   });
   console.log(`  model-info gatekeeper: ${infoAssessment.riskLevel.toUpperCase()}`);
   console.log(`  pricing gatekeeper: ${pricingAssessment.riskLevel.toUpperCase()}`);
@@ -443,7 +546,8 @@ async function main() {
       publishMode: args.publishGist ? "gist" : "local",
       fetchErrors,
       warnings,
-      priceDeltaAnomalies: pricingMerged.priceDeltaAnomalies ?? [],
+      priceDeltaAnomalies: arbitratedDeltaAnomalies,
+      arbitration,
       added: [...infoMerged.added, ...pricingMerged.added],
       modified: [...infoMerged.modified, ...pricingMerged.modified],
       keptRetired: [...infoMerged.keptRetired, ...pricingMerged.keptRetired],

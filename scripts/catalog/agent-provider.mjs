@@ -31,6 +31,9 @@ export function catalogAgentFromEnv(env = process.env) {
     async findSourceUrl({ vendor, deadUrl }) {
       return openAiCompatibleFindUrl({ baseUrl: this.baseUrl, apiKey: this.apiKey, model: this.model, vendor, deadUrl });
     },
+    async arbitrateAnomaly({ kind, payload, pageContexts }) {
+      return openAiCompatibleArbitrate({ baseUrl: this.baseUrl, apiKey: this.apiKey, model: this.model, kind, payload, pageContexts });
+    },
   };
 }
 
@@ -111,11 +114,65 @@ async function openAiCompatibleFindUrl({ baseUrl, apiKey, model, vendor, deadUrl
   return typeof parsed?.url === "string" ? parsed.url : null;
 }
 
+// Anomaly arbitration: the agent judges whether a deterministic-anomaly
+// (batch addition / price delta) reflects a real vendor change or an
+// extraction error. Returns { decision: "approved"|"suspicious", reason }.
+async function openAiCompatibleArbitrate({ baseUrl, apiKey, model, kind, payload, pageContexts }) {
+  const systemPrompt = kind === "price_delta"
+    ? "You arbitrate model-catalog price-change anomalies. You get the model id, " +
+      "the changed field, the previous value and the new value, plus excerpts of the " +
+      "vendor's fetched documentation pages. Decide whether the change reflects a " +
+      "real, legitimate vendor price change (vendors cut or raise prices as a business " +
+      "decision, including large cuts like a 10x price drop) or a likely extraction " +
+      "error (the page does not mention the model or the numbers, values look like a " +
+      "wrong-column read). Answer with JSON {\"decision\": \"approved\"|\"suspicious\", \"reason\": \"...\"}. " +
+      "approved = real-world change, publish it. suspicious = extraction error, hold it."
+    : "You arbitrate model-catalog batch-addition anomalies. You get the vendor name " +
+      "and the list of newly discovered model ids, plus an excerpt of the vendor's " +
+      "fetched documentation page. Decide whether these are real models a vendor " +
+      "just released (vendors often launch several models at once, e.g. a family " +
+      "of three variants) or look like extraction garbage (scraped nav links, " +
+      "non-model strings, ids not present on the page). Answer with JSON " +
+      "{\"decision\": \"approved\"|\"suspicious\", \"reason\": \"...\"}. " +
+      "approved = real models, publish them. suspicious = extraction error, hold it.";
+  const body = {
+    model,
+    temperature: 0,
+    response_format: { type: "json_object" },
+    messages: [
+      { role: "system", content: systemPrompt },
+      {
+        role: "user",
+        content: JSON.stringify({
+          kind,
+          anomaly: payload,
+          pages: (pageContexts ?? []).map((c) => ({ vendor: c.vendor, url: c.url, excerpt: c.text?.slice(0, 9000) })),
+        }),
+      },
+    ],
+  };
+  const response = await fetch(`${baseUrl}/chat/completions`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`agent endpoint responded HTTP ${response.status}`);
+  const payloadJson = await response.json();
+  const content = payloadJson?.choices?.[0]?.message?.content;
+  if (typeof content !== "string") throw new Error("agent endpoint returned no message content");
+  const parsed = JSON.parse(content);
+  return { decision: parsed?.decision, reason: parsed?.reason };
+}
+
 /** Test/double provider: returns canned extractions without any network. */
-export function mockCatalogAgent({ extractModelInfo, findSourceUrl } = {}) {
+export function mockCatalogAgent({ extractModelInfo, findSourceUrl, arbitrateAnomaly } = {}) {
   return {
     kind: "mock",
     extractModelInfo: extractModelInfo ?? (async () => ({ models: {} })),
     findSourceUrl: findSourceUrl ?? (async () => null),
+    arbitrateAnomaly: arbitrateAnomaly ?? null,
   };
 }
