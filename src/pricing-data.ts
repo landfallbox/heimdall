@@ -557,6 +557,18 @@ export const BUILTIN_PRICING_DATA: RemotePricingData = {
           "inputPerMillion": 0.15,
           "cachedInputPerMillion": 0.015,
           "outputPerMillion": 0.6
+        },
+        "gemini-helium": {
+          "currency": "USD",
+          "inputPerMillion": 1.5,
+          "cachedInputPerMillion": 0.075,
+          "outputPerMillion": 7.5
+        },
+        "gemini-live-1": {
+          "currency": "USD",
+          "inputPerMillion": 0.75,
+          "cachedInputPerMillion": 0.0375,
+          "outputPerMillion": 4.5
         }
       }
     },

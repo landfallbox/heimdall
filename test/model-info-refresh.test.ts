@@ -201,6 +201,77 @@ type ScrapedModels = Record<string, ScrapedModel>;
   assert.match(degradedWarnings.join("\n"), /thinking page/);
 }
 
+// --- google parser: AI Studio markdown list (current page shape) ---
+{
+  // The list arrives as the <noscript> markdown payload (browser fetch); the
+  // raw markdown response takes the same code path through parse().
+  // Slugs without a captured detail page get a minimal stub (title + model
+  // code) so their presence can be asserted.
+  const stubTitles: Record<string, string> = {
+    "gemini-nano-banana-3": "Nano Banana 3",
+    "gemini-embedding-2": "Gemini Embedding 2",
+  };
+  const parseStudio = async (listFixture: string) => {
+    const warnings: string[] = [];
+    const models = (await google.parse(fixture(listFixture), {
+      fetchText: async (url: string) => {
+        if (url.endsWith("/thinking.md")) return fixture("google-thinking.md");
+        if (url.endsWith("/gemini-4-carbon")) {
+          return fixture("google-gemini-4-carbon-studio.html");
+        }
+        const slug = url.split("/").pop() as string;
+        const title = stubTitles[slug];
+        return title
+          ? `<noscript><pre># ${title}\n\n<table><tr><th>Model code</th><th>\`${slug}\`</th></tr></table></pre></noscript>`
+          : "";
+      },
+      warn: (message: string) => warnings.push(message),
+    })) as ScrapedModels;
+    return { models, warnings };
+  };
+
+  const { models, warnings } = await parseStudio("google-list-studio-shell.html");
+  const raw = await parseStudio("google-list-studio.md");
+  assert.deepEqual(Object.keys(raw.models).sort(), Object.keys(models).sort());
+  assert.equal(warnings.length, 0);
+
+  // Shut-down entries are skipped; current models are kept.
+  assert.ok(!("gemini-2.0-flash" in models), "shut-down model must be skipped");
+  assert.ok(!("lyria-realtime-exp" in models), "shut-down model must be skipped");
+  assert.ok("gemini-3.8-flash" in models);
+  // Stubbed detail pages contribute their entry (title + model code).
+  assert.equal(models["gemini-nano-banana-3"].displayName, "Nano Banana 3");
+  assert.equal(models["gemini-embedding-2"].displayName, "Gemini Embedding 2");
+
+  // Detail pages override the list-page card data and add capabilities,
+  // display names, and effort levels.
+  assert.equal(models["gemini-4-carbon"].contextWindow, 1048576);
+  assert.equal(models["gemini-4-carbon"].maxOutputTokens, 65536);
+  assert.deepEqual(models["gemini-4-carbon"].capabilities, {
+    vision: true,
+    toolCalling: true,
+    thinking: true,
+  });
+  assert.equal(models["gemini-4-carbon"].displayName, "Gemini Carbon");
+  assert.deepEqual(models["gemini-4-carbon"].supportsReasoningEffort, ["low", "medium", "high"]);
+
+  // A model without a reachable detail page carries no invented title.
+  assert.equal(models["gemini-3.8-flash"].displayName, undefined);
+
+  // Degraded run: every fetch fails — the bullet cards alone must still
+  // yield limits, modalities, and display names for the six card models.
+  const cardOnly = (await google.parse(fixture("google-list-studio.md"), {
+    fetchText: async () => {
+      throw new Error("network down");
+    },
+    warn: () => {},
+  })) as ScrapedModels;
+  assert.equal(cardOnly["gemini-4-carbon"].contextWindow, 1048576);
+  assert.equal(cardOnly["gemini-4-carbon"].maxOutputTokens, 65536);
+  assert.equal(cardOnly["gemini-4-carbon"].displayName, "Gemini Carbon");
+  assert.deepEqual(cardOnly["gemini-4-carbon"].capabilities, { vision: true, toolCalling: true });
+}
+
 // --- google parser: rendered AI Studio card layout (post-migration page) ---
 {
   const cardText = [

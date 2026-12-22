@@ -1,16 +1,18 @@
 // Parser for https://ai.google.dev/gemini-api/docs/pricing.
 //
-// The page is either a classic HTML doc or a client-rendered SPA that embeds
-// an agent-oriented markdown document inside a <noscript><pre> block.
+// The page is either a classic HTML doc, a client-rendered SPA that embeds an
+// agent-oriented markdown document inside a <noscript><pre> block, or (the
+// current shape) a markdown document — served raw or inside <noscript> — whose
+// model sections are `## Name {#model-id}` headings wrapping raw HTML tables.
 //
-// Each model is an <h2 id="model-id"> (or `## Model {% id="model-id" %}`) section
-// containing several tables (standard / batch / flex / priority / contributor);
-// the standard table is the first one whose rows are labelled "Input price",
-// "Output price (including thinking tokens)" and "Context caching price".
-// That three-row shape is what separates text-chat models from image / TTS /
-// live / transcribe / embedding / robotics sections, so we only emit models
-// that have all three rows (and skip robotics ids). Prices live in the
-// "Paid Tier" column and may be a dual price —
+// Each model is a section (<h2 id=...>, `## Model {% id="..." %}`, or
+// `## Name {#...}`) containing several tables (standard / batch / flex /
+// priority / contributor); the standard table is the first one whose rows are
+// labelled "Input price", "Output price (including thinking tokens)" and
+// "Context caching price". That three-row shape is what separates text-chat
+// models from image / TTS / live / transcribe / embedding / robotics sections,
+// so we only emit models that have all three rows (and skip robotics ids).
+// Prices live in the "Paid Tier" column and may be a dual price —
 // "$2.00 through November 30, 2026. $4.00 starting December 1, 2026." — in
 // which case the value active on `now` is selected.
 import { splitCells, splitRows, splitTables } from "../lib.mjs";
@@ -141,6 +143,42 @@ function parseMarkdownFormat(markdown, now) {
 }
 
 /**
+ * Extracts the standard (text-chat) price entry from the first table of one
+ * model section: the table whose rows are labelled Input price / Output price
+ * (including thinking tokens) / Context caching price. Returns null when the
+ * section has no such table (image / TTS / live / embedding / ... sections).
+ * @param {string} section
+ * @param {Date} now
+ * @returns {{ currency: string, inputPerMillion: number, cachedInputPerMillion?: number, outputPerMillion: number } | null}
+ */
+function standardPriceEntry(section, now) {
+  for (const table of splitTables(section)) {
+    const rows = splitRows(table).map(splitCells).filter((c) => c.length > 0);
+    if (rows.length < 2) continue;
+    const labels = rows.map((r) => r[0]?.text ?? "");
+    const inputIdx = labels.findIndex((l) => INPUT_ROW.test(l));
+    const outputIdx = labels.findIndex((l) => OUTPUT_ROW.test(l));
+    const cacheIdx = labels.findIndex((l) => CACHE_ROW.test(l));
+    if (inputIdx < 0 || outputIdx < 0 || cacheIdx < 0) continue;
+
+    const paidCol = rows[0].findIndex((c) => /paid tier/i.test(c.text));
+    const col = paidCol >= 0 ? paidCol : rows[0].length - 1;
+
+    const input = parseGooglePrice(rows[inputIdx][col]?.text, now);
+    const output = parseGooglePrice(rows[outputIdx][col]?.text, now);
+    const cache = parseGooglePrice(rows[cacheIdx][col]?.text, now);
+    if (input == null || output == null) continue;
+    return {
+      currency: "USD",
+      inputPerMillion: input,
+      ...(cache != null ? { cachedInputPerMillion: cache } : {}),
+      outputPerMillion: output,
+    };
+  }
+  return null;
+}
+
+/**
  * Parses Google pricing from classic HTML documentation.
  * @param {string} content
  * @param {Date} now
@@ -153,39 +191,36 @@ function parseHtmlFormat(content, now) {
     const id = h2[i][1];
     if (/robotics|pricing-for|notes/i.test(id)) continue;
     const section = content.slice(h2[i].index, h2[i + 1]?.index ?? content.length);
-
-    let entry = null;
-    for (const table of splitTables(section)) {
-      const rows = splitRows(table).map(splitCells).filter((c) => c.length > 0);
-      if (rows.length < 2) continue;
-      const labels = rows.map((r) => r[0]?.text ?? "");
-      const inputIdx = labels.findIndex((l) => INPUT_ROW.test(l));
-      const outputIdx = labels.findIndex((l) => OUTPUT_ROW.test(l));
-      const cacheIdx = labels.findIndex((l) => CACHE_ROW.test(l));
-      if (inputIdx < 0 || outputIdx < 0 || cacheIdx < 0) continue;
-
-      const paidCol = rows[0].findIndex((c) => /paid tier/i.test(c.text));
-      const col = paidCol >= 0 ? paidCol : rows[0].length - 1;
-
-      const input = parseGooglePrice(rows[inputIdx][col]?.text, now);
-      const output = parseGooglePrice(rows[outputIdx][col]?.text, now);
-      const cache = parseGooglePrice(rows[cacheIdx][col]?.text, now);
-      if (input == null || output == null) continue;
-      entry = {
-        currency: "USD",
-        inputPerMillion: input,
-        ...(cache != null ? { cachedInputPerMillion: cache } : {}),
-        outputPerMillion: output,
-      };
-      break;
-    }
+    const entry = standardPriceEntry(section, now);
     if (entry) models[id] = entry;
   }
   return models;
 }
 
 /**
- * Parses Google Gemini API pricing documentation (supporting both SPA noscript markdown and classic HTML).
+ * Parses Google pricing from the AI Studio markdown documentation shape:
+ * `## Model name {#model-id}` sections whose tables are raw HTML <table>
+ * blocks (the same table extraction as the classic HTML format).
+ * @param {string} markdown
+ * @param {Date} now
+ * @returns {Record<string, { currency: string, inputPerMillion: number, cachedInputPerMillion?: number, outputPerMillion: number }>}
+ */
+function parseStudioMarkdownFormat(markdown, now) {
+  const models = {};
+  const sections = [...markdown.matchAll(/^##\s[^\n]*?\{#([^}\s]+)\}/gm)];
+  for (let i = 0; i < sections.length; i++) {
+    const id = sections[i][1];
+    if (/robotics|pricing-for|notes/i.test(id)) continue;
+    const section = markdown.slice(sections[i].index, sections[i + 1]?.index ?? markdown.length);
+    const entry = standardPriceEntry(section, now);
+    if (entry) models[id] = entry;
+  }
+  return models;
+}
+
+/**
+ * Parses Google Gemini API pricing documentation (supporting the SPA noscript
+ * markdown, the AI Studio `{#id}` markdown sections, and classic HTML).
  * @param {string} content
  * @param {{ now?: Date }} [options]
  * @returns {Promise<Record<string, { currency: string, inputPerMillion: number, cachedInputPerMillion?: number, outputPerMillion: number }>>}
@@ -193,12 +228,17 @@ function parseHtmlFormat(content, now) {
 export async function parse(content, options = {}) {
   const now = options.now ?? new Date();
 
-  // Modern SPA documentation page embeds an agent/markdown payload inside <noscript><pre>.
+  // The noscript payload and the raw response can both be markdown; a classic
+  // HTML page only matches through parseHtmlFormat.
+  const markdownCandidates = [];
   const noscriptMatch = content.match(/<noscript[^>]*>\s*<pre[^>]*>([\s\S]*?)<\/pre>\s*<\/noscript>/i);
-  if (noscriptMatch) {
-    const markdown = decodeHtmlEntities(noscriptMatch[1]);
-    const models = parseMarkdownFormat(markdown, now);
-    if (Object.keys(models).length > 0) return models;
+  if (noscriptMatch) markdownCandidates.push(decodeHtmlEntities(noscriptMatch[1]));
+  markdownCandidates.push(content);
+  for (const markdown of markdownCandidates) {
+    const legacy = parseMarkdownFormat(markdown, now);
+    if (Object.keys(legacy).length > 0) return legacy;
+    const studio = parseStudioMarkdownFormat(markdown, now);
+    if (Object.keys(studio).length > 0) return studio;
   }
 
   // Classic server-rendered HTML documentation.

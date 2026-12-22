@@ -406,8 +406,9 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       ]
     },
     "gemini-4-argon": {
+      "displayName": "Google: Gemini 4 Argon",
       "contextWindow": 1048576,
-      "maxOutputTokens": 65536,
+      "maxOutputTokens": 943718,
       "capabilities": {
         "toolCalling": true,
         "vision": true,
@@ -420,6 +421,7 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       ]
     },
     "gemini-3.8-flash": {
+      "displayName": "Gemini 3.8 Flash",
       "contextWindow": 1048576,
       "maxOutputTokens": 65536,
       "capabilities": {
@@ -434,6 +436,7 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       ]
     },
     "gemini-3.8-live": {
+      "displayName": "Gemini 3.8 Live",
       "contextWindow": 131072,
       "maxOutputTokens": 65536,
       "capabilities": {
@@ -443,6 +446,7 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       }
     },
     "gemini-3.8-live-extended-thinking": {
+      "displayName": "Gemini 3.8 Live Extended Thinking",
       "contextWindow": 131072,
       "maxOutputTokens": 65536,
       "capabilities": {
@@ -452,6 +456,7 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       }
     },
     "gemini-3.8-flash-tts": {
+      "displayName": "Gemini 3.8 Flash TTS",
       "contextWindow": 8192,
       "maxOutputTokens": 16384,
       "capabilities": {
@@ -460,6 +465,7 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       }
     },
     "gemini-3.8-flash-lite-tts": {
+      "displayName": "Gemini 3.8 Flash-Lite TTS",
       "contextWindow": 8192,
       "maxOutputTokens": 16384,
       "capabilities": {
@@ -468,6 +474,7 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       }
     },
     "gemini-3.6-flash": {
+      "displayName": "Gemini 3.6 Flash",
       "contextWindow": 1048576,
       "maxOutputTokens": 65536,
       "capabilities": {
@@ -482,6 +489,7 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       ]
     },
     "gemini-3.5-flash-lite": {
+      "displayName": "Gemini 3.5 Flash-Lite",
       "contextWindow": 1048576,
       "maxOutputTokens": 65536,
       "capabilities": {
@@ -496,6 +504,7 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       ]
     },
     "gemini-3.1-flash-lite": {
+      "displayName": "Gemini 3.1 Flash-Lite",
       "contextWindow": 1048576,
       "maxOutputTokens": 65536,
       "capabilities": {
@@ -510,15 +519,21 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       ]
     },
     "gemini-nano-banana-2.1": {
+      "displayName": "Gemini Nano Banana 2.1",
       "contextWindow": 131072,
       "maxOutputTokens": 32768,
       "capabilities": {
         "toolCalling": false,
         "vision": true,
         "thinking": true
-      }
+      },
+      "supportsReasoningEffort": [
+        "medium",
+        "high"
+      ]
     },
     "gemini-3.1-flash-image": {
+      "displayName": "Gemini 3.1 Flash image",
       "contextWindow": 131072,
       "maxOutputTokens": 32768,
       "capabilities": {
@@ -528,6 +543,7 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       }
     },
     "gemini-3.1-flash-lite-image": {
+      "displayName": "Gemini 3.1 Flash Lite image",
       "contextWindow": 65536,
       "maxOutputTokens": 4096,
       "capabilities": {
@@ -540,21 +556,24 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       ]
     },
     "gemini-3-pro-image": {
-      "contextWindow": 65536,
+      "displayName": "Gemini 3 Pro image",
+      "contextWindow": 131072,
       "maxOutputTokens": 32768,
       "capabilities": {
-        "toolCalling": false,
+        "toolCalling": true,
         "vision": true,
         "thinking": true
       }
     },
     "gemini-3.5-transcribe": {
+      "displayName": "Gemini 3.5 Transcribe",
       "capabilities": {
         "toolCalling": false,
         "thinking": false
       }
     },
     "gemini-3.1-pro-preview": {
+      "displayName": "Gemini 3.1 Pro preview",
       "contextWindow": 1048576,
       "maxOutputTokens": 65536,
       "capabilities": {
@@ -569,6 +588,7 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       ]
     },
     "gemini-3-flash-preview": {
+      "displayName": "Gemini 3 Flash preview",
       "contextWindow": 1048576,
       "maxOutputTokens": 65536,
       "capabilities": {
@@ -583,6 +603,7 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       ]
     },
     "gemini-3.5-live-translate-preview": {
+      "displayName": "Gemini 3.5 Live translate",
       "contextWindow": 131072,
       "maxOutputTokens": 65536,
       "capabilities": {
@@ -591,6 +612,7 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       }
     },
     "gemini-3.1-flash-live-preview": {
+      "displayName": "Gemini 3.1 Flash live preview",
       "contextWindow": 131072,
       "maxOutputTokens": 65536,
       "capabilities": {
@@ -600,6 +622,7 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       }
     },
     "gemini-3.1-flash-tts-preview": {
+      "displayName": "Gemini 3.1 Flash TTS (text-to-speech) preview",
       "contextWindow": 8192,
       "maxOutputTokens": 16384,
       "capabilities": {
@@ -608,6 +631,7 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       }
     },
     "gemini-2.5-flash-image": {
+      "displayName": "Gemini 2.5 Flash image (Nano Banana)",
       "contextWindow": 65536,
       "maxOutputTokens": 32768,
       "capabilities": {
@@ -617,6 +641,7 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       }
     },
     "gemini-2.5-flash-native-audio-preview-12-2025": {
+      "displayName": "Gemini 2.5 Flash live preview",
       "contextWindow": 131072,
       "maxOutputTokens": 8192,
       "capabilities": {
@@ -625,6 +650,7 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       }
     },
     "gemini-2.5-flash-preview-tts": {
+      "displayName": "Gemini 2.5 Flash text-to-speech",
       "contextWindow": 8192,
       "maxOutputTokens": 16384,
       "capabilities": {
@@ -633,6 +659,7 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       }
     },
     "gemini-2.5-pro-preview-tts": {
+      "displayName": "Gemini 2.5 Pro text-to-speech",
       "contextWindow": 8192,
       "maxOutputTokens": 16384,
       "capabilities": {
@@ -641,6 +668,7 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       }
     },
     "lyria-3.5": {
+      "displayName": "Lyria 3.5",
       "contextWindow": 131072,
       "capabilities": {
         "toolCalling": false,
@@ -649,7 +677,9 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       }
     },
     "lyria-3-clip-preview": {
-      "contextWindow": 131072,
+      "displayName": "Lyria 3 Pro preview",
+      "contextWindow": 1048576,
+      "maxOutputTokens": 65536,
       "capabilities": {
         "toolCalling": false,
         "vision": true,
@@ -657,7 +687,9 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       }
     },
     "lyria-3-pro-preview": {
-      "contextWindow": 131072,
+      "displayName": "Google: Lyria 3 Pro Preview",
+      "contextWindow": 1048576,
+      "maxOutputTokens": 65536,
       "capabilities": {
         "toolCalling": false,
         "vision": true,
@@ -665,30 +697,35 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       }
     },
     "deep-research-preview-04-2026": {
+      "displayName": "Deep Research preview",
       "maxOutputTokens": 65536,
       "capabilities": {
         "vision": true
       }
     },
     "deep-research-max-preview-04-2026": {
+      "displayName": "Deep Research Max preview",
       "maxOutputTokens": 65536,
       "capabilities": {
         "vision": true
       }
     },
     "antigravity-preview-09-2026": {
+      "displayName": "Antigravity preview",
       "maxOutputTokens": 65536,
       "capabilities": {
         "vision": true
       }
     },
     "gemini-embedding-2": {
+      "displayName": "Gemini Embedding 2 model",
       "contextWindow": 8192,
       "capabilities": {
         "vision": true
       }
     },
     "gemini-embedding-001": {
+      "displayName": "Gemini Embedding model",
       "contextWindow": 2048
     },
     "kimi-k3.1-pro": {
@@ -1940,8 +1977,9 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       ]
     },
     "gemini-4-carbon": {
+      "displayName": "Gemini Carbon",
       "contextWindow": 1048576,
-      "maxOutputTokens": 65536,
+      "maxOutputTokens": 943718,
       "capabilities": {
         "toolCalling": true,
         "vision": true,
@@ -1954,8 +1992,9 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       ]
     },
     "gemini-4-neon": {
+      "displayName": "Gemini Neon",
       "contextWindow": 1048576,
-      "maxOutputTokens": 65536,
+      "maxOutputTokens": 943718,
       "capabilities": {
         "toolCalling": true,
         "vision": true,
@@ -1969,8 +2008,9 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       ]
     },
     "gemini-4-hydrogen": {
+      "displayName": "Gemini Hydrogen",
       "contextWindow": 1048576,
-      "maxOutputTokens": 65536,
+      "maxOutputTokens": 943718,
       "capabilities": {
         "toolCalling": true,
         "vision": true,
@@ -1984,6 +2024,7 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       ]
     },
     "gemini-4-live": {
+      "displayName": "Gemini 4 Live",
       "contextWindow": 131072,
       "maxOutputTokens": 65536,
       "capabilities": {
@@ -1993,6 +2034,7 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       }
     },
     "gemini-4-live-translate": {
+      "displayName": "Gemini 4 Live Translate",
       "contextWindow": 16384,
       "maxOutputTokens": 32768,
       "capabilities": {
@@ -2001,6 +2043,7 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       }
     },
     "gemini-omni-1.2-flash": {
+      "displayName": "Gemini Omni Flash",
       "contextWindow": 131072,
       "maxOutputTokens": 65536,
       "capabilities": {
@@ -2008,6 +2051,7 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       }
     },
     "genie-4": {
+      "displayName": "Genie 4",
       "capabilities": {
         "toolCalling": false,
         "vision": true
@@ -2015,6 +2059,7 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
     },
     "lyria-realtime-exp": {},
     "gemini-decision-1": {
+      "displayName": "Gemini Decision 1",
       "contextWindow": 262144,
       "capabilities": {
         "vision": true
@@ -2062,10 +2107,11 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       }
     },
     "gemini-nano-banana-3": {
+      "displayName": "Gemini Nano Banana 3",
       "contextWindow": 131072,
       "maxOutputTokens": 65536,
       "capabilities": {
-        "toolCalling": false,
+        "toolCalling": true,
         "vision": true,
         "thinking": true
       },
@@ -2075,12 +2121,14 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
       ]
     },
     "gemini-transcribe-1": {
+      "displayName": "Gemini Transcribe 1",
       "capabilities": {
         "toolCalling": false,
         "thinking": false
       }
     },
     "gemini-transcribe-live-1": {
+      "displayName": "Gemini Transcribe Live 1",
       "capabilities": {
         "toolCalling": false,
         "thinking": false
@@ -2097,6 +2145,55 @@ export const BUILTIN_MODEL_INFO_DATA: RemoteModelInfoData = {
     },
     "MiniMax-Internal-Model": {
       "contextWindow": 1000000
+    },
+    "gemini-helium": {
+      "displayName": "Gemini Helium",
+      "contextWindow": 1048576,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ]
+    },
+    "gemini-live-1": {
+      "displayName": "Gemini Live 1",
+      "contextWindow": 131072,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "gemini-live-duplex-1": {
+      "displayName": "Gemini Live Duplex 1",
+      "capabilities": {
+        "toolCalling": true
+      }
+    },
+    "lyria-4": {
+      "displayName": "Lyria 4",
+      "contextWindow": 1048576,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": false,
+        "vision": true,
+        "thinking": false
+      }
+    },
+    "gemini-decision-2": {
+      "displayName": "Gemini Decision 2",
+      "contextWindow": 262144,
+      "capabilities": {
+        "vision": true
+      }
     }
   }
 };
