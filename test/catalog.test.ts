@@ -99,6 +99,10 @@ console.log("anomaly arbitration tests passed");
 // CI crash this guards against was a missing import used in this path, so
 // an end-to-end fixture run with a fake batch is the cheapest honest test.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// refresh-catalog.mjs runs main() at module top level and parses process.argv;
+// without --dry-run the import itself would do a full-vendor refresh and
+// rewrite data/*.json (and src/*-data.ts), polluting later round-trip tests.
+process.argv.push("--dry-run");
 const pipeline = await import("../scripts/catalog/refresh-catalog.mjs").catch((e) => {
   throw new Error(`refresh-catalog.mjs failed to load (missing import?): ${e.message}`);
 });
