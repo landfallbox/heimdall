@@ -2,7 +2,7 @@ use serde_json::{Map, Number, Value};
 use std::collections::HashSet;
 
 pub const REASONING_EFFORT_LEVELS: [&str; 6] = ["none", "low", "medium", "high", "xhigh", "max"];
-const PRESET_PRICING_MODES: [&str; 11] = [
+const PRESET_PRICING_MODES: [&str; 14] = [
     "openai",
     "deepseek",
     "anthropic",
@@ -14,6 +14,9 @@ const PRESET_PRICING_MODES: [&str; 11] = [
     "stepfun",
     "qwen",
     "sensenova",
+    "volcengine",
+    "meta",
+    "xai",
 ];
 const LOOPBACK_HOSTS: [&str; 3] = ["127.0.0.1", "localhost", "::1"];
 

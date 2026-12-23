@@ -88,6 +88,15 @@ const KNOWN_RETIRED = new Set([
   // auto-route to Gemini 4 Carbon); like the 2.5 pair it is kept in the
   // catalog by design, so the round-trip skips it.
   "gemini-4-argon",
+  // gpt-6.2-sol / gpt-6.3-astra are hand-written entries researched from the
+  // OpenAI pricing docs before the scraped page fixture listed them, so the
+  // round-trip skips them.
+  "gpt-6.2-sol",
+  "gpt-6.3-astra",
+  // gemini-flash-lite-latest is a hand-written alias for the currently
+  // latest Flash-Lite tier (same price as gemini-3.5-flash-lite); it is not
+  // listed on the official page, so the round-trip skips it.
+  "gemini-flash-lite-latest",
 ]);
 
 async function loadParser(vendor: string) {

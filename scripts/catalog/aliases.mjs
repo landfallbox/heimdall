@@ -25,6 +25,9 @@ export const VENDOR_KEYS = {
   step: "stepfun",
   sensenova: "sensenova",
   mistral: "mistral",
+  volcengine: "volcengine",
+  ark: "volcengine",
+  doubao: "volcengine",
   "meta-llama": "meta",
   xai: "xai",
 };
@@ -44,8 +47,9 @@ export const VENDOR_PREFIXES = {
   stepfun: ["step-"],
   sensenova: ["sensenova-", "sensechat-"],
   mistral: ["mistral-", "mixtral-"],
-  meta: ["llama-"],
+  meta: ["llama-", "muse-"],
   xai: ["grok-"],
+  volcengine: ["doubao-", "coze-"],
 };
 
 // Explicit alias table: sources that spell the same model differently.

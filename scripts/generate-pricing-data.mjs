@@ -15,7 +15,7 @@ import { formatPricing } from "./pricing-refresh/lib.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const sourcePath = join(root, "data", "pricing.json");
-const EXPECTED_CATALOG_KEYS = ["openai", "deepseek", "anthropic", "google", "kimi", "glm", "mimo", "minimax", "stepfun", "qwen", "sensenova"];
+const EXPECTED_CATALOG_KEYS = ["openai", "deepseek", "anthropic", "google", "kimi", "glm", "mimo", "minimax", "stepfun", "qwen", "sensenova", "volcengine", "meta", "xai"];
 
 if (process.argv.includes("--from-gist")) {
   const gistId = String(process.env.PRICING_GIST_ID || PRICING_GIST_ID).trim();
