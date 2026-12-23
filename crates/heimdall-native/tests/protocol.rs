@@ -44,9 +44,9 @@ fn responds_to_ping_and_rejects_invalid_hotkeys() {
         json!({"id": "3", "method": "hotkey.set", "params": {"id": "a", "enabled": false, "modifiers": [], "trigger": "release"}}),
     );
     let disabled: Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     assert_eq!(disabled["result"]["ok"], true);
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     assert_eq!(disabled["error"]["code"], "unsupported_platform");
 
     send(
@@ -60,7 +60,7 @@ fn responds_to_ping_and_rejects_invalid_hotkeys() {
     let _ = child.wait();
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 #[test]
 fn lists_and_focuses_no_window_gracefully() {
     let mut child = spawn_helper();
