@@ -2,6 +2,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use url::Url;
 
+#[cfg(windows)]
 const WINDOWS_PROXY_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings";
 const SYSTEM_PROXY_TTL: Duration = Duration::from_secs(60);
 

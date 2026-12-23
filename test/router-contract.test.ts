@@ -757,7 +757,8 @@ try {
   const reloadedModels = await waitForModel();
   record("reload.models", { status: reloadedModels.status, body: reloadedModels.body });
 
-  const restartRequired = baseConfig(rustPort + 1000);
+  const nextPort = rustPort + 1000 <= 65535 ? rustPort + 1000 : rustPort - 1000;
+  const restartRequired = baseConfig(nextPort);
   restartRequired.vendors[0].models.push({ id: "reloaded-model", enabled: true });
   writeFileSync(rustConfig, `${JSON.stringify(restartRequired, null, 2)}\n`, "utf8");
   const waitForRestartRequired = async () => {
