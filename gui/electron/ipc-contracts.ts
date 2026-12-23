@@ -172,6 +172,62 @@ const dataDirChangeResultSchema = z.object({
   restartScheduled: z.boolean(),
 }).loose();
 
+const inboxSessionItemSchema = z.object({
+  id: z.string(),
+  source: z.string(),
+  sessionId: z.string(),
+  cwd: z.string(),
+  project: z.string(),
+  branch: z.string().nullable(),
+  summary: z.string(),
+  transcriptPath: z.string().nullable(),
+  turnCount: z.number().int().nonnegative(),
+  createdAt: z.number(),
+  updatedAt: z.number(),
+});
+
+const agentHookInfoSchema = z.object({
+  id: z.enum(["copilot", "antigravity", "codex"]),
+  name: z.string(),
+  detected: z.boolean(),
+  enabled: z.boolean(),
+  configPath: z.string(),
+  detail: z.string(),
+});
+
+const hotkeyStatusSchema = z.object({
+  ok: z.boolean(),
+  kind: z.enum(["standard", "modifierChord", "disabled", "invalid"]),
+  spec: z.string(),
+  status: z.enum(["active", "conflict", "invalid", "disabled", "unavailable"]),
+  message: z.string(),
+});
+
+const inboxConfigSchema = z.object({
+  enabled: z.boolean(),
+  hotkeyEnabled: z.boolean(),
+  capsuleEnabled: z.boolean(),
+  hotkey: z.string(),
+  agentsAutoInitialized: z.boolean(),
+  capsulePosition: z.object({ x: z.number().finite(), y: z.number().finite() }).nullable(),
+});
+
+const inboxStateSchema = z.object({
+  items: z.array(inboxSessionItemSchema),
+  agents: z.array(agentHookInfoSchema),
+  hotkeyStatus: hotkeyStatusSchema,
+  config: inboxConfigSchema,
+  isolatedMode: z.boolean(),
+});
+
+const inboxSettingsPatchSchema = z.object({
+  enabled: z.boolean().optional(),
+  hotkeyEnabled: z.boolean().optional(),
+  capsuleEnabled: z.boolean().optional(),
+  hotkey: z.string().optional(),
+  capsulePosition: z.object({ x: z.number().finite(), y: z.number().finite() }).nullable().optional(),
+});
+
 export const ipcContracts: Record<string, { request: z.ZodType; response: z.ZodType }> = Object.freeze({
   "app:getState": contract(emptyRequest, configResultSchema.extend({ health: healthSchema, appVersion: z.string() })),
   "app:rendererReady": contract(emptyRequest, okResponse),
@@ -233,6 +289,18 @@ export const ipcContracts: Record<string, { request: z.ZodType; response: z.ZodT
   "notifications:dismiss": contract(z.tuple([z.object({ id: z.string().min(1) })]), notificationFeedStateSchema),
   "notifications:snooze": contract(z.tuple([z.object({ id: z.string().min(1) })]), notificationFeedStateSchema),
   "notifications:openAction": contract(z.tuple([z.object({ id: z.string().min(1) })]), okResponse),
+  "inbox:getState": contract(emptyRequest, inboxStateSchema),
+  "inbox:remove": contract(z.tuple([z.object({ id: z.string().min(1) })]), inboxStateSchema),
+  "inbox:clear": contract(emptyRequest, inboxStateSchema),
+  "inbox:jump": contract(z.tuple([z.object({ id: z.string().min(1) })]), okResponse),
+  "inbox:testEvent": contract(z.tuple([z.object({ source: z.string().min(1) })]), inboxStateSchema),
+  "inbox:setAgentEnabled": contract(z.tuple([z.object({ agent: z.enum(["copilot", "antigravity", "codex"]), enabled: z.boolean() })]), inboxStateSchema),
+  "inbox:updateSettings": contract(z.tuple([inboxSettingsPatchSchema]), inboxStateSchema),
+  "inbox:togglePopup": contract(optionalOptionsRequest(z.object({ anchor: z.enum(["cursor", "capsule"]).optional() })), okResponse),
+  "inbox:hidePopup": contract(emptyRequest, okResponse),
+  "inbox:resizePopup": contract(z.tuple([z.object({ height: z.number().finite() })]), okResponse),
+  "inbox:moveCapsule": contract(z.tuple([z.object({ x: z.number().finite(), y: z.number().finite() })]), okResponse),
+  "inbox:openMain": contract(emptyRequest, okResponse),
 });
 
 export const ipcContractChannels = Object.freeze(Object.keys(ipcContracts)) as readonly string[];
@@ -248,6 +316,7 @@ export const ipcEventContracts: Record<string, z.ZodType> = Object.freeze({
     mode: uiScaleSchema,
     effectivePercent: effectiveScaleSchema,
   }),
+  "inbox:changed": inboxStateSchema,
 });
 
 export const ipcEventChannels = Object.freeze(Object.keys(ipcEventContracts)) as readonly string[];

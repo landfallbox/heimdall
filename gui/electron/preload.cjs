@@ -53,6 +53,18 @@ contextBridge.exposeInMainWorld("heimdall", {
   dismissNotification: (id) => ipcRenderer.invoke("notifications:dismiss", { id }),
   snoozeNotification: (id) => ipcRenderer.invoke("notifications:snooze", { id }),
   openNotificationAction: (id) => ipcRenderer.invoke("notifications:openAction", { id }),
+  getInboxState: () => ipcRenderer.invoke("inbox:getState"),
+  removeInboxItem: (id) => ipcRenderer.invoke("inbox:remove", { id }),
+  clearInbox: () => ipcRenderer.invoke("inbox:clear"),
+  jumpToInboxSession: (id) => ipcRenderer.invoke("inbox:jump", { id }),
+  sendInboxTestEvent: (source) => ipcRenderer.invoke("inbox:testEvent", { source }),
+  setInboxAgentEnabled: (agent, enabled) => ipcRenderer.invoke("inbox:setAgentEnabled", { agent, enabled }),
+  updateInboxSettings: (patch) => ipcRenderer.invoke("inbox:updateSettings", patch),
+  toggleInboxPopup: (anchor) => ipcRenderer.invoke("inbox:togglePopup", anchor ? { anchor } : undefined),
+  hideInboxPopup: () => ipcRenderer.invoke("inbox:hidePopup"),
+  resizeInboxPopup: (height) => ipcRenderer.invoke("inbox:resizePopup", { height }),
+  moveInboxCapsule: (x, y) => ipcRenderer.invoke("inbox:moveCapsule", { x, y }),
+  openInboxMain: () => ipcRenderer.invoke("inbox:openMain"),
   onConfigChanged: (callback) => {
     const listener = (_event, payload) => callback(payload);
     ipcRenderer.on("config:changed", listener);
@@ -87,5 +99,15 @@ contextBridge.exposeInMainWorld("heimdall", {
     const listener = (_event, payload) => callback(payload);
     ipcRenderer.on("notifications:updated", listener);
     return () => ipcRenderer.removeListener("notifications:updated", listener);
+  },
+  onInboxChanged: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on("inbox:changed", listener);
+    return () => ipcRenderer.removeListener("inbox:changed", listener);
+  },
+  onInboxPopupVisibility: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on("inbox:popupVisibility", listener);
+    return () => ipcRenderer.removeListener("inbox:popupVisibility", listener);
   },
 });

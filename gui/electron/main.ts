@@ -35,6 +35,7 @@ import { createLogger, logFileName, type Logger } from "../../src/shared/logger.
 import { cleanupOldLogs, DATED_LOG_FILE, listLogFiles, readLogPage, resolveLogDirectory, type LogFilter } from "./log-store.ts";
 import { createNotificationManager, type NotificationFeedState } from "./notifications.ts";
 import { createTrayController, healthDetail } from "./tray-controller.ts";
+import { createInboxController, type InboxController } from "./inbox-controller.ts";
 import { getPaths, type Paths } from "./paths.ts";
 import { createRouterController } from "./router-process.ts";
 import {
@@ -66,6 +67,7 @@ let isQuitting = false;
 let closePromptActive = false;
 let notificationManager: ReturnType<typeof createNotificationManager> | null = null;
 let notificationLogger: Logger | null = null;
+let inboxController: InboxController | null = null;
 const windowsToShowOnReady = new WeakSet<BrowserWindow>();
 
 let defaultUserDataDir = "";
@@ -383,6 +385,7 @@ async function saveConfig(_event: IpcMainInvokeEvent, payload: unknown) {
   applyPackagedLoginStartup(saved.config.app.startAtLogin);
   const reload = await routerController.reloadAfterSave(paths);
   const vsCodeSync = await maybeSyncVsCodeModels(saved.config);
+  void inboxController?.syncConfig(saved.config);
   return { ...saved, paths, endpoint: getEndpoint(saved.config), ...reload, vsCodeSync };
 }
 
@@ -930,6 +933,7 @@ function applyShellTheme(theme: "system" | "light" | "dark") {
   shellTheme = theme;
   nativeTheme.themeSource = theme;
   updateTitleBarOverlay();
+  inboxController?.setTheme(theme);
 }
 
 function resolveInitialDisplay() {
@@ -1166,9 +1170,12 @@ function applyPackagedLoginStartup(enabled: boolean) {
 function registerIpcHandler(
   channel: string,
   handler: (event: IpcMainInvokeEvent, ...args: any[]) => unknown | Promise<unknown>,
+  options: { allowInboxWindows?: boolean } = {},
 ) {
   ipcMain.handle(channel, async (event, ...args) => {
-    if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) {
+    const isMainSender = Boolean(mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents);
+    const isInboxSender = Boolean(options.allowInboxWindows && inboxController?.isTrustedSender(event.sender));
+    if (!isMainSender && !isInboxSender) {
       throw new Error(`Rejected IPC request from an untrusted sender: ${channel}`);
     }
     const parsedArgs = parseIpcRequest(channel, args) as unknown[];
@@ -1190,6 +1197,9 @@ const routerController = createRouterController({
   startLogFollow,
   stopLogFollow,
   logDirectory: getLogPath,
+  onInboxUpdated: () => {
+    inboxController?.handleRouterInboxUpdated();
+  },
 });
 
 const trayController = createTrayController({
@@ -1206,7 +1216,16 @@ const trayController = createTrayController({
   showMainWindow,
   startRouter: routerController.start,
   stopRouter: routerController.stop,
+  getInboxMenuInfo: () => ({
+    count: inboxController?.getItems().length ?? 0,
+    capsuleEnabled: Boolean(inboxController && currentInboxCapsuleEnabled),
+  }),
+  toggleInboxPopup: () => inboxController?.togglePopup("cursor"),
+  toggleInboxCapsule: () => inboxController ? inboxController.toggleCapsule() : Promise.resolve(),
+  clearInbox: () => inboxController ? inboxController.clearAll() : Promise.resolve(),
 });
+
+let currentInboxCapsuleEnabled = false;
 
 configureRuntimeIdentity();
 app.setAppUserModelId(APP_USER_MODEL_ID);
@@ -1301,6 +1320,52 @@ registerIpcHandler("notifications:snooze", (_event, payload) =>
 registerIpcHandler("notifications:openAction", (_event, payload) =>
   notificationManager?.openAction((payload as { id: string }).id) ?? { ok: false },
 );
+registerIpcHandler("inbox:getState", () => inboxController!.getState(), { allowInboxWindows: true });
+registerIpcHandler("inbox:remove", (_event, payload) =>
+  inboxController!.removeItem((payload as { id: string }).id),
+  { allowInboxWindows: true },
+);
+registerIpcHandler("inbox:clear", () => inboxController!.clearAll(), { allowInboxWindows: true });
+registerIpcHandler("inbox:jump", (_event, payload) =>
+  inboxController!.jumpToSession((payload as { id: string }).id),
+  { allowInboxWindows: true },
+);
+registerIpcHandler("inbox:testEvent", (_event, payload) =>
+  inboxController!.sendTestEvent((payload as { source: string }).source),
+);
+registerIpcHandler("inbox:setAgentEnabled", (_event, payload) => {
+  const { agent, enabled } = payload as { agent: "copilot" | "antigravity" | "codex"; enabled: boolean };
+  return inboxController!.setAgentEnabled(agent, enabled);
+});
+registerIpcHandler("inbox:updateSettings", async (_event, payload) => {
+  const next = await inboxController!.updateSettings(payload as Record<string, unknown>);
+  currentInboxCapsuleEnabled = next.config.enabled && next.config.capsuleEnabled;
+  return next;
+});
+registerIpcHandler("inbox:togglePopup", (_event, payload) => {
+  inboxController!.togglePopup((payload as { anchor?: "cursor" | "capsule" } | undefined)?.anchor ?? "cursor");
+  return { ok: true };
+}, { allowInboxWindows: true });
+registerIpcHandler("inbox:hidePopup", () => {
+  inboxController!.hidePopup();
+  return { ok: true };
+}, { allowInboxWindows: true });
+registerIpcHandler("inbox:resizePopup", (_event, payload) => {
+  inboxController!.resizePopup((payload as { height: number }).height);
+  return { ok: true };
+}, { allowInboxWindows: true });
+registerIpcHandler("inbox:moveCapsule", (_event, payload) => {
+  const { x, y } = payload as { x: number; y: number };
+  inboxController!.moveCapsule(x, y);
+  return { ok: true };
+}, { allowInboxWindows: true });
+registerIpcHandler("inbox:openMain", () => {
+  showMainWindow();
+  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
+    mainWindow.webContents.send("inbox:openTab");
+  }
+  return { ok: true };
+}, { allowInboxWindows: true });
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 
@@ -1362,6 +1427,43 @@ if (!hasSingleInstanceLock) {
     initializeUpdater();
     onUpdateState(handleUpdateStateChanged);
     trayController.create();
+    inboxController = createInboxController({
+      getPaths,
+      loadConfig,
+      saveInboxConfig: async (patch) => {
+        const loaded = await loadConfig();
+        const nextConfig = normalizeConfig({
+          ...loaded.config,
+          inbox: { ...loaded.config.inbox, ...patch },
+        });
+        const saved = await writeConfigStore(loaded.paths.configPath, nextConfig, loaded.revision);
+        lastKnownConfigRevision = saved.revision;
+        currentInboxCapsuleEnabled = saved.config.inbox.enabled && saved.config.inbox.capsuleEnabled;
+        return saved.config.inbox;
+      },
+      isRouterRunning: () => routerController.getRunningChild() !== null,
+      openExternal: (url) => shell.openExternal(url),
+      openPath: (target) => shell.openPath(target),
+      getTheme: () => shellTheme,
+      preloadPath: join(__dirname, "preload.cjs"),
+      rendererDistIndex: join(__dirname, "..", "dist", "index.html"),
+      validateRendererUrl,
+      onSnapshotChanged: (snapshot) => {
+        if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
+          mainWindow.webContents.send("inbox:changed", snapshot);
+        }
+      },
+      onChanged: () => {
+        trayController.updateMenu();
+      },
+    });
+    try {
+      const { config } = await loadConfig();
+      currentInboxCapsuleEnabled = config.inbox.enabled && config.inbox.capsuleEnabled;
+      await inboxController.initialize(config);
+    } catch (error) {
+      console.error("[Inbox] failed to initialize:", error);
+    }
     await trayController.refreshStatus().catch(() => null);
     void checkForUpdates().catch(() => null);
 
@@ -1378,6 +1480,8 @@ if (!hasSingleInstanceLock) {
     isQuitting = true;
     stopConfigWatcher();
     stopLogFollow();
+    void inboxController?.dispose();
+    inboxController = null;
     notificationManager?.dispose();
     notificationManager = null;
     notificationLogger?.close();
