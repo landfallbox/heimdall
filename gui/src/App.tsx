@@ -282,7 +282,6 @@ export default function App() {
     notificationBusy,
     dismissNotification,
     snoozeNotification,
-    openNotificationAction,
   } = useNotificationsController({ setToast: notify });
   usePricingCache();
   useModelInfoCache();
@@ -2014,7 +2013,6 @@ export default function App() {
         busy={notificationBusy}
         onDismiss={dismissNotification}
         onSnooze={snoozeNotification}
-        onOpenAction={openNotificationAction}
       />
 
       <Toaster theme={draft.app.theme} />
