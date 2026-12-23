@@ -36,6 +36,9 @@ export type ModelPricing =
   | { mode: "stepfun" }
   | { mode: "qwen" }
   | { mode: "sensenova" }
+  | { mode: "volcengine" }
+  | { mode: "meta" }
+  | { mode: "xai" }
   | {
       mode: "custom";
       currency: string;
@@ -164,6 +167,9 @@ const modelPricingSchema = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("stepfun") }),
   z.object({ mode: z.literal("qwen") }),
   z.object({ mode: z.literal("sensenova") }),
+  z.object({ mode: z.literal("volcengine") }),
+  z.object({ mode: z.literal("meta") }),
+  z.object({ mode: z.literal("xai") }),
   customPricingSchema,
 ]);
 
@@ -464,8 +470,9 @@ function normalizeModelPricing(value: any): ModelPricing | undefined {
     || value.mode === "anthropic" || value.mode === "google"
     || value.mode === "kimi" || value.mode === "glm" || value.mode === "mimo"
     || value.mode === "minimax" || value.mode === "stepfun" || value.mode === "qwen"
-    || value.mode === "sensenova") {
-    return { mode: value.mode as "openai" | "deepseek" | "anthropic" | "google" | "kimi" | "glm" | "mimo" | "minimax" | "stepfun" | "qwen" | "sensenova" };
+    || value.mode === "sensenova" || value.mode === "volcengine"
+    || value.mode === "meta" || value.mode === "xai") {
+    return { mode: value.mode as "openai" | "deepseek" | "anthropic" | "google" | "kimi" | "glm" | "mimo" | "minimax" | "stepfun" | "qwen" | "sensenova" | "volcengine" | "meta" | "xai" };
   }
   if (value.mode !== "custom") {
     return undefined;

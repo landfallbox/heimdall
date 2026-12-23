@@ -3,7 +3,7 @@ use crate::model_info::is_valid_model_id;
 use chrono::{DateTime, Timelike, Utc};
 use serde_json::{Map, Value};
 
-pub const PRICING_CATALOG_KEYS: [&str; 11] = [
+pub const PRICING_CATALOG_KEYS: [&str; 14] = [
     "openai",
     "deepseek",
     "anthropic",
@@ -15,6 +15,9 @@ pub const PRICING_CATALOG_KEYS: [&str; 11] = [
     "stepfun",
     "qwen",
     "sensenova",
+    "volcengine",
+    "meta",
+    "xai",
 ];
 
 const DEEPSEEK_PEAK_HOURS: [(u32, u32); 2] = [(1, 4), (6, 10)];

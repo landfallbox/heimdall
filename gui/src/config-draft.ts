@@ -5,7 +5,7 @@ export type CloseBehavior = "tray" | "exit" | "ask";
 export type ThemeMode = "system" | "light" | "dark";
 export { normalizeUiScale, type UiScaleMode };
 export type RequestFormat = "chat-completions" | "responses" | "embeddings" | "custom";
-export type PricingMode = "openai" | "deepseek" | "anthropic" | "google" | "kimi" | "glm" | "mimo" | "minimax" | "stepfun" | "qwen" | "sensenova" | "custom";
+export type PricingMode = "openai" | "deepseek" | "anthropic" | "google" | "kimi" | "glm" | "mimo" | "minimax" | "stepfun" | "qwen" | "sensenova" | "volcengine" | "meta" | "xai" | "custom";
 export type Authentication = "none" | "api-key";
 
 export type ReasoningEffortLevel = "none" | "low" | "medium" | "high" | "xhigh" | "max";
@@ -186,13 +186,13 @@ const closeBehaviorValues = new Set<CloseBehavior>(["tray", "exit", "ask"]);
 const themeValues = new Set<ThemeMode>(["system", "light", "dark"]);
 const requestFormatValues = new Set<RequestFormat>(["chat-completions", "responses", "embeddings", "custom"]);
 const pricingModeValues = new Set<PricingMode>([
-  "openai", "deepseek", "anthropic", "google", "kimi", "glm", "mimo", "minimax", "stepfun", "qwen", "sensenova", "custom",
+  "openai", "deepseek", "anthropic", "google", "kimi", "glm", "mimo", "minimax", "stepfun", "qwen", "sensenova", "volcengine", "meta", "xai", "custom",
 ]);
 
-export type CatalogPricing = Extract<PricingMode, "openai" | "deepseek" | "anthropic" | "google" | "kimi" | "glm" | "mimo" | "minimax" | "stepfun" | "qwen" | "sensenova">;
+export type CatalogPricing = Exclude<PricingMode, "custom">;
 
 const CATALOG_PRICING_MODES: CatalogPricing[] = [
-  "openai", "deepseek", "anthropic", "google", "kimi", "glm", "mimo", "minimax", "stepfun", "qwen", "sensenova",
+  "openai", "deepseek", "anthropic", "google", "kimi", "glm", "mimo", "minimax", "stepfun", "qwen", "sensenova", "volcengine", "meta", "xai",
 ];
 
 export function normalizeRequestFormat(value: unknown): RequestFormat {

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-13",
+  "updatedAt": "2026-12-23",
   "models": {
     "gpt-4o": {
       "displayName": "GPT-4o",
@@ -203,6 +203,21 @@
         "max"
       ],
       "retired": true
+    },
+    "deepseek-v4.1-flash-1214-event": {
+      "displayName": "DeepSeek V4.1 Flash Event",
+      "contextWindow": 1048576,
+      "maxOutputTokens": 393216,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "high",
+        "max"
+      ]
     },
     "claude-3-5-sonnet": {
       "displayName": "Claude 3.5 Sonnet",
@@ -820,6 +835,15 @@
         "high",
         "max"
       ]
+    },
+    "glm-5.4": {
+      "displayName": "GLM-5.4",
+      "contextWindow": 1048576,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
     },
     "glm-5.2": {
       "contextWindow": 1048576
@@ -2077,6 +2101,26 @@
         "thinking": true
       }
     },
+    "qwen4-35b-a3b-ultra": {
+      "displayName": "Qwen4-35B-A3B Ultra",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 262144,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "qwen4-max": {
+      "displayName": "Qwen4-Max",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 131072,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
     "gpt-6.2-astra": {
       "displayName": "GPT-6.2 Astra",
       "contextWindow": 1050000,
@@ -2085,6 +2129,86 @@
         "toolCalling": true,
         "vision": true
       }
+    },
+    "grok-4.6": {
+      "displayName": "Grok 4.6",
+      "contextWindow": 524288,
+      "maxOutputTokens": 450000,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ]
+    },
+    "grok-4.7-build-fast": {
+      "displayName": "Grok 4.7 Build Fast",
+      "contextWindow": 524288,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ]
+    },
+    "doubao-seed-2-1-pro": {
+      "displayName": "Doubao Seed 2.1 Pro",
+      "contextWindow": 1048576,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "doubao-seed-2-2-turbo": {
+      "displayName": "Doubao Seed 2.2 Turbo",
+      "contextWindow": 1048576,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "muse-spark": {
+      "displayName": "Muse Spark",
+      "contextWindow": 1048576,
+      "maxOutputTokens": 943718,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ]
+    },
+    "gemini-flash-lite-latest": {
+      "displayName": "Gemini Flash-Lite",
+      "contextWindow": 1048576,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high"
+      ]
     },
     "gpt-6.2-sol": {
       "displayName": "GPT-6.2 Sol",

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-12",
+  "updatedAt": "2026-12-23",
   "catalogs": {
     "openai": {
       "sourceUrl": "https://developers.openai.com/api/docs/pricing",
@@ -11,6 +11,18 @@
           "inputPerMillion": 10,
           "cachedInputPerMillion": 1,
           "outputPerMillion": 50
+        },
+        "gpt-6.3-astra": {
+          "currency": "USD",
+          "inputPerMillion": 8,
+          "cachedInputPerMillion": 0.4,
+          "outputPerMillion": 40
+        },
+        "gpt-6.2-sol": {
+          "currency": "USD",
+          "inputPerMillion": 2,
+          "cachedInputPerMillion": 0.1,
+          "outputPerMillion": 10
         },
         "gpt-6-sol": {
           "currency": "USD",
@@ -481,6 +493,12 @@
           "inputPerMillion": 0.75,
           "cachedInputPerMillion": 0.075,
           "outputPerMillion": 3.75
+        },
+        "gemini-flash-lite-latest": {
+          "currency": "USD",
+          "inputPerMillion": 0.3,
+          "cachedInputPerMillion": 0.03,
+          "outputPerMillion": 2.5
         },
         "gemini-3.5-flash-lite": {
           "currency": "USD",
@@ -1989,6 +2007,68 @@
           "inputPerMillion": 0,
           "cachedInputPerMillion": 0,
           "outputPerMillion": 0
+        }
+      }
+    },
+    "volcengine": {
+      "sourceUrl": "https://docs.volcengine.com/docs/ark/model-pricing",
+      "updatedAt": "2026-12-23",
+      "models": {
+        "doubao-seed-2-1-pro": {
+          "currency": "CNY",
+          "inputPerMillion": 6,
+          "cachedInputPerMillion": 1.2,
+          "outputPerMillion": 30
+        },
+        "doubao-seed-2-2-turbo": {
+          "currency": "CNY",
+          "inputPerMillion": 3,
+          "cachedInputPerMillion": 0.15,
+          "outputPerMillion": 15
+        }
+      }
+    },
+    "meta": {
+      "sourceUrl": "https://openrouter.ai/meta/muse-spark-1.3",
+      "updatedAt": "2026-12-23",
+      "models": {
+        "muse-spark": {
+          "currency": "USD",
+          "inputPerMillion": 1.25,
+          "cachedInputPerMillion": 0.15,
+          "outputPerMillion": 4.25
+        }
+      }
+    },
+    "xai": {
+      "sourceUrl": "https://docs.x.ai/developers/models",
+      "updatedAt": "2026-12-23",
+      "models": {
+        "grok-4.6": {
+          "currency": "USD",
+          "inputPerMillion": 2,
+          "cachedInputPerMillion": 0.5,
+          "outputPerMillion": 6,
+          "pricing": {
+            "currency": "USD",
+            "inputPerMillion": 2,
+            "cachedInputPerMillion": 0.5,
+            "outputPerMillion": 6
+          },
+          "tiers": [
+            {
+              "condition": "0 < 输入 tokens ≤ 200K",
+              "inputPerMillion": 2,
+              "cachedInputPerMillion": 0.5,
+              "outputPerMillion": 6
+            },
+            {
+              "condition": "输入 tokens > 200K",
+              "inputPerMillion": 4,
+              "cachedInputPerMillion": 1,
+              "outputPerMillion": 12
+            }
+          ]
         }
       }
     }
