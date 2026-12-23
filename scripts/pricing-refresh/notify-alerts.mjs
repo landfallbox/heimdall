@@ -99,12 +99,22 @@ async function main() {
   const sanityWarnings = (data.warnings ?? []).filter((w) => /rejected price sanity violation/i.test(w));
   const priceDeltaAnomalies = data.priceDeltaAnomalies ?? [];
   const floodWarnings = (data.warnings ?? []).filter((w) => /flood risk/i.test(w));
+  const arbitration = data.arbitration ?? null;
+  const arbitrationSuspicious = [
+    ...(arbitration?.batch ?? []).filter((g) => g.decision === "suspicious").map((g) => ({ kind: "batch", ...g })),
+    ...(arbitration?.deltas ?? []).filter((g) => g.decision === "suspicious").map((g) => ({ kind: "delta", ...g })),
+  ];
+  const arbitrationApproved = [
+    ...(arbitration?.batch ?? []).filter((g) => g.decision === "approved").map((g) => ({ kind: "batch", ...g })),
+    ...(arbitration?.deltas ?? []).filter((g) => g.decision === "approved").map((g) => ({ kind: "delta", ...g })),
+  ];
   const hasIssues =
     fetchErrors.length > 0 ||
     severeWarnings.length > 0 ||
     sanityWarnings.length > 0 ||
     floodWarnings.length > 0 ||
     priceDeltaAnomalies.length > 0 ||
+    arbitrationSuspicious.length > 0 ||
     Boolean(data.heldForReview);
 
   // Find any existing open alert issue.
@@ -185,7 +195,32 @@ async function main() {
       bodyLines.push("#### ⚠️ 价格突变告警 (变动幅度超过 50%)");
       for (const a of priceDeltaAnomalies) {
         const pct = (a.ratio * 100).toFixed(1);
-        bodyLines.push(`- \`${a.vendor}/${a.id}\`: \`${a.path}\` 突变 ${pct}% (${a.prevVal} -> ${a.nextVal})`);
+        const arb = a.arbitrationReason ? ` — 仲裁判定可疑: ${a.arbitrationReason}` : "";
+        bodyLines.push(`- \`${a.vendor}/${a.id}\`: \`${a.path}\` 突变 ${pct}% (${a.prevVal} -> ${a.nextVal})${arb}`);
+      }
+    }
+    if (arbitrationSuspicious.length > 0) {
+      bodyLines.push("");
+      bodyLines.push("#### 🤔 Agent 仲裁判定可疑（等待人工确认）");
+      for (const g of arbitrationSuspicious) {
+        const ids = g.modelIds ?? [];
+        const subject = g.kind === "delta"
+          ? `${g.vendor} 价格突变`
+          : `${g.vendor} 批量新增 (${ids.length} 个: ${ids.slice(0, 12).join(", ")}${ids.length > 12 ? " 等" : ""})`;
+        bodyLines.push(`- ${subject}: ${g.reason || "agent 未给出理由"}`);
+      }
+    }
+    if (arbitrationApproved.length > 0) {
+      bodyLines.push("");
+      bodyLines.push("#### ✅ Agent 仲裁判定为正常变动（已自动放行）");
+      for (const g of arbitrationApproved) {
+        const ids = g.confirmed ?? [];
+        const demoted = (g.suspicious ?? []).length;
+        const demotedNote = demoted > 0 ? `；另有 ${demoted} 个 id 因未出现在页面上被降级为可疑` : "";
+        const subject = g.kind === "delta"
+          ? `${g.vendor} 价格突变 (${(g.anomalyKeys ?? []).length} 处)`
+          : `${g.vendor} 批量新增 (${ids.length} 个: ${ids.slice(0, 12).join(", ")}${ids.length > 12 ? " 等" : ""})`;
+        bodyLines.push(`- ${subject}: ${g.reason || "agent 判定为真实厂商变动"}${demotedNote}`);
       }
     }
     if (data.reasons && data.reasons.length > 0) {

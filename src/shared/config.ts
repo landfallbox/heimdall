@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { UI_SCALE_MODES, normalizeUiScale, type UiScaleMode } from "./ui-scale.ts";
 
 export type CloseBehavior = "tray" | "exit" | "ask";
 export type ThemeMode = "system" | "light" | "dark";
+export type { UiScaleMode };
 export type RequestFormat = "chat-completions" | "responses" | "embeddings" | "custom";
 export type ApiKeyHeader = "authorization" | "api-key" | "x-api-key";
 export type VendorAuthentication = "none" | "api-key";
@@ -80,6 +82,7 @@ export type NormalizedAppConfig = {
   startAtLogin: boolean;
   syncVsCodeModels: boolean;
   theme: ThemeMode;
+  uiScale: UiScaleMode;
 };
 
 export type NormalizedRouterConfig = {
@@ -103,6 +106,7 @@ export const DEFAULT_CONFIG: NormalizedConfig = {
     startAtLogin: false,
     syncVsCodeModels: false,
     theme: "system",
+    uiScale: "auto",
   },
   router: {
     host: "127.0.0.1",
@@ -129,6 +133,7 @@ const httpUrlSchema = z.string().trim().refine((value) => {
 const statusCodeSchema = z.number().int().min(100).max(599);
 const closeBehaviorSchema = z.enum(["tray", "exit", "ask"]);
 const themeSchema = z.enum(["system", "light", "dark"]);
+const uiScaleSchema = z.enum(UI_SCALE_MODES);
 const apiKeyHeaderSchema = z.enum(["authorization", "api-key", "x-api-key"]);
 const customPricingSchema = z.object({
   mode: z.literal("custom"),
@@ -231,6 +236,7 @@ export const configSchema = z.object({
     startAtLogin: z.boolean().default(DEFAULT_CONFIG.app.startAtLogin),
     syncVsCodeModels: z.boolean().default(DEFAULT_CONFIG.app.syncVsCodeModels),
     theme: themeSchema.default(DEFAULT_CONFIG.app.theme),
+    uiScale: uiScaleSchema.default(DEFAULT_CONFIG.app.uiScale),
   }).default(DEFAULT_CONFIG.app),
   router: z.object({
     host: z.string().trim().min(1),
@@ -274,6 +280,7 @@ export function normalizeConfig(config: unknown): NormalizedConfig {
       startAtLogin: app.startAtLogin === true,
       syncVsCodeModels: app.syncVsCodeModels === true,
       theme: normalizeTheme(app.theme),
+      uiScale: normalizeUiScale(app.uiScale),
     },
     router: {
       host: String(router.host || DEFAULT_CONFIG.router.host).trim() || DEFAULT_CONFIG.router.host,

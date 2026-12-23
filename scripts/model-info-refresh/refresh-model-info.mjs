@@ -36,6 +36,7 @@ import {
   mergeModelInfo,
   validateModelInfo,
 } from "./lib.mjs";
+import { fetchAggregateSources } from "./aggregate-sources.mjs";
 import * as anthropic from "./parsers/anthropic.mjs";
 import * as deepseek from "./parsers/deepseek.mjs";
 import * as glm from "./parsers/glm.mjs";
@@ -312,10 +313,23 @@ async function main() {
     vendorScrapes.push({ vendor, models, baselineIds: baselineIds(existing, vendor) });
   }
 
+  // Aggregate registries (OpenRouter, LiteLLM) enrich gaps the official pages
+  // leave; skipped in fixture mode and on explicit opt-out so tests stay
+  // offline.
+  if (!args.fromFile && !process.env.MODEL_INFO_SKIP_AGGREGATES) {
+    const aggregates = await fetchAggregateSources({
+      fetchText: fetcher,
+      existing,
+      warn: (message) => warnings.push(message),
+    });
+    vendorScrapes.push(...aggregates.vendorScrapes);
+    warnings.push(...aggregates.warnings);
+    report.push(`aggregates: ${aggregates.vendorScrapes.length} vendor buckets`);
+  }
+
   const merged = mergeModelInfo(existing, vendorScrapes);
   const { data, added, modified, keptRetired } = merged;
   warnings.push(...merged.warnings);
-
   const changed = added.length > 0 || modified.length > 0;
   if (changed) {
     // Never move the date backwards (UTC date can lag a local updatedAt).

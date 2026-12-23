@@ -332,8 +332,8 @@
       "contextWindow": 32768,
       "maxOutputTokens": 32768,
       "capabilities": {
-        "thinking": true,
-        "vision": true
+        "vision": true,
+        "thinking": true
       }
     },
     "sensechat-vision": {
@@ -402,13 +402,14 @@
       ]
     },
     "gemini-4-argon": {
+      "displayName": "Google: Gemini 4 Argon",
+      "contextWindow": 1048576,
+      "maxOutputTokens": 943718,
       "capabilities": {
-        "vision": true,
         "toolCalling": true,
+        "vision": true,
         "thinking": true
       },
-      "contextWindow": 1048576,
-      "maxOutputTokens": 65536,
       "supportsReasoningEffort": [
         "low",
         "medium",
@@ -416,13 +417,14 @@
       ]
     },
     "gemini-3.8-flash": {
-      "capabilities": {
-        "vision": true,
-        "toolCalling": true,
-        "thinking": true
-      },
+      "displayName": "Gemini 3.8 Flash",
       "contextWindow": 1048576,
       "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      },
       "supportsReasoningEffort": [
         "low",
         "medium",
@@ -430,24 +432,27 @@
       ]
     },
     "gemini-3.8-live": {
-      "capabilities": {
-        "vision": true,
-        "toolCalling": true,
-        "thinking": true
-      },
+      "displayName": "Gemini 3.8 Live",
       "contextWindow": 131072,
-      "maxOutputTokens": 65536
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
     },
     "gemini-3.8-live-extended-thinking": {
-      "capabilities": {
-        "vision": true,
-        "toolCalling": true,
-        "thinking": true
-      },
+      "displayName": "Gemini 3.8 Live Extended Thinking",
       "contextWindow": 131072,
-      "maxOutputTokens": 65536
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
     },
     "gemini-3.8-flash-tts": {
+      "displayName": "Gemini 3.8 Flash TTS",
       "contextWindow": 8192,
       "maxOutputTokens": 16384,
       "capabilities": {
@@ -456,6 +461,7 @@
       }
     },
     "gemini-3.8-flash-lite-tts": {
+      "displayName": "Gemini 3.8 Flash-Lite TTS",
       "contextWindow": 8192,
       "maxOutputTokens": 16384,
       "capabilities": {
@@ -464,13 +470,14 @@
       }
     },
     "gemini-3.6-flash": {
-      "capabilities": {
-        "vision": true,
-        "toolCalling": true,
-        "thinking": true
-      },
+      "displayName": "Gemini 3.6 Flash",
       "contextWindow": 1048576,
       "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      },
       "supportsReasoningEffort": [
         "low",
         "medium",
@@ -478,13 +485,14 @@
       ]
     },
     "gemini-3.5-flash-lite": {
-      "capabilities": {
-        "vision": true,
-        "toolCalling": true,
-        "thinking": true
-      },
+      "displayName": "Gemini 3.5 Flash-Lite",
       "contextWindow": 1048576,
       "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      },
       "supportsReasoningEffort": [
         "low",
         "medium",
@@ -492,13 +500,14 @@
       ]
     },
     "gemini-3.1-flash-lite": {
-      "capabilities": {
-        "vision": true,
-        "toolCalling": true,
-        "thinking": true
-      },
+      "displayName": "Gemini 3.1 Flash-Lite",
       "contextWindow": 1048576,
       "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      },
       "supportsReasoningEffort": [
         "low",
         "medium",
@@ -506,58 +515,68 @@
       ]
     },
     "gemini-nano-banana-2.1": {
+      "displayName": "Gemini Nano Banana 2.1",
+      "contextWindow": 131072,
+      "maxOutputTokens": 32768,
       "capabilities": {
-        "vision": true,
         "toolCalling": false,
+        "vision": true,
         "thinking": true
       },
-      "contextWindow": 131072,
-      "maxOutputTokens": 32768
+      "supportsReasoningEffort": [
+        "medium",
+        "high"
+      ]
     },
     "gemini-3.1-flash-image": {
-      "capabilities": {
-        "vision": true,
-        "toolCalling": false,
-        "thinking": true
-      },
+      "displayName": "Gemini 3.1 Flash image",
       "contextWindow": 131072,
-      "maxOutputTokens": 32768
+      "maxOutputTokens": 32768,
+      "capabilities": {
+        "toolCalling": false,
+        "vision": true,
+        "thinking": true
+      }
     },
     "gemini-3.1-flash-lite-image": {
-      "capabilities": {
-        "vision": true,
-        "toolCalling": false,
-        "thinking": true
-      },
+      "displayName": "Gemini 3.1 Flash Lite image",
       "contextWindow": 65536,
       "maxOutputTokens": 4096,
+      "capabilities": {
+        "toolCalling": false,
+        "vision": true,
+        "thinking": true
+      },
       "supportsReasoningEffort": [
         "high"
       ]
     },
     "gemini-3-pro-image": {
+      "displayName": "Gemini 3 Pro image",
+      "contextWindow": 131072,
+      "maxOutputTokens": 32768,
       "capabilities": {
+        "toolCalling": true,
         "vision": true,
-        "toolCalling": false,
         "thinking": true
-      },
-      "contextWindow": 65536,
-      "maxOutputTokens": 32768
+      }
     },
     "gemini-3.5-transcribe": {
+      "displayName": "Gemini 3.5 Transcribe",
       "capabilities": {
         "toolCalling": false,
         "thinking": false
       }
     },
     "gemini-3.1-pro-preview": {
-      "capabilities": {
-        "vision": true,
-        "toolCalling": true,
-        "thinking": true
-      },
+      "displayName": "Gemini 3.1 Pro preview",
       "contextWindow": 1048576,
       "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      },
       "supportsReasoningEffort": [
         "low",
         "medium",
@@ -565,13 +584,14 @@
       ]
     },
     "gemini-3-flash-preview": {
-      "capabilities": {
-        "vision": true,
-        "toolCalling": true,
-        "thinking": true
-      },
+      "displayName": "Gemini 3 Flash preview",
       "contextWindow": 1048576,
       "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      },
       "supportsReasoningEffort": [
         "low",
         "medium",
@@ -579,6 +599,7 @@
       ]
     },
     "gemini-3.5-live-translate-preview": {
+      "displayName": "Gemini 3.5 Live translate",
       "contextWindow": 131072,
       "maxOutputTokens": 65536,
       "capabilities": {
@@ -587,15 +608,17 @@
       }
     },
     "gemini-3.1-flash-live-preview": {
-      "capabilities": {
-        "vision": true,
-        "toolCalling": true,
-        "thinking": true
-      },
+      "displayName": "Gemini 3.1 Flash live preview",
       "contextWindow": 131072,
-      "maxOutputTokens": 65536
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
     },
     "gemini-3.1-flash-tts-preview": {
+      "displayName": "Gemini 3.1 Flash TTS (text-to-speech) preview",
       "contextWindow": 8192,
       "maxOutputTokens": 16384,
       "capabilities": {
@@ -604,15 +627,17 @@
       }
     },
     "gemini-2.5-flash-image": {
-      "capabilities": {
-        "vision": true,
-        "toolCalling": false,
-        "thinking": false
-      },
+      "displayName": "Gemini 2.5 Flash image (Nano Banana)",
       "contextWindow": 65536,
-      "maxOutputTokens": 32768
+      "maxOutputTokens": 32768,
+      "capabilities": {
+        "toolCalling": false,
+        "vision": true,
+        "thinking": false
+      }
     },
     "gemini-2.5-flash-native-audio-preview-12-2025": {
+      "displayName": "Gemini 2.5 Flash live preview",
       "contextWindow": 131072,
       "maxOutputTokens": 8192,
       "capabilities": {
@@ -621,6 +646,7 @@
       }
     },
     "gemini-2.5-flash-preview-tts": {
+      "displayName": "Gemini 2.5 Flash text-to-speech",
       "contextWindow": 8192,
       "maxOutputTokens": 16384,
       "capabilities": {
@@ -629,6 +655,7 @@
       }
     },
     "gemini-2.5-pro-preview-tts": {
+      "displayName": "Gemini 2.5 Pro text-to-speech",
       "contextWindow": 8192,
       "maxOutputTokens": 16384,
       "capabilities": {
@@ -637,54 +664,64 @@
       }
     },
     "lyria-3.5": {
+      "displayName": "Lyria 3.5",
+      "contextWindow": 131072,
       "capabilities": {
-        "vision": true,
         "toolCalling": false,
+        "vision": true,
         "thinking": false
-      },
-      "contextWindow": 131072
+      }
     },
     "lyria-3-clip-preview": {
+      "displayName": "Lyria 3 Pro preview",
+      "contextWindow": 1048576,
+      "maxOutputTokens": 65536,
       "capabilities": {
-        "vision": true,
         "toolCalling": false,
+        "vision": true,
         "thinking": false
-      },
-      "contextWindow": 131072
+      }
     },
     "lyria-3-pro-preview": {
+      "displayName": "Google: Lyria 3 Pro Preview",
+      "contextWindow": 1048576,
+      "maxOutputTokens": 65536,
       "capabilities": {
-        "vision": true,
         "toolCalling": false,
+        "vision": true,
         "thinking": false
-      },
-      "contextWindow": 131072
+      }
     },
     "deep-research-preview-04-2026": {
+      "displayName": "Deep Research preview",
       "maxOutputTokens": 65536,
       "capabilities": {
         "vision": true
       }
     },
     "deep-research-max-preview-04-2026": {
+      "displayName": "Deep Research Max preview",
       "maxOutputTokens": 65536,
       "capabilities": {
         "vision": true
       }
     },
     "antigravity-preview-09-2026": {
+      "displayName": "Antigravity preview",
       "maxOutputTokens": 65536,
       "capabilities": {
         "vision": true
       }
     },
     "gemini-embedding-2": {
+      "displayName": "Gemini Embedding 2 model",
       "contextWindow": 8192,
       "capabilities": {
         "vision": true
       }
     },
     "gemini-embedding-001": {
+      "displayName": "Gemini Embedding model",
       "contextWindow": 2048
     },
     "kimi-k3.1-pro": {
@@ -735,9 +772,9 @@
       "contextWindow": 1048576,
       "maxOutputTokens": 131072,
       "capabilities": {
-        "thinking": true,
         "toolCalling": true,
-        "vision": true
+        "vision": true,
+        "thinking": true
       },
       "supportsReasoningEffort": [
         "low",
@@ -749,9 +786,9 @@
       "contextWindow": 1048576,
       "maxOutputTokens": 131072,
       "capabilities": {
-        "thinking": true,
         "toolCalling": true,
-        "vision": true
+        "vision": true,
+        "thinking": true
       },
       "supportsReasoningEffort": [
         "low",
@@ -763,9 +800,9 @@
       "contextWindow": 1048576,
       "maxOutputTokens": 131072,
       "capabilities": {
-        "thinking": true,
         "toolCalling": true,
-        "vision": true
+        "vision": true,
+        "thinking": true
       },
       "supportsReasoningEffort": [
         "low",
@@ -775,8 +812,8 @@
     },
     "glm-5.3": {
       "capabilities": {
-        "thinking": true,
-        "toolCalling": true
+        "toolCalling": true,
+        "thinking": true
       },
       "supportsReasoningEffort": [
         "low",
@@ -1533,9 +1570,9 @@
       "contextWindow": 1048576,
       "maxOutputTokens": 131072,
       "capabilities": {
+        "toolCalling": true,
         "vision": true,
-        "thinking": true,
-        "toolCalling": true
+        "thinking": true
       },
       "supportsReasoningEffort": [
         "none",
@@ -1550,9 +1587,9 @@
       "contextWindow": 1048576,
       "maxOutputTokens": 131072,
       "capabilities": {
+        "toolCalling": true,
         "vision": true,
-        "thinking": true,
-        "toolCalling": true
+        "thinking": true
       },
       "supportsReasoningEffort": [
         "none",
@@ -1567,9 +1604,9 @@
       "contextWindow": 1048576,
       "maxOutputTokens": 131072,
       "capabilities": {
+        "toolCalling": true,
         "vision": true,
-        "thinking": true,
-        "toolCalling": true
+        "thinking": true
       },
       "supportsReasoningEffort": [
         "none",
@@ -1622,11 +1659,11 @@
       }
     },
     "qwen3.8-max": {
-      "maxOutputTokens": 131072,
       "contextWindow": 1000000,
+      "maxOutputTokens": 131072,
       "capabilities": {
-        "vision": true,
         "toolCalling": true,
+        "vision": true,
         "thinking": true
       },
       "supportsReasoningEffort": [
@@ -1637,65 +1674,65 @@
       ]
     },
     "qwen3.7-max": {
-      "maxOutputTokens": 131072,
       "contextWindow": 1000000,
+      "maxOutputTokens": 131072,
       "capabilities": {
-        "vision": false,
         "toolCalling": true,
+        "vision": false,
         "thinking": true
       }
     },
     "qwen-max": {
-      "maxOutputTokens": 8192,
       "contextWindow": 32768,
+      "maxOutputTokens": 8192,
       "capabilities": {
-        "vision": false,
         "toolCalling": true,
+        "vision": false,
         "thinking": false
       }
     },
     "qwen3.7-plus": {
-      "maxOutputTokens": 131072,
       "contextWindow": 1000000,
+      "maxOutputTokens": 131072,
       "capabilities": {
-        "vision": true,
         "toolCalling": true,
+        "vision": true,
         "thinking": true
       }
     },
     "qwen3.6-plus": {
-      "maxOutputTokens": 65536,
       "contextWindow": 1000000,
+      "maxOutputTokens": 65536,
       "capabilities": {
-        "vision": true,
         "toolCalling": true,
+        "vision": true,
         "thinking": true
       }
     },
     "qwen3.5-plus": {
-      "maxOutputTokens": 65536,
       "contextWindow": 1000000,
+      "maxOutputTokens": 65536,
       "capabilities": {
-        "vision": true,
         "toolCalling": true,
+        "vision": true,
         "thinking": true
       }
     },
     "qwen-plus": {
-      "maxOutputTokens": 32768,
       "contextWindow": 1000000,
+      "maxOutputTokens": 32768,
       "capabilities": {
-        "vision": false,
         "toolCalling": true,
+        "vision": false,
         "thinking": true
       }
     },
     "qwen3.8-flash": {
-      "maxOutputTokens": 131072,
       "contextWindow": 1000000,
+      "maxOutputTokens": 131072,
       "capabilities": {
-        "vision": true,
         "toolCalling": true,
+        "vision": true,
         "thinking": true
       },
       "supportsReasoningEffort": [
@@ -1706,143 +1743,143 @@
       ]
     },
     "qwen3.7-flash": {
-      "maxOutputTokens": 131072,
       "contextWindow": 1000000,
+      "maxOutputTokens": 131072,
       "capabilities": {
-        "vision": true,
         "toolCalling": true,
+        "vision": true,
         "thinking": true
       }
     },
     "qwen3.6-flash": {
-      "maxOutputTokens": 65536,
       "contextWindow": 1000000,
+      "maxOutputTokens": 65536,
       "capabilities": {
-        "vision": true,
         "toolCalling": true,
+        "vision": true,
         "thinking": true
       }
     },
     "qwen3.5-flash": {
-      "maxOutputTokens": 65536,
       "contextWindow": 1000000,
+      "maxOutputTokens": 65536,
       "capabilities": {
-        "vision": true,
         "toolCalling": true,
+        "vision": true,
         "thinking": true
       }
     },
     "qwen-flash": {
-      "maxOutputTokens": 32768,
       "contextWindow": 1000000,
+      "maxOutputTokens": 32768,
       "capabilities": {
-        "vision": false,
         "toolCalling": true,
+        "vision": false,
         "thinking": false
       }
     },
     "qwen-plus-character": {
-      "maxOutputTokens": 4096,
       "contextWindow": 32768,
+      "maxOutputTokens": 4096,
       "capabilities": {
-        "vision": false,
         "toolCalling": false,
+        "vision": false,
         "thinking": false
       }
     },
     "qwen-plus-character-ja": {
-      "maxOutputTokens": 4096,
       "contextWindow": 8192,
+      "maxOutputTokens": 4096,
       "capabilities": {
-        "vision": false,
         "toolCalling": false,
+        "vision": false,
         "thinking": false
       }
     },
     "qwen-flash-character": {
-      "maxOutputTokens": 4096,
       "contextWindow": 8192,
+      "maxOutputTokens": 4096,
       "capabilities": {
-        "vision": false,
         "toolCalling": false,
+        "vision": false,
         "thinking": false
       }
     },
     "qwen-long": {
-      "maxOutputTokens": 8192,
       "contextWindow": 10000000,
+      "maxOutputTokens": 8192,
       "capabilities": {
-        "vision": false,
         "toolCalling": false,
+        "vision": false,
         "thinking": false
       }
     },
     "qwen3-coder-flash": {
-      "maxOutputTokens": 65536,
       "contextWindow": 1000000,
+      "maxOutputTokens": 65536,
       "capabilities": {
-        "vision": false,
         "toolCalling": true,
+        "vision": false,
         "thinking": false
       }
     },
     "qwen-mt-uni": {
       "capabilities": {
-        "vision": true,
-        "toolCalling": false
+        "toolCalling": false,
+        "vision": true
       }
     },
     "qwen-mt-plus": {
-      "maxOutputTokens": 8192,
       "contextWindow": 16384,
+      "maxOutputTokens": 8192,
       "capabilities": {
-        "vision": false,
         "toolCalling": false,
+        "vision": false,
         "thinking": false
       }
     },
     "qwen-mt-flash": {
-      "maxOutputTokens": 8192,
       "contextWindow": 16384,
+      "maxOutputTokens": 8192,
       "capabilities": {
-        "vision": false,
         "toolCalling": false,
+        "vision": false,
         "thinking": false
       }
     },
     "qwen-mt-lite": {
-      "maxOutputTokens": 8192,
       "contextWindow": 16384,
+      "maxOutputTokens": 8192,
       "capabilities": {
-        "vision": false,
         "toolCalling": false,
+        "vision": false,
         "thinking": false
       }
     },
     "qwen-doc-turbo": {
-      "maxOutputTokens": 8192,
       "contextWindow": 262144,
+      "maxOutputTokens": 8192,
       "capabilities": {
-        "vision": false,
         "toolCalling": false,
+        "vision": false,
         "thinking": false
       }
     },
     "qwen-deep-research": {
-      "maxOutputTokens": 32768,
       "contextWindow": 1000000,
+      "maxOutputTokens": 32768,
       "capabilities": {
-        "vision": false,
         "toolCalling": false,
+        "vision": false,
         "thinking": false
       }
     },
     "qwen3.8-2.4t-a95b": {
-      "maxOutputTokens": 131072,
       "contextWindow": 1000000,
+      "maxOutputTokens": 131072,
       "capabilities": {
-        "vision": false,
         "toolCalling": true,
+        "vision": false,
         "thinking": true
       },
       "supportsReasoningEffort": [
@@ -1853,11 +1890,11 @@
       ]
     },
     "qwen3.8-27b": {
-      "maxOutputTokens": 131072,
       "contextWindow": 1000000,
+      "maxOutputTokens": 131072,
       "capabilities": {
-        "vision": true,
         "toolCalling": true,
+        "vision": true,
         "thinking": true
       },
       "supportsReasoningEffort": [
@@ -1868,56 +1905,56 @@
       ]
     },
     "qwen3.6-27b": {
-      "maxOutputTokens": 65536,
       "contextWindow": 262144,
+      "maxOutputTokens": 65536,
       "capabilities": {
-        "vision": true,
         "toolCalling": true,
+        "vision": true,
         "thinking": true
       }
     },
     "qwen3.6-35b-a3b": {
-      "maxOutputTokens": 65536,
       "contextWindow": 262144,
+      "maxOutputTokens": 65536,
       "capabilities": {
-        "vision": true,
         "toolCalling": true,
+        "vision": true,
         "thinking": true
       }
     },
     "qwen3.5-122b-a10b": {
-      "maxOutputTokens": 65536,
       "contextWindow": 262144,
+      "maxOutputTokens": 65536,
       "capabilities": {
-        "vision": true,
         "toolCalling": true,
+        "vision": true,
         "thinking": true
       }
     },
     "qwen3.5-27b": {
-      "maxOutputTokens": 65536,
       "contextWindow": 262144,
+      "maxOutputTokens": 65536,
       "capabilities": {
-        "vision": true,
         "toolCalling": true,
+        "vision": true,
         "thinking": true
       }
     },
     "qwen3.5-35b-a3b": {
-      "maxOutputTokens": 65536,
       "contextWindow": 262144,
+      "maxOutputTokens": 65536,
       "capabilities": {
-        "vision": true,
         "toolCalling": true,
+        "vision": true,
         "thinking": true
       }
     },
     "qwen3.5-397b-a17b": {
-      "maxOutputTokens": 65536,
       "contextWindow": 262144,
+      "maxOutputTokens": 65536,
       "capabilities": {
-        "vision": true,
         "toolCalling": true,
+        "vision": true,
         "thinking": true
       }
     },
@@ -1936,13 +1973,14 @@
       ]
     },
     "gemini-4-carbon": {
+      "displayName": "Gemini Carbon",
+      "contextWindow": 1048576,
+      "maxOutputTokens": 943718,
       "capabilities": {
-        "vision": true,
         "toolCalling": true,
+        "vision": true,
         "thinking": true
       },
-      "contextWindow": 1048576,
-      "maxOutputTokens": 65536,
       "supportsReasoningEffort": [
         "low",
         "medium",
@@ -1950,13 +1988,14 @@
       ]
     },
     "gemini-4-neon": {
+      "displayName": "Gemini Neon",
+      "contextWindow": 1048576,
+      "maxOutputTokens": 943718,
       "capabilities": {
-        "vision": true,
         "toolCalling": true,
+        "vision": true,
         "thinking": true
       },
-      "contextWindow": 1048576,
-      "maxOutputTokens": 65536,
       "supportsReasoningEffort": [
         "low",
         "medium",
@@ -1965,13 +2004,14 @@
       ]
     },
     "gemini-4-hydrogen": {
+      "displayName": "Gemini Hydrogen",
+      "contextWindow": 1048576,
+      "maxOutputTokens": 943718,
       "capabilities": {
-        "vision": true,
         "toolCalling": true,
+        "vision": true,
         "thinking": true
       },
-      "contextWindow": 1048576,
-      "maxOutputTokens": 65536,
       "supportsReasoningEffort": [
         "low",
         "medium",
@@ -1980,15 +2020,17 @@
       ]
     },
     "gemini-4-live": {
-      "capabilities": {
-        "vision": true,
-        "toolCalling": true,
-        "thinking": true
-      },
+      "displayName": "Gemini 4 Live",
       "contextWindow": 131072,
-      "maxOutputTokens": 65536
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
     },
     "gemini-4-live-translate": {
+      "displayName": "Gemini 4 Live Translate",
       "contextWindow": 16384,
       "maxOutputTokens": 32768,
       "capabilities": {
@@ -1997,24 +2039,27 @@
       }
     },
     "gemini-omni-1.2-flash": {
+      "displayName": "Gemini Omni Flash",
+      "contextWindow": 131072,
+      "maxOutputTokens": 65536,
       "capabilities": {
         "vision": true
-      },
-      "contextWindow": 131072,
-      "maxOutputTokens": 65536
+      }
     },
     "genie-4": {
+      "displayName": "Genie 4",
       "capabilities": {
-        "vision": true,
-        "toolCalling": false
+        "toolCalling": false,
+        "vision": true
       }
     },
     "lyria-realtime-exp": {},
     "gemini-decision-1": {
+      "displayName": "Gemini Decision 1",
+      "contextWindow": 262144,
       "capabilities": {
         "vision": true
-      },
-      "contextWindow": 262144
+      }
     },
     "MiniMax-M4": {
       "contextWindow": 1000000,
@@ -2058,25 +2103,28 @@
       }
     },
     "gemini-nano-banana-3": {
-      "capabilities": {
-        "vision": true,
-        "toolCalling": false,
-        "thinking": true
-      },
+      "displayName": "Gemini Nano Banana 3",
       "contextWindow": 131072,
       "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      },
       "supportsReasoningEffort": [
         "medium",
         "high"
       ]
     },
     "gemini-transcribe-1": {
+      "displayName": "Gemini Transcribe 1",
       "capabilities": {
         "toolCalling": false,
         "thinking": false
       }
     },
     "gemini-transcribe-live-1": {
+      "displayName": "Gemini Transcribe Live 1",
       "capabilities": {
         "toolCalling": false,
         "thinking": false
@@ -2093,6 +2141,55 @@
     },
     "MiniMax-Internal-Model": {
       "contextWindow": 1000000
+    },
+    "gemini-helium": {
+      "displayName": "Gemini Helium",
+      "contextWindow": 1048576,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      },
+      "supportsReasoningEffort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ]
+    },
+    "gemini-live-1": {
+      "displayName": "Gemini Live 1",
+      "contextWindow": 131072,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": true
+      }
+    },
+    "gemini-live-duplex-1": {
+      "displayName": "Gemini Live Duplex 1",
+      "capabilities": {
+        "toolCalling": true
+      }
+    },
+    "lyria-4": {
+      "displayName": "Lyria 4",
+      "contextWindow": 1048576,
+      "maxOutputTokens": 65536,
+      "capabilities": {
+        "toolCalling": false,
+        "vision": true,
+        "thinking": false
+      }
+    },
+    "gemini-decision-2": {
+      "displayName": "Gemini Decision 2",
+      "contextWindow": 262144,
+      "capabilities": {
+        "vision": true
+      }
     }
   }
 }

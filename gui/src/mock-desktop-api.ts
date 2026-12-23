@@ -15,6 +15,7 @@
  */
 import type { HeimdallDesktopApi, SaveConfigResult } from "./desktop-api.ts";
 import { logLineMatchesFilter } from "./app-model.ts";
+import { normalizeUiScale, resolveEffectiveUiScalePercent } from "../../src/shared/ui-scale.ts";
 import type { HealthState, LogPage, NotificationFeedState, RemoteNotification, UsageSummary } from "./types.ts";
 
 const hasRealPreload = Boolean(
@@ -22,7 +23,7 @@ const hasRealPreload = Boolean(
 );
 
 interface MockConfig {
-  app: { closeBehavior: string; startAtLogin: boolean; syncVsCodeModels: boolean; theme: string };
+  app: { closeBehavior: string; startAtLogin: boolean; syncVsCodeModels: boolean; theme: string; uiScale: string };
   router: {
     host: string;
     port: number;
@@ -55,7 +56,7 @@ let revision = `mock-${Date.now().toString(16)}`;
 let running = false;
 
 const config: MockConfig = {
-  app: { closeBehavior: "tray", startAtLogin: false, syncVsCodeModels: false, theme: "system" },
+  app: { closeBehavior: "tray", startAtLogin: false, syncVsCodeModels: false, theme: "system", uiScale: "auto" },
   router: {
     host: "127.0.0.1",
     port: 4000,
@@ -328,6 +329,17 @@ const mockNotificationState = (): NotificationFeedState => ({
   totalCount: mockNotifications.length,
 });
 
+const resolveMockUiScale = (rawMode: unknown) => {
+  const mode = normalizeUiScale(rawMode);
+  return {
+    mode,
+    effectivePercent: resolveEffectiveUiScalePercent(mode, {
+      width: window.innerWidth || window.screen?.availWidth || 1280,
+      height: window.innerHeight || window.screen?.availHeight || 800,
+    }),
+  };
+};
+
 if (!hasRealPreload) {
   const mock: HeimdallDesktopApi = {
     getState: async () => ({
@@ -366,6 +378,12 @@ if (!hasRealPreload) {
     },
     rendererReady: async () => undefined,
     setTheme: async () => ({ ok: true }),
+    setUiScale: async (uiScale) => {
+      const resolved = resolveMockUiScale(uiScale);
+      config.app.uiScale = resolved.mode;
+      return { ok: true, effectivePercent: resolved.effectivePercent };
+    },
+    getUiScale: async () => resolveMockUiScale(config.app.uiScale),
     hideToTray: async () => undefined,
     cancelClose: async () => undefined,
     quitAndStop: async () => undefined,
@@ -485,6 +503,15 @@ if (!hasRealPreload) {
       return () => media.removeEventListener("change", listener);
     },
     getOsDark: () => Promise.resolve(window.matchMedia("(prefers-color-scheme: dark)").matches),
+    onUiScaleChange: (callback) => {
+      const listener = () => {
+        const resolved = resolveMockUiScale(config.app.uiScale);
+        if (resolved.mode !== "auto") return;
+        callback(resolved);
+      };
+      window.addEventListener("resize", listener);
+      return () => window.removeEventListener("resize", listener);
+    },
     onLogsAppended: () => undefined,
     onNotificationsUpdated: (callback) => {
       mockNotificationListeners.add(callback);

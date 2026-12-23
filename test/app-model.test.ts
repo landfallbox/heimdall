@@ -8,10 +8,16 @@ import {
   endpointsFromDraft,
   formatLogTime,
   formatUserErrorMessage,
+  getModelEnableIssues,
+  getValidationMessages,
+  getVendorEnableIssues,
   getVendorModelOptions,
   getVendorModelsErrorField,
   getVendorModelsLoadMessage,
   getVendorModelsSourceKey,
+  getVendorSaveIssues,
+  getVsCodeModelMetadataIssues,
+  getVsCodeSyncIssues,
   isValidCustomPricing,
   logLineMatchesFilter,
   parseLogRows,
@@ -263,5 +269,53 @@ assert.equal(bulkUnknown.vscodeModelCache, undefined);
 
 assert.deepEqual(buildBulkVendorModels([]), []);
 assert.deepEqual(buildBulkVendorModels(["", "  "]), []);
+
+// VS Code metadata & enable validation helpers.
+const syncModel = (overrides: Partial<VendorModelDraft> = {}): VendorModelDraft => ({
+  id: "gpt-4o",
+  enabled: true,
+  vscode: { contextWindow: "128000", maxOutputTokens: "16384" },
+  ...overrides,
+});
+assert.deepEqual(getVsCodeModelMetadataIssues(syncModel()), []);
+assert.deepEqual(getVsCodeModelMetadataIssues(syncModel({ id: "" })), ["model ID is missing"]);
+assert.ok(getVsCodeModelMetadataIssues(syncModel({ vscode: undefined })).includes("context window is required"));
+assert.ok(getVsCodeModelMetadataIssues(syncModel({ vscode: { contextWindow: "16384", maxOutputTokens: "16384" } })).includes("context window must be greater than max output tokens"));
+assert.ok(getVsCodeModelMetadataIssues(syncModel({ vscode: { contextWindow: "0", maxOutputTokens: "16384" } })).includes("context window is required"));
+
+const syncVendor: VendorDraft = {
+  name: "SyncVendor",
+  baseUrl: "http://127.0.0.1:9000/v1",
+  authentication: "none",
+  enabled: true,
+  models: [syncModel()],
+} as VendorDraft;
+assert.deepEqual(getVendorEnableIssues(syncVendor), []);
+assert.deepEqual(getVendorEnableIssues(syncVendor, { syncVsCodeModels: false }), []);
+assert.deepEqual(getVendorEnableIssues({ ...syncVendor, models: [syncModel({ vscode: undefined })] } as VendorDraft), []);
+const syncVendorIssues = getVendorEnableIssues({ ...syncVendor, models: [syncModel({ vscode: undefined })] } as VendorDraft, { syncVsCodeModels: true });
+assert.equal(syncVendorIssues.length, 1);
+assert.match(syncVendorIssues[0], /context window is required/);
+const disabledSyncVendorIssues = getVendorEnableIssues({ ...syncVendor, models: [syncModel({ vscode: undefined, enabled: false })] } as VendorDraft, { syncVsCodeModels: true });
+assert.deepEqual(disabledSyncVendorIssues, []);
+
+assert.deepEqual(getModelEnableIssues({ ...syncVendor, models: [syncModel()] } as VendorDraft, 0), []);
+assert.deepEqual(getModelEnableIssues({ ...syncVendor, models: [syncModel({ vscode: undefined })] } as VendorDraft, 0, { syncVsCodeModels: false }), []);
+assert.match(getModelEnableIssues({ ...syncVendor, models: [syncModel({ vscode: undefined })] } as VendorDraft, 0, { syncVsCodeModels: true })[0], /context window is required/);
+assert.ok(getModelEnableIssues({ ...syncVendor, models: [syncModel({ id: "" })] } as VendorDraft, 0).includes("Model ID is required."));
+assert.match(getModelEnableIssues({ ...syncVendor, models: [syncModel(), syncModel()] } as VendorDraft, 1)[0], /already uses ID/);
+assert.match(getModelEnableIssues({ ...syncVendor, models: [syncModel(), syncModel({ enabled: false })] } as VendorDraft, 1)[0], /already uses ID/);
+assert.deepEqual(getModelEnableIssues({ ...syncVendor, models: [syncModel(), syncModel({ enabled: false })] } as VendorDraft, 0), []);
+
+assert.deepEqual(getVsCodeSyncIssues([syncVendor]), []);
+assert.deepEqual(getVsCodeSyncIssues([{ ...syncVendor, enabled: false } as VendorDraft]), []);
+assert.match(getVsCodeSyncIssues([{ ...syncVendor, models: [syncModel({ vscode: undefined })] } as VendorDraft])[0], /SyncVendor \/ gpt-4o/);
+assert.deepEqual(getVsCodeSyncIssues([{ ...syncVendor, models: [syncModel({ vscode: undefined, enabled: false })] } as VendorDraft]), []);
+
+assert.deepEqual(getVendorSaveIssues(syncVendor, { syncVsCodeModels: false }), []);
+assert.equal(getVendorSaveIssues({ ...syncVendor, models: [syncModel({ vscode: undefined })] } as VendorDraft, { syncVsCodeModels: true }).length, 1);
+assert.deepEqual(getVendorSaveIssues({ ...syncVendor, enabled: false, models: [syncModel({ vscode: undefined })] } as VendorDraft, { syncVsCodeModels: true }), []);
+assert.equal(getVendorSaveIssues({ ...syncVendor, enabled: false, models: [syncModel({ vscode: undefined })] } as VendorDraft, { syncVsCodeModels: true, enableModelIndex: 0 }).length, 1);
+assert.match(getValidationMessages(validateVendor({ ...validVendor, name: "" } as VendorDraft))[0], /Name is required/);
 
 console.log("app-model tests passed");

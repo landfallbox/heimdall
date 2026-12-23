@@ -128,6 +128,7 @@ pub fn default_config() -> Value {
     app.insert("startAtLogin".into(), Value::Bool(false));
     app.insert("syncVsCodeModels".into(), Value::Bool(false));
     app.insert("theme".into(), Value::String("system".into()));
+    app.insert("uiScale".into(), Value::String("auto".into()));
 
     let mut router = Map::new();
     router.insert("host".into(), Value::String("127.0.0.1".into()));
@@ -213,6 +214,12 @@ pub fn normalize_config(config: Option<&Value>) -> Value {
         Some("dark") => "dark",
         _ => "system",
     };
+    let ui_scale = match get(app, "uiScale").as_str() {
+        Some("auto" | "90" | "100" | "110" | "125" | "150") => {
+            get(app, "uiScale").as_str().unwrap()
+        }
+        _ => "auto",
+    };
     app_out.insert("closeBehavior".into(), Value::String(close_behavior.into()));
     app_out.insert(
         "startAtLogin".into(),
@@ -223,6 +230,7 @@ pub fn normalize_config(config: Option<&Value>) -> Value {
         Value::Bool(matches!(get(app, "syncVsCodeModels"), Value::Bool(true))),
     );
     app_out.insert("theme".into(), Value::String(theme.into()));
+    app_out.insert("uiScale".into(), Value::String(ui_scale.into()));
 
     let host = string_or(get(router, "host"), "127.0.0.1");
     let host = if host.trim().is_empty() {
@@ -566,7 +574,7 @@ pub fn validate_config(
 
     let app = root.get("app").and_then(Value::as_object);
     if let Some(app) = app {
-        for key in ["closeBehavior", "theme"] {
+        for key in ["closeBehavior", "theme", "uiScale"] {
             if let Some(value) = app.get(key)
                 && !value.is_string()
             {

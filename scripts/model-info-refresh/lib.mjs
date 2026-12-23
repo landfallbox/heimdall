@@ -188,9 +188,9 @@ export function splitCells(row) {
 }
 
 // Merge newly scraped model info into the existing data. The merge only adds
-// or modifies models: retired models are never deleted. displayName is
-// manual-only and never overwritten; supportsReasoningEffort is fill-if-empty
-// (auto-scrape may populate it, but an existing value always wins).
+// or modifies models: retired models are never deleted. displayName and
+// supportsReasoningEffort are fill-if-empty (auto-scrape may populate them,
+// but any existing value — typically set manually — always wins).
 //
 // `vendorScrapes` is an array of { vendor, models, baselineIds }:
 //   - models: the model ids this run scraped for the vendor (raw model ids,
@@ -303,7 +303,12 @@ export function mergeModelInfo(existing, vendorScrapes) {
         }
         next.capabilities = capabilities;
       }
-      // displayName is manual-only: never touched.
+      // displayName is fill-if-empty: scraped sources (official pages and
+      // aggregate registries) backfill names for models that lack one, but a
+      // value already present (typically curated manually) always wins.
+      if (nextIncoming.displayName && !current.displayName) {
+        next.displayName = nextIncoming.displayName;
+      }
       // supportsReasoningEffort is fill-if-empty: auto-scrape may populate it,
       // but any existing value (typically set manually) always wins.
       if (nextIncoming.supportsReasoningEffort?.length && !current.supportsReasoningEffort?.length) {
@@ -326,7 +331,8 @@ export function mergeModelInfo(existing, vendorScrapes) {
  *   warnings?: string[],
  *   fetchErrors?: string[],
  *   added?: string[],
- *   modified?: string[]
+ *   modified?: string[],
+ *   approvedAdditions?: { approvedVendors?: string[], approvedIds?: string[] } | null
  * }} [options]
  * @returns {{ riskLevel: "green" | "yellow" | "red", isSafeForAutoMerge: boolean, reasons: string[] }}
  */
@@ -335,34 +341,65 @@ export function evaluateModelInfoRisk({
   fetchErrors = [],
   added = [],
   modified = [],
+  approvedAdditions = null,
 } = {}) {
   const reasons = [];
   let isRed = false;
   let isYellow = false;
 
+  // Information-class warnings are expected data-hygiene outcomes (retired
+  // models naturally absent from pages, noisy ids filtered, registry format
+  // noise). They go to the report but never hold auto-publish — flagging
+  // them was the main source of spurious alerts on every healthy run.
+  const INFORMATIONAL =
+    /: keeping retired models:|rejected invalid or noisy model id|skipped \d+ entries|aggregate sources proposed/i;
+  const blockingWarnings = warnings.filter((w) => !INFORMATIONAL.test(w));
+
   if (fetchErrors.length > 0) {
     isRed = true;
     reasons.push(`${fetchErrors.length} fetch/parse error(s) occurred`);
   }
-  if (warnings.some((w) => /skipped vendor entirely/i.test(w))) {
+  if (blockingWarnings.some((w) => /skipped vendor entirely/i.test(w))) {
     isRed = true;
     reasons.push("Circuit breaker triggered (vendor skipped: no models parsed)");
   }
-  if (warnings.some((w) => /model count dropped/i.test(w))) {
+  if (blockingWarnings.some((w) => /model count dropped/i.test(w))) {
     isYellow = true;
     reasons.push("Model count dropped (partial merge applied; missing models left unretired)");
   }
-  if (warnings.some((w) => /flood risk/i.test(w))) {
-    isYellow = true;
-    reasons.push("Flood risk triggered (>5 new models from single vendor)");
+  if (blockingWarnings.some((w) => /flood risk/i.test(w))) {
+    // With an arbitration record, an agent-approved vendor's flood triggers
+    // no longer hold the publish (the ids were verified as a real release).
+    const unapproved = blockingWarnings.filter(
+      (w) => !approvedAdditions?.approvedVendors?.includes(w.split(":")[0]?.trim()),
+    );
+    if (unapproved.length > 0) {
+      isYellow = true;
+      reasons.push("Flood risk triggered (>5 new models from single vendor)");
+      for (const w of unapproved) reasons.push(`  flood: ${w}`);
+    } else {
+      reasons.push("Flood risk arbitrated as a legitimate vendor release (no hold)");
+    }
   }
-  if (warnings.length > 0) {
-    isYellow = true;
-    reasons.push(`${warnings.length} warning(s) reported`);
+  if (blockingWarnings.length > 0) {
+    const blockingNonArbitrated = blockingWarnings.filter(
+      (w) => !(approvedAdditions?.approvedVendors?.includes(w.split(":")[0]?.trim()) && /flood risk/.test(w)),
+    );
+    if (blockingNonArbitrated.length > 0) {
+      isYellow = true;
+      reasons.push(`${blockingNonArbitrated.length} warning(s) reported`);
+    }
   }
   if (added.length > 3) {
-    isYellow = true;
-    reasons.push(`Batch addition: ${added.length} models added (threshold: <= 3 for green)`);
+    // Arbitrated batch additions (agent confirmed a real release wave) do
+    // not trip the threshold: the hard limit guards against extraction
+    // garbage, not against vendors launching several models at once.
+    const approvedSet = new Set(approvedAdditions?.approvedIds ?? []);
+    const remaining = added.filter((id) => !approvedSet.has(id));
+    if (remaining.length > 3) {
+      isYellow = true;
+      reasons.push(`Batch addition: ${remaining.length} models added (threshold: <= 3 for green; ${approvedSet.size} arbitrated as legitimate)`);
+    }
   }
 
   let riskLevel = "green";

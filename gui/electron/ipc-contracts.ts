@@ -3,9 +3,15 @@ import { configSchema } from "../../src/shared/config.ts";
 import { remoteModelInfoSchema } from "../../src/shared/model-info-updater.ts";
 import { notificationActionSchema, notificationSeveritySchema } from "../../src/shared/notifications-schema.ts";
 import { remotePricingSchema } from "../../src/shared/pricing-updater.ts";
+import { UI_SCALE_MODES, UI_SCALE_PRESETS } from "../../src/shared/ui-scale.ts";
 
 const emptyRequest = z.tuple([]);
 const okResponse = z.object({ ok: z.boolean() }).loose();
+const uiScaleSchema = z.enum(UI_SCALE_MODES);
+const effectiveScaleSchema = z.number().int().refine(
+  (value) => (UI_SCALE_PRESETS as readonly number[]).includes(value),
+  "Invalid UI scale percentage.",
+);
 const pathsSchema = z.object({
   appDir: z.string(),
   dataDir: z.string(),
@@ -171,6 +177,8 @@ export const ipcContracts: Record<string, { request: z.ZodType; response: z.ZodT
   "app:rendererReady": contract(emptyRequest, okResponse),
   "app:setTheme": contract(z.tuple([z.enum(["system", "light", "dark"])]), okResponse),
   "app:osDark": contract(emptyRequest, z.object({ osDark: z.boolean() }).loose()),
+  "app:setUiScale": contract(z.tuple([uiScaleSchema]), okResponse.extend({ effectivePercent: effectiveScaleSchema })),
+  "app:getUiScale": contract(emptyRequest, z.object({ mode: uiScaleSchema, effectivePercent: effectiveScaleSchema }).loose()),
   "app:hideToTray": contract(emptyRequest, okResponse),
   "app:cancelClose": contract(emptyRequest, okResponse),
   "app:quitAndStop": contract(emptyRequest, okResponse),
@@ -236,6 +244,10 @@ export const ipcEventContracts: Record<string, z.ZodType> = Object.freeze({
     ts: z.number().int(),
   }),
   "notifications:updated": notificationFeedStateSchema,
+  "app:uiScaleChanged": z.object({
+    mode: uiScaleSchema,
+    effectivePercent: effectiveScaleSchema,
+  }),
 });
 
 export const ipcEventChannels = Object.freeze(Object.keys(ipcEventContracts)) as readonly string[];

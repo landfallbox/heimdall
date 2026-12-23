@@ -1,5 +1,8 @@
+import { normalizeUiScale, type UiScaleMode } from "../../src/shared/ui-scale.ts";
+
 export type CloseBehavior = "tray" | "exit" | "ask";
 export type ThemeMode = "system" | "light" | "dark";
+export { normalizeUiScale, type UiScaleMode };
 export type RequestFormat = "chat-completions" | "responses" | "embeddings" | "custom";
 export type PricingMode = "openai" | "deepseek" | "anthropic" | "google" | "kimi" | "glm" | "mimo" | "minimax" | "stepfun" | "qwen" | "sensenova" | "custom";
 export type Authentication = "none" | "api-key";
@@ -82,7 +85,7 @@ export interface RouterDraft {
 }
 
 export interface Draft {
-  app: { closeBehavior: CloseBehavior; startAtLogin: boolean; syncVsCodeModels: boolean; theme: ThemeMode };
+  app: { closeBehavior: CloseBehavior; startAtLogin: boolean; syncVsCodeModels: boolean; theme: ThemeMode; uiScale: UiScaleMode };
   router: RouterDraft;
   vendors: VendorDraft[];
 }
@@ -127,7 +130,7 @@ export interface VendorConfig {
 }
 
 export interface Config {
-  app: { closeBehavior: CloseBehavior; startAtLogin: boolean; syncVsCodeModels?: boolean; theme: ThemeMode };
+  app: { closeBehavior: CloseBehavior; startAtLogin: boolean; syncVsCodeModels?: boolean; theme: ThemeMode; uiScale: UiScaleMode };
   router: RouterConfig;
   vendors: VendorConfig[];
 }
@@ -146,7 +149,7 @@ export interface ConfigVendorInput {
 }
 
 export interface ConfigInput {
-  app?: { closeBehavior?: string; startAtLogin?: boolean; syncVsCodeModels?: boolean; theme?: string };
+  app?: { closeBehavior?: string; startAtLogin?: boolean; syncVsCodeModels?: boolean; theme?: string; uiScale?: string };
   router?: {
     host?: string;
     port?: number | string;
@@ -159,7 +162,7 @@ export interface ConfigInput {
 }
 
 export const defaultDraft: Draft = {
-  app: { closeBehavior: "tray", startAtLogin: false, syncVsCodeModels: false, theme: "system" },
+  app: { closeBehavior: "tray", startAtLogin: false, syncVsCodeModels: false, theme: "system", uiScale: "auto" },
   router: {
     host: "127.0.0.1",
     port: "4000",
@@ -313,6 +316,7 @@ export function toDraft(config: ConfigInput): Draft {
       startAtLogin: app.startAtLogin === true,
       syncVsCodeModels: app.syncVsCodeModels === true,
       theme: normalizeTheme(app.theme),
+      uiScale: normalizeUiScale(app.uiScale),
     },
     router: {
       host: router.host || defaultDraft.router.host,
@@ -345,6 +349,7 @@ export function toConfig(draft: Draft): Config {
       startAtLogin: draft.app?.startAtLogin === true,
       syncVsCodeModels: draft.app?.syncVsCodeModels === true,
       theme: normalizeTheme(draft.app?.theme),
+      uiScale: normalizeUiScale(draft.app?.uiScale),
     },
     router: {
       host: draft.router.host.trim() || defaultDraft.router.host,

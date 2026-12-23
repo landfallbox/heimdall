@@ -2,6 +2,9 @@ config.json
 logs/
 usage/
 tmp/
+# Runtime evidence store written by the catalog refresh (CI uploads it as an
+# artifact; the repo never commits it).
+data/catalog-evidence.json
 excalidraw.log
 node_modules/
 dist/

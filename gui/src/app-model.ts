@@ -418,6 +418,143 @@ export function validateVendor(vendor: VendorLike): ValidationResult {
   return { errors, warnings, fields, hasErrors: errors.length > 0 };
 }
 
+export interface VendorEnableCheckOptions {
+  syncVsCodeModels?: boolean;
+}
+
+export function getValidationMessages(validation: ValidationResult): string[] {
+  const messages: string[] = [];
+  const seen = new Set<string>();
+  for (const issue of Object.values(validation.fields)) {
+    if (issue?.message && !seen.has(issue.message)) {
+      seen.add(issue.message);
+      messages.push(issue.message);
+    }
+  }
+  return messages;
+}
+
+function parsePositiveInteger(value: unknown): number | null {
+  const text = String(value ?? "").trim();
+  if (!text) {
+    return null;
+  }
+  const number = Number(text);
+  return Number.isInteger(number) && number > 0 ? number : null;
+}
+
+function modelDisplayLabel(model: VendorModelDraft | undefined, index: number): string {
+  return String(model?.id || "").trim() || `model #${index + 1}`;
+}
+
+export function getVsCodeModelMetadataIssues(model: VendorModelDraft | null | undefined): string[] {
+  const issues: string[] = [];
+  if (!String(model?.id || "").trim()) {
+    issues.push("model ID is missing");
+  }
+  const contextWindow = parsePositiveInteger(model?.vscode?.contextWindow);
+  const maxOutputTokens = parsePositiveInteger(model?.vscode?.maxOutputTokens);
+  if (contextWindow === null) {
+    issues.push("context window is required");
+  }
+  if (maxOutputTokens === null) {
+    issues.push("max output tokens is required");
+  }
+  if (contextWindow !== null && maxOutputTokens !== null && contextWindow <= maxOutputTokens) {
+    issues.push("context window must be greater than max output tokens");
+  }
+  return issues;
+}
+
+export function getVendorEnableIssues(vendor: VendorLike, options: VendorEnableCheckOptions = {}): string[] {
+  const issues = getValidationMessages(validateVendor(vendor));
+  if (options.syncVsCodeModels) {
+    getVendorModels(vendor).forEach((model, index) => {
+      if (model.enabled === false) {
+        return;
+      }
+      const metadataIssues = getVsCodeModelMetadataIssues(model);
+      if (metadataIssues.length) {
+        issues.push(`VS Code auto-sync: ${modelDisplayLabel(model, index)} — ${metadataIssues.join(", ")}.`);
+      }
+    });
+  }
+  return [...new Set(issues)];
+}
+
+export function getModelEnableIssues(vendor: VendorLike, modelIndex: number, options: VendorEnableCheckOptions = {}): string[] {
+  const models = getVendorModels(vendor);
+  const model = models[modelIndex];
+  if (!model) {
+    return ["Model not found."];
+  }
+  const issues: string[] = [];
+  const id = String(model.id || "").trim();
+  if (!id) {
+    issues.push("Model ID is required.");
+  } else {
+    const duplicate = models.some(
+      (candidate, index) => index !== modelIndex && candidate.enabled !== false && String(candidate.id || "").trim() === id,
+    );
+    if (duplicate) {
+      issues.push(`Another enabled model already uses ID "${id}".`);
+    }
+  }
+  if (model.pricingMode === "custom" && !isValidCustomPricing(model)) {
+    issues.push("Enter valid non-negative prices for this model.");
+  }
+  if (options.syncVsCodeModels) {
+    const metadataIssues = getVsCodeModelMetadataIssues(model);
+    if (metadataIssues.length) {
+      issues.push(`VS Code auto-sync: ${modelDisplayLabel(model, modelIndex)} — ${metadataIssues.join(", ")}.`);
+    }
+  }
+  return issues;
+}
+
+export function getVsCodeSyncIssues(vendors: VendorDraft[]): string[] {
+  const issues: string[] = [];
+  for (const vendor of vendors) {
+    if (vendor.enabled === false) {
+      continue;
+    }
+    const vendorName = String(vendor.name || "").trim() || "Unnamed provider";
+    getVendorModels(vendor).forEach((model, index) => {
+      if (model.enabled === false) {
+        return;
+      }
+      const metadataIssues = getVsCodeModelMetadataIssues(model);
+      if (metadataIssues.length) {
+        issues.push(`${vendorName} / ${modelDisplayLabel(model, index)} — ${metadataIssues.join(", ")}.`);
+      }
+    });
+  }
+  return issues;
+}
+
+export function getVendorSaveIssues(
+  vendor: VendorDraft,
+  options: { syncVsCodeModels?: boolean; enableModelIndex?: number | null } = {},
+): string[] {
+  const issues = getValidationMessages(validateVendor(vendor));
+  if (options.syncVsCodeModels) {
+    if (vendor.enabled !== false) {
+      issues.push(...getVsCodeSyncIssues([vendor]));
+    } else if (options.enableModelIndex !== null && options.enableModelIndex !== undefined) {
+      const model = getVendorModels(vendor)[options.enableModelIndex];
+      if (model && model.enabled !== false) {
+        const metadataIssues = getVsCodeModelMetadataIssues(model);
+        if (metadataIssues.length) {
+          issues.push(
+            `VS Code auto-sync: ${modelDisplayLabel(model, options.enableModelIndex)} — ${metadataIssues.join(", ")}.`,
+          );
+        }
+      }
+    }
+  }
+  return [...new Set(issues)];
+}
+
 export function formatUserErrorMessage(error: unknown, fallback = "An unexpected error occurred."): string {
   if (!error) {
     return fallback;

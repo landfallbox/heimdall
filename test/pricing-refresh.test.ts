@@ -84,6 +84,10 @@ const KNOWN_RETIRED = new Set([
   // round-trip skips them.
   "gemini-2.5-pro",
   "gemini-2.5-flash",
+  // gemini-4-argon was deprecated off the Gemini API pricing page (requests
+  // auto-route to Gemini 4 Carbon); like the 2.5 pair it is kept in the
+  // catalog by design, so the round-trip skips it.
+  "gemini-4-argon",
 ]);
 
 async function loadParser(vendor: string) {
@@ -101,7 +105,9 @@ for (const vendor of REAL_FIXTURE_VENDORS) {
     stepfun: "stepfun-pricing.md",
     qwen: "qwen-pricing.html",
     openai: "openai-pricing.html",
-    google: "google-pricing.html",
+    // The live Google pricing page is the AI Studio markdown shape; the
+    // classic-format fixture keeps its own coverage in the google block below.
+    google: "google-pricing-studio.md",
     anthropic: "anthropic-pricing.html",
     sensenova: "sensenova-pricing.html",
   }[vendor];
@@ -437,6 +443,21 @@ function baseData(): {
   assert.equal(greenRetiredOnly.riskLevel, "green");
   assert.equal(greenRetiredOnly.isSafeForAutoMerge, true);
 
+  // Green light: information-class warnings (noisy ids, registry noise) alone
+  // do not hold auto-publish either.
+  const greenInformational = evaluatePricingRisk({
+    warnings: [
+      "openai: rejected invalid or noisy model id \"gpt-4o@2024\"",
+      "litellm: skipped 120 entries without a provider separator",
+    ],
+    fetchErrors: [],
+    added: [],
+    modified: [],
+    priceDeltaAnomalies: [],
+  });
+  assert.equal(greenInformational.riskLevel, "green");
+  assert.equal(greenInformational.isSafeForAutoMerge, true);
+
   // Yellow light: warnings present
   const yellowWarn = evaluatePricingRisk({
     warnings: ["some minor warning"],
@@ -491,6 +512,51 @@ function baseData(): {
   });
   assert.equal(redFlood.riskLevel, "red");
   assert.equal(redFlood.isSafeForAutoMerge, false);
+
+  // Arbitration (decision #5): an agent-approved release wave neither
+  // triggers the flood red light nor the batch-added yellow light.
+  const approvedWave = evaluatePricingRisk({
+    warnings: ["test: flood risk: abnormally large batch (6 new models; threshold: 5)"],
+    fetchErrors: [],
+    added: ["test/m-1", "test/m-2", "test/m-3", "test/m-4", "test/m-5", "test/m-6"],
+    modified: [],
+    priceDeltaAnomalies: [],
+    approvedAdditions: {
+      approvedVendors: ["test"],
+      approvedIds: ["test/m-1", "test/m-2", "test/m-3", "test/m-4", "test/m-5", "test/m-6"],
+    },
+  });
+  assert.equal(approvedWave.riskLevel, "green");
+  assert.equal(approvedWave.isSafeForAutoMerge, true);
+
+  // Arbitration fail-safe: without a record the same shape stays red/yellow.
+  const unarbitratedWave = evaluatePricingRisk({
+    warnings: ["test: flood risk: abnormally large batch (6 new models; threshold: 5)"],
+    fetchErrors: [],
+    added: ["test/m-1", "test/m-2", "test/m-3", "test/m-4", "test/m-5", "test/m-6"],
+    modified: [],
+    priceDeltaAnomalies: [],
+  });
+  assert.equal(unarbitratedWave.riskLevel, "red");
+
+  // Arbitration: only the agent-approved delta is cleared; a second anomaly
+  // from another vendor still holds the publish.
+  const approvedDelta = evaluatePricingRisk({
+    warnings: [
+      "test/model-a: price delta on inputPerMillion exceeded 50% (10 -> 1, 90.0%)",
+      "other/model-b: price delta on outputPerMillion exceeded 50% (1 -> 9, 800.0%)",
+    ],
+    fetchErrors: [],
+    added: [],
+    modified: ["test/model-a", "other/model-b"],
+    priceDeltaAnomalies: [
+      { vendor: "test", id: "model-a", path: "inputPerMillion", prevVal: 10, nextVal: 1, ratio: 0.9, arbitrationKey: "test/model-a" },
+      { vendor: "other", id: "model-b", path: "outputPerMillion", prevVal: 1, nextVal: 9, ratio: 8.0, arbitrationKey: "other/model-b" },
+    ],
+    approvedAdditions: { approvedDeltaKeys: ["test/model-a"] },
+  });
+  assert.equal(approvedDelta.riskLevel, "yellow");
+  assert.ok(approvedDelta.reasons.some((r) => r.includes("1 field(s)")));
   console.log("gatekeeper risk evaluation tests passed");
 }
 
@@ -525,6 +591,41 @@ function baseData(): {
   const untouched = JSON.parse(readFileSync(dataCopy, "utf8"));
   assert.equal(untouched.catalogs.qwen.models["qwen3.8-max"].inputPerMillion, 99, "dry-run must not write");
   console.log("cli dry-run: modified detection works");
+}
+
+// --- google parser: AI Studio markdown pricing page (current shape) ---
+{
+  const parse = await loadParser("google");
+  const models = (await parse(
+    readFileSync(join(fixtureDir, "google-pricing-studio.md"), "utf8"),
+    { now: new Date(2026, 9, 27) },
+  )) as ScrapedModels;
+
+  // Only sections with the three-row standard table are emitted. The dual
+  // price ("$X through <date>. $Y starting <date>") resolves to the value
+  // active at `now` (before the switch date the "through" price wins).
+  assert.deepEqual(models["gemini-4-carbon"], {
+    currency: "USD",
+    inputPerMillion: 4,
+    cachedInputPerMillion: 0.2,
+    outputPerMillion: 20,
+  });
+  assert.equal(models["gemini-3.8-flash"].inputPerMillion, 0.75);
+  assert.equal(models["gemini-3.8-flash"].outputPerMillion, 3.75);
+  // Tool / agent addenda and image / TTS / live sections stay out.
+  assert.ok(!("pricing-for-tools" in models) && !("notes" in models));
+  assert.ok(!("gemini-3.8-flash-tts" in models));
+  assert.ok(Object.keys(models).length >= 10, `expected a full pricing catalog, got ${Object.keys(models).length}`);
+  console.log(`google studio pricing: ${Object.keys(models).length} models parsed`);
+
+  // The classic `{% id %}` + `{% table %}` noscript shape must keep working.
+  const legacy = (await parse(
+    readFileSync(join(fixtureDir, "google-pricing.html"), "utf8"),
+    { now: new Date(2026, 9, 27) },
+  )) as ScrapedModels;
+  assert.deepEqual(legacy["gemini-4-carbon"], models["gemini-4-carbon"]);
+  assert.ok(Object.keys(legacy).length >= 10);
+  console.log(`google classic pricing: ${Object.keys(legacy).length} models parsed`);
 }
 
 rmSync(tempDir, { recursive: true, force: true });

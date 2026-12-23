@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld("heimdall", {
   rendererReady: () => ipcRenderer.invoke("app:rendererReady"),
   setTheme: (theme) => ipcRenderer.invoke("app:setTheme", theme),
   getOsDark: async () => Boolean((await ipcRenderer.invoke("app:osDark")).osDark),
+  setUiScale: (uiScale) => ipcRenderer.invoke("app:setUiScale", uiScale),
+  getUiScale: () => ipcRenderer.invoke("app:getUiScale"),
   hideToTray: () => ipcRenderer.invoke("app:hideToTray"),
   cancelClose: () => ipcRenderer.invoke("app:cancelClose"),
   quitAndStop: () => ipcRenderer.invoke("app:quitAndStop"),
@@ -75,6 +77,11 @@ contextBridge.exposeInMainWorld("heimdall", {
     const listener = (_event, osDark) => callback(Boolean(osDark));
     ipcRenderer.on("app:osDark", listener);
     return () => ipcRenderer.removeListener("app:osDark", listener);
+  },
+  onUiScaleChange: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on("app:uiScaleChanged", listener);
+    return () => ipcRenderer.removeListener("app:uiScaleChanged", listener);
   },
   onNotificationsUpdated: (callback) => {
     const listener = (_event, payload) => callback(payload);

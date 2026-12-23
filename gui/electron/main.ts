@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, nativeTheme, shell, type IpcMainInvokeEvent, type OpenDialogOptions } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, nativeTheme, screen, shell, type IpcMainInvokeEvent, type OpenDialogOptions } from "electron";
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, renameSync, watch, type FSWatcher } from "node:fs";
 import fs from "node:fs/promises";
@@ -6,6 +6,13 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_CONFIG, normalizeConfig } from "../../src/shared/config.ts";
+import {
+  clampWindowBoundsToWorkArea,
+  normalizeUiScale,
+  resolveEffectiveUiScalePercent,
+  type UiScaleMode,
+  type UiScalePresetPercent,
+} from "../../src/shared/ui-scale.ts";
 import { getChatCompletionsUrl, getRouterBaseUrl } from "../../src/shared/router-urls.ts";
 import { loadModelInfoCache } from "../../src/shared/model-info-updater.ts";
 import { loadPricingCache } from "../../src/shared/pricing-updater.ts";
@@ -891,18 +898,89 @@ async function quitApplication(): Promise<void> {
   }
 }
 
+function getTitleBarHeightPx(): number {
+  return Math.max(32, Math.round(50 * (effectiveUiScalePercent / 100)));
+}
+
 function updateTitleBarOverlay() {
-  if (!mainWindow || mainWindow.isDestroyed() || process.platform === "darwin") return;
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const titleBarHeight = getTitleBarHeightPx();
+  if (process.platform === "darwin") {
+    const windowWithButtons = mainWindow as BrowserWindow & {
+      setWindowButtonPosition?: (position: { x: number; y: number }) => void;
+    };
+    if (typeof windowWithButtons.setWindowButtonPosition === "function") {
+      windowWithButtons.setWindowButtonPosition({
+        x: 18,
+        y: Math.max(10, Math.round((titleBarHeight - 14) / 2)),
+      });
+    }
+    return;
+  }
   const symbolColor = nativeTheme.shouldUseDarkColors ? "#94A3B8" : "#475569";
-  mainWindow.setTitleBarOverlay({ color: "#00000000", symbolColor, height: 50 });
+  mainWindow.setTitleBarOverlay({ color: "#00000000", symbolColor, height: titleBarHeight });
 }
 
 let shellTheme: "system" | "light" | "dark" = "system";
+let shellUiScale: UiScaleMode = "auto";
+let effectiveUiScalePercent: UiScalePresetPercent = 100;
+let uiScaleSyncTimer: ReturnType<typeof setTimeout> | null = null;
 
 function applyShellTheme(theme: "system" | "light" | "dark") {
   shellTheme = theme;
   nativeTheme.themeSource = theme;
   updateTitleBarOverlay();
+}
+
+function resolveInitialDisplay() {
+  try {
+    return screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  } catch {
+    return screen.getPrimaryDisplay();
+  }
+}
+
+function resolveWindowDisplay(window: BrowserWindow) {
+  try {
+    return screen.getDisplayMatching(window.getBounds());
+  } catch {
+    return resolveInitialDisplay();
+  }
+}
+
+function applyZoomFactorToWindow(window: BrowserWindow, percent: UiScalePresetPercent) {
+  if (window.isDestroyed() || window.webContents.isDestroyed()) return;
+  const factor = percent / 100;
+  if (Math.abs(window.webContents.getZoomFactor() - factor) > 0.001) {
+    window.webContents.setZoomFactor(factor);
+  }
+}
+
+function syncMainWindowUiScale({
+  notifyRenderer = false,
+  forceZoom = false,
+}: { notifyRenderer?: boolean; forceZoom?: boolean } = {}): UiScalePresetPercent {
+  const display = mainWindow && !mainWindow.isDestroyed()
+    ? resolveWindowDisplay(mainWindow)
+    : resolveInitialDisplay();
+  const nextPercent = resolveEffectiveUiScalePercent(shellUiScale, display.workAreaSize);
+  const changed = nextPercent !== effectiveUiScalePercent;
+  effectiveUiScalePercent = nextPercent;
+
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (changed || forceZoom) {
+      applyZoomFactorToWindow(mainWindow, nextPercent);
+      updateTitleBarOverlay();
+    }
+    if (notifyRenderer && changed && !mainWindow.webContents.isDestroyed()) {
+      mainWindow.webContents.send("app:uiScaleChanged", {
+        mode: shellUiScale,
+        effectivePercent: nextPercent,
+      });
+    }
+  }
+
+  return nextPercent;
 }
 
 function createWindow({ showWhenReady = true }: { showWhenReady?: boolean } = {}): BrowserWindow {
@@ -914,13 +992,19 @@ function createWindow({ showWhenReady = true }: { showWhenReady?: boolean } = {}
   }
 
   const isMac = process.platform === "darwin";
+  const initialDisplay = resolveInitialDisplay();
+  const initialBounds = clampWindowBoundsToWorkArea(initialDisplay.workArea);
+  effectiveUiScalePercent = resolveEffectiveUiScalePercent(shellUiScale, initialDisplay.workAreaSize);
+  const initialTitleBarHeight = getTitleBarHeightPx();
 
   mainWindow = new BrowserWindow({
     show: false,
-    width: 1240,
-    height: 820,
-    minWidth: 1040,
-    minHeight: 700,
+    x: initialBounds.x,
+    y: initialBounds.y,
+    width: initialBounds.width,
+    height: initialBounds.height,
+    minWidth: initialBounds.minWidth,
+    minHeight: initialBounds.minHeight,
     icon: createAppIcon() || undefined,
     backgroundColor: "#00000000",
     title: APP_DISPLAY_NAME,
@@ -929,7 +1013,10 @@ function createWindow({ showWhenReady = true }: { showWhenReady?: boolean } = {}
     titleBarStyle: "hidden",
     ...(isMac
       ? {
-          trafficLightPosition: { x: 18, y: 18 },
+          trafficLightPosition: {
+            x: 18,
+            y: Math.max(10, Math.round((initialTitleBarHeight - 14) / 2)),
+          },
           vibrancy: "under-window",
           visualEffectState: "active",
         }
@@ -938,8 +1025,8 @@ function createWindow({ showWhenReady = true }: { showWhenReady?: boolean } = {}
           titleBarOverlay: {
             color: "#00000000",
             symbolColor: nativeTheme.shouldUseDarkColors ? "#94A3B8" : "#475569",
-            // 与 .electron-shell .app-shell 的 50px 一体化顶部标题栏对齐
-            height: 50,
+            // 与 .electron-shell .app-shell 的 50px（按 zoomFactor 等比对齐）顶部标题栏对齐
+            height: initialTitleBarHeight,
           },
         }),
     webPreferences: {
@@ -954,6 +1041,36 @@ function createWindow({ showWhenReady = true }: { showWhenReady?: boolean } = {}
   if (showWhenReady) {
     windowsToShowOnReady.add(mainWindow);
   }
+
+  const createdWindow = mainWindow;
+  const scheduleAutoScaleSync = () => {
+    if (shellUiScale !== "auto") return;
+    if (uiScaleSyncTimer) {
+      clearTimeout(uiScaleSyncTimer);
+    }
+    uiScaleSyncTimer = setTimeout(() => {
+      uiScaleSyncTimer = null;
+      syncMainWindowUiScale({ notifyRenderer: true });
+    }, 120);
+  };
+  const onImmediateScaleCheck = () => {
+    if (shellUiScale !== "auto") return;
+    if (uiScaleSyncTimer) {
+      clearTimeout(uiScaleSyncTimer);
+      uiScaleSyncTimer = null;
+    }
+    syncMainWindowUiScale({ notifyRenderer: true });
+  };
+  const onDisplayChange = () => scheduleAutoScaleSync();
+
+  createdWindow.on("move", scheduleAutoScaleSync);
+  createdWindow.on("moved", onImmediateScaleCheck);
+  createdWindow.on("maximize", onImmediateScaleCheck);
+  createdWindow.on("unmaximize", onImmediateScaleCheck);
+  createdWindow.on("restore", onImmediateScaleCheck);
+  screen.on("display-metrics-changed", onDisplayChange);
+  screen.on("display-added", onDisplayChange);
+  screen.on("display-removed", onDisplayChange);
 
   const showFallback = showWhenReady ? setTimeout(() => {
     if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
@@ -972,27 +1089,44 @@ function createWindow({ showWhenReady = true }: { showWhenReady?: boolean } = {}
     if (showFallback) {
       clearTimeout(showFallback);
     }
-    windowsToShowOnReady.delete(mainWindow as BrowserWindow);
-    mainWindow = null;
+    if (uiScaleSyncTimer) {
+      clearTimeout(uiScaleSyncTimer);
+      uiScaleSyncTimer = null;
+    }
+    screen.removeListener("display-metrics-changed", onDisplayChange);
+    screen.removeListener("display-added", onDisplayChange);
+    screen.removeListener("display-removed", onDisplayChange);
+    windowsToShowOnReady.delete(createdWindow);
+    if (mainWindow === createdWindow) {
+      mainWindow = null;
+    }
   });
 
   mainWindow.webContents.on("will-navigate", (event) => {
     event.preventDefault();
   });
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  mainWindow.webContents.on("dom-ready", () => {
+    applyZoomFactorToWindow(createdWindow, effectiveUiScalePercent);
+  });
 
-  // 首帧主题注入：把可靠的 shellTheme 与系统深色状态传给渲染进程，
-  // 规避首启"跟随系统"时渲染进程 matchMedia 尚未同步 OS 偏好的竞态。
+  // 首帧主题与缩放注入：把可靠的 shellTheme / osDark / uiScale 传给渲染进程，
+  // 规避首启竞态与首次缩放跳变。
   const osDark = String(nativeTheme.shouldUseDarkColors);
+  const uiScaleParam = shellUiScale;
+  const effectiveScaleParam = String(effectiveUiScalePercent);
+  applyZoomFactorToWindow(mainWindow, effectiveUiScalePercent);
   const rendererUrl = process.env.ELECTRON_RENDERER_URL;
   if (rendererUrl) {
     const url = new URL(validateRendererUrl(rendererUrl));
     url.searchParams.set("theme", shellTheme);
     url.searchParams.set("osDark", osDark);
+    url.searchParams.set("uiScale", uiScaleParam);
+    url.searchParams.set("effectiveScale", effectiveScaleParam);
     mainWindow.loadURL(url.toString());
   } else {
     mainWindow.loadFile(join(__dirname, "..", "dist", "index.html"), {
-      query: { theme: shellTheme, osDark },
+      query: { theme: shellTheme, osDark, uiScale: uiScaleParam, effectiveScale: effectiveScaleParam },
     });
   }
 
@@ -1096,6 +1230,15 @@ registerIpcHandler("app:setTheme", (_event, theme) => {
 registerIpcHandler("app:osDark", () => {
   return { osDark: nativeTheme.shouldUseDarkColors };
 });
+registerIpcHandler("app:setUiScale", (_event, uiScale) => {
+  shellUiScale = normalizeUiScale(uiScale);
+  const effectivePercent = syncMainWindowUiScale({ notifyRenderer: false, forceZoom: true });
+  return { ok: true, effectivePercent };
+});
+registerIpcHandler("app:getUiScale", () => {
+  const effectivePercent = syncMainWindowUiScale({ notifyRenderer: false });
+  return { mode: shellUiScale, effectivePercent };
+});
 registerIpcHandler("app:hideToTray", () => {
   closePromptActive = false;
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -1187,6 +1330,7 @@ if (!hasSingleInstanceLock) {
       const { config } = await loadConfig();
       applyPackagedLoginStartup(config.app.startAtLogin);
       applyShellTheme(config.app.theme);
+      shellUiScale = normalizeUiScale(config.app.uiScale);
     } catch (error) {
       trayController.showNotification("Heimdall", `Failed to load startup settings: ${(error as Error).message || String(error)}`);
     }

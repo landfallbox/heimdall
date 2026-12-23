@@ -9,6 +9,11 @@ import {
   mergeModelInfo,
   NOISE_WORDS,
 } from "../scripts/model-info-refresh/lib.mjs";
+import {
+  collectLiteLLM,
+  collectOpenRouter,
+  fetchAggregateSources,
+} from "../scripts/model-info-refresh/aggregate-sources.mjs";
 import * as anthropic from "../scripts/model-info-refresh/parsers/anthropic.mjs";
 import * as deepseek from "../scripts/model-info-refresh/parsers/deepseek.mjs";
 import * as glm from "../scripts/model-info-refresh/parsers/glm.mjs";
@@ -194,6 +199,101 @@ type ScrapedModels = Record<string, ScrapedModel>;
   assert.equal(Object.keys(degraded).length, 3);
   assert.equal("supportsReasoningEffort" in degraded["gemini-4-carbon"], false);
   assert.match(degradedWarnings.join("\n"), /thinking page/);
+}
+
+// --- google parser: AI Studio markdown list (current page shape) ---
+{
+  // The list arrives as the <noscript> markdown payload (browser fetch); the
+  // raw markdown response takes the same code path through parse().
+  // Slugs without a captured detail page get a minimal stub (title + model
+  // code) so their presence can be asserted.
+  const stubTitles: Record<string, string> = {
+    "gemini-nano-banana-3": "Nano Banana 3",
+    "gemini-embedding-2": "Gemini Embedding 2",
+  };
+  const parseStudio = async (listFixture: string) => {
+    const warnings: string[] = [];
+    const models = (await google.parse(fixture(listFixture), {
+      fetchText: async (url: string) => {
+        if (url.endsWith("/thinking.md")) return fixture("google-thinking.md");
+        if (url.endsWith("/gemini-4-carbon")) {
+          return fixture("google-gemini-4-carbon-studio.html");
+        }
+        const slug = url.split("/").pop() as string;
+        const title = stubTitles[slug];
+        return title
+          ? `<noscript><pre># ${title}\n\n<table><tr><th>Model code</th><th>\`${slug}\`</th></tr></table></pre></noscript>`
+          : "";
+      },
+      warn: (message: string) => warnings.push(message),
+    })) as ScrapedModels;
+    return { models, warnings };
+  };
+
+  const { models, warnings } = await parseStudio("google-list-studio-shell.html");
+  const raw = await parseStudio("google-list-studio.md");
+  assert.deepEqual(Object.keys(raw.models).sort(), Object.keys(models).sort());
+  assert.equal(warnings.length, 0);
+
+  // Shut-down entries are skipped; current models are kept.
+  assert.ok(!("gemini-2.0-flash" in models), "shut-down model must be skipped");
+  assert.ok(!("lyria-realtime-exp" in models), "shut-down model must be skipped");
+  assert.ok("gemini-3.8-flash" in models);
+  // Stubbed detail pages contribute their entry (title + model code).
+  assert.equal(models["gemini-nano-banana-3"].displayName, "Nano Banana 3");
+  assert.equal(models["gemini-embedding-2"].displayName, "Gemini Embedding 2");
+
+  // Detail pages override the list-page card data and add capabilities,
+  // display names, and effort levels.
+  assert.equal(models["gemini-4-carbon"].contextWindow, 1048576);
+  assert.equal(models["gemini-4-carbon"].maxOutputTokens, 65536);
+  assert.deepEqual(models["gemini-4-carbon"].capabilities, {
+    vision: true,
+    toolCalling: true,
+    thinking: true,
+  });
+  assert.equal(models["gemini-4-carbon"].displayName, "Gemini Carbon");
+  assert.deepEqual(models["gemini-4-carbon"].supportsReasoningEffort, ["low", "medium", "high"]);
+
+  // A model without a reachable detail page carries no invented title.
+  assert.equal(models["gemini-3.8-flash"].displayName, undefined);
+
+  // Degraded run: every fetch fails — the bullet cards alone must still
+  // yield limits, modalities, and display names for the six card models.
+  const cardOnly = (await google.parse(fixture("google-list-studio.md"), {
+    fetchText: async () => {
+      throw new Error("network down");
+    },
+    warn: () => {},
+  })) as ScrapedModels;
+  assert.equal(cardOnly["gemini-4-carbon"].contextWindow, 1048576);
+  assert.equal(cardOnly["gemini-4-carbon"].maxOutputTokens, 65536);
+  assert.equal(cardOnly["gemini-4-carbon"].displayName, "Gemini Carbon");
+  assert.deepEqual(cardOnly["gemini-4-carbon"].capabilities, { vision: true, toolCalling: true });
+}
+
+// --- google parser: rendered AI Studio card layout (post-migration page) ---
+{
+  const cardText = [
+    "Gemini Carbon",
+    "Our strongest reasoning model for complex software engineering.",
+    "Model code",
+    "gemini-4-carbon",
+    "Context",
+    "1M tokens",
+    "Max output",
+    "64K / 1M tokens",
+    "Modalities",
+    "Text, Image, Audio, Video, Documents (PDF, Office, OpenDocument)",
+    "Try in AI Studio",
+    "arrow_forward",
+  ].join("\n");
+  const models = google.parseCardText(cardText) as ScrapedModels;
+  assert.deepEqual(Object.keys(models), ["gemini-4-carbon"]);
+  assert.equal(models["gemini-4-carbon"].displayName, "Gemini Carbon");
+  assert.equal(models["gemini-4-carbon"].contextWindow, 1048576);
+  assert.equal(models["gemini-4-carbon"].maxOutputTokens, 65536);
+  assert.deepEqual(models["gemini-4-carbon"].capabilities, { vision: true, toolCalling: true });
 }
 
 // --- kimi parser (models + models-overview effort page, fixture-backed fetch) ---
@@ -521,6 +621,32 @@ type ScrapedModels = Record<string, ScrapedModel>;
   assert.deepEqual(effortFill.data.models["claude-manual"].supportsReasoningEffort, ["high"]);
   assert.deepEqual(effortFill.modified, ["claude-empty"]);
 
+  // displayName is fill-if-empty: scraped sources backfill missing names,
+  // an existing (manual) name always wins.
+  const nameFill = mergeModelInfo(
+    {
+      schemaVersion: 1,
+      updatedAt: "2026-01-01",
+      models: {
+        "claude-noname": { contextWindow: 200000 },
+        "claude-named": { displayName: "Claude 3.5 Sonnet", contextWindow: 200000 },
+      },
+    },
+    [
+      {
+        vendor: "anthropic",
+        baselineIds: ["claude-noname", "claude-named"],
+        models: {
+          "claude-noname": { displayName: "Claude 3.5 Sonnet", contextWindow: 200000 },
+          "claude-named": { displayName: "Something Else", contextWindow: 200000 },
+        },
+      },
+    ],
+  );
+  assert.equal(nameFill.data.models["claude-noname"].displayName, "Claude 3.5 Sonnet");
+  assert.equal(nameFill.data.models["claude-named"].displayName, "Claude 3.5 Sonnet");
+  assert.deepEqual(nameFill.modified, ["claude-noname"]);
+
   // Circuit breaker: zero parsed models -> vendor skipped, nothing merged.
   const zero = mergeModelInfo(existing, [{ vendor: "anthropic", baselineIds: ["claude-3-5-sonnet"], models: {} }]);
   assert.equal(zero.added.length, 0);
@@ -744,6 +870,21 @@ type ScrapedModels = Record<string, ScrapedModel>;
   assert.equal(green.riskLevel, "green");
   assert.equal(green.isSafeForAutoMerge, true);
 
+  // Green light: information-class warnings alone do not hold auto-publish
+  // (retired models absent from pages, noisy ids filtered, registry noise).
+  const greenInformational = evaluateModelInfoRisk({
+    warnings: [
+      "anthropic: keeping retired models: claude-3-haiku",
+      "openai: rejected invalid or noisy model id \"gpt-4o@2024\"",
+      "litellm: skipped 120 entries without a provider separator",
+    ],
+    fetchErrors: [],
+    added: [],
+    modified: [],
+  });
+  assert.equal(greenInformational.riskLevel, "green");
+  assert.equal(greenInformational.isSafeForAutoMerge, true);
+
   // Yellow light: warnings present
   const yellowWarn = evaluateModelInfoRisk({
     warnings: ["minor warning"],
@@ -794,6 +935,117 @@ type ScrapedModels = Record<string, ScrapedModel>;
   });
   assert.equal(redSkip.riskLevel, "red");
   assert.equal(redSkip.isSafeForAutoMerge, false);
+
+  // Arbitration (decision #5): batch additions the agent confirmed as a real
+  // release wave neither trip the >3 threshold nor the flood warning hold.
+  const approvedWave = evaluateModelInfoRisk({
+    warnings: ["anthropic: flood risk: abnormally large batch (5 new models; threshold: 5)"],
+    fetchErrors: [],
+    added: ["a-1", "a-2", "a-3", "a-4", "a-5"],
+    modified: [],
+    approvedAdditions: {
+      approvedVendors: ["anthropic"],
+      approvedIds: ["a-1", "a-2", "a-3", "a-4", "a-5"],
+    },
+  });
+  assert.equal(approvedWave.riskLevel, "green");
+  assert.equal(approvedWave.isSafeForAutoMerge, true);
+
+  // Only approved ids are subtracted: a mixed wave (some suspicious) still
+  // holds when the unapproved remainder exceeds the threshold.
+  const mixedWave = evaluateModelInfoRisk({
+    warnings: [],
+    fetchErrors: [],
+    added: ["a-1", "a-2", "a-3", "a-4", "b-1", "b-2"],
+    modified: [],
+    approvedAdditions: { approvedVendors: ["anthropic"], approvedIds: ["a-1", "a-2"] },
+  });
+  assert.equal(mixedWave.riskLevel, "yellow");
+  assert.ok(mixedWave.reasons.some((r) => r.includes("4 models added") && r.includes("2 arbitrated")));
+  console.log("gatekeeper risk evaluation tests passed");
+}
+
+// --- aggregate registries (OpenRouter + LiteLLM enrichment) ---
+{
+  const warnings: string[] = [];
+  const buckets = new Map<string, Map<string, Record<string, unknown>>>();
+  collectOpenRouter(
+    {
+      data: [
+        {
+          id: "anthropic/claude-opus-4.6:online",
+          name: "Claude Opus 4.6",
+          context_length: 200000,
+          top_provider: { max_completion_tokens: 64000 },
+          architecture: { input_modalities: ["text", "image"] },
+          supported_parameters: ["tools", "reasoning"],
+        },
+        { id: "not-a-vendor-model", name: "broken entry" },
+      ],
+    },
+    buckets,
+    (message: string) => warnings.push(message),
+  );
+  const anthropic = buckets.get("anthropic");
+  assert.ok(anthropic);
+  assert.deepEqual([...anthropic.keys()], ["claude-opus-4-6"]);
+  const opus = anthropic?.get("claude-opus-4-6");
+  assert.equal(opus?.displayName, "Claude Opus 4.6");
+  assert.equal(opus?.contextWindow, 200000);
+  assert.equal(opus?.maxOutputTokens, 64000);
+  assert.deepEqual(opus?.capabilities, { vision: true, toolCalling: true, thinking: true });
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /skipped 1 entries/);
+}
+
+{
+  const warnings: string[] = [];
+  const buckets = new Map<string, Map<string, Record<string, unknown>>>();
+  collectLiteLLM(
+    {
+      "anthropic.claude-sonnet-4-v1:0": {
+        mode: "chat",
+        max_input_tokens: 1048576,
+        max_output_tokens: 16384,
+        supports_vision: true,
+        supports_function_calling: true,
+        supports_reasoning: true,
+      },
+      "together/some-hosted-model": { mode: "chat", max_input_tokens: 1000 },
+      "gpt-4o": { mode: "chat", max_input_tokens: 128000 },
+    },
+    buckets,
+    (message: string) => warnings.push(message),
+  );
+  const anthropic = buckets.get("anthropic");
+  assert.deepEqual([...(anthropic?.keys() ?? [])], ["claude-sonnet-4"]);
+  const sonnet = anthropic?.get("claude-sonnet-4");
+  assert.equal(sonnet?.contextWindow, 1048576);
+  assert.equal(sonnet?.maxOutputTokens, 16384);
+  assert.deepEqual(sonnet?.capabilities, { vision: true, toolCalling: true, thinking: true });
+  assert.equal(buckets.has("together"), false);
+  // Bare ids without a provider separator are skipped.
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /skipped 1 entries/);
+}
+
+{
+  // fetchAggregateSources degrades to warnings when a registry is down and
+  // only enriches models already present in the baseline.
+  const existing = { models: { "claude-opus-4-6": { displayName: "Claude Opus 4.6" } } };
+  const result = await fetchAggregateSources({
+    fetchText: async (url) =>
+      url.includes("openrouter")
+        ? JSON.stringify({ data: [{ id: "anthropic/claude-opus-4-6", name: "Claude Opus 4.6", context_length: 200000 }] })
+        : JSON.stringify({ "customvendor.new-thing": { mode: "chat", max_input_tokens: 1000 } }),
+    existing,
+    warn: () => {},
+  });
+  const anthropic = result.vendorScrapes.find((s) => s.vendor === "anthropic");
+  assert.ok(anthropic);
+  assert.deepEqual(Object.keys(anthropic.models), ["claude-opus-4-6"]);
+  // Unknown vendor's new model is dropped (enrichment-only policy).
+  assert.equal(result.vendorScrapes.find((s) => s.vendor === "customvendor"), undefined);
 }
 
 // --- CLI dry run against fixtures (no network, no writes) ---
