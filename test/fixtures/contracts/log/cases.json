@@ -1,0 +1,40 @@
+{
+  "cases": [
+    {
+      "level": "info",
+      "event": "usage_recorded",
+      "data": {
+        "requestId": "r1",
+        "token": "secret",
+        "nested": {
+          "apiKey": "k",
+          "ok": 1
+        }
+      },
+      "expected": {
+        "level": "info",
+        "event": "usage_recorded",
+        "requestId": "r1",
+        "token": "[redacted]",
+        "nested": {
+          "apiKey": "[redacted]",
+          "ok": 1
+        }
+      }
+    },
+    {
+      "level": "warn",
+      "event": "pricing_remote_failed",
+      "data": {
+        "error": "boom",
+        "authorization": "Bearer x"
+      },
+      "expected": {
+        "level": "warn",
+        "event": "pricing_remote_failed",
+        "error": "boom",
+        "authorization": "[redacted]"
+      }
+    }
+  ]
+}

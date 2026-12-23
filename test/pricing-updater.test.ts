@@ -5,27 +5,28 @@ import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import { BUILTIN_PRICING_DATA } from "../src/pricing-data.ts";
-import { closeProxyAgent } from "../src/proxy.ts";
+import { BUILTIN_PRICING_DATA } from "../src/shared/shared-data.ts";
+import { closeProxyAgent } from "../src/shared/proxy.ts";
 import {
   applyRemotePricing,
   getCatalogPriceView,
   getPricingCatalogSummary,
   type RemotePricingData,
-} from "../src/usage.ts";
+} from "../src/shared/usage.ts";
 import {
   PRICING_CACHE_FILENAME,
   PRICING_REMOTE_URL,
   fetchRemotePricing,
   loadPricingCache,
   parseRemotePricing,
-  refreshPricing,
   resolvePricingRemoteUrl,
   savePricingCache,
-  startPricingRefresh,
-} from "../src/pricing-updater.ts";
+} from "../src/shared/pricing-updater.ts";
 
 const tempDir = mkdtempSync(join(tmpdir(), "heimdall-pricing-test-"));
+// Local mock servers must stay reachable even when the host has a system proxy.
+const savedNoProxyEnv = process.env.NO_PROXY;
+process.env.NO_PROXY = "127.0.0.1,localhost";
 
 function remoteData(updatedAt: string): RemotePricingData {
   return {
@@ -177,54 +178,23 @@ try {
   assert.equal(loadPricingCache(cacheDir), null);
   savePricingCache(cacheDir, remoteData("2026-11-01"));
 
-  // --- refreshPricing against a mock server ---
+  // --- fetchRemotePricing against a mock server ---
   const { server: newerServer, url: newerUrl } = await createMockPricingServer(remoteData("2026-12-01"));
   try {
-    const refreshed = await refreshPricing({ dataDir: cacheDir, url: newerUrl });
-    if (refreshed.status !== "updated") {
-      throw new Error(`expected updated status, got ${refreshed.status}`);
-    }
-    assert.equal(refreshed.updatedAt, "2026-12-01");
-    assert.ok(refreshed.models >= 3);
-    assert.equal(loadPricingCache(cacheDir)!.updatedAt, "2026-12-01");
-
-    const unchanged = await refreshPricing({ dataDir: cacheDir, url: newerUrl });
-    assert.equal(unchanged.status, "unchanged");
+    const fetched = await fetchRemotePricing(newerUrl);
+    assert.equal(fetched.updatedAt, "2026-12-01");
+    assert.ok(Object.keys(fetched.catalogs).length >= 3);
   } finally {
     newerServer.close();
   }
 
-  const { server: staleServer, url: staleUrl } = await createMockPricingServer(remoteData("2026-10-01"));
-  try {
-    const stale = await refreshPricing({ dataDir: cacheDir, url: staleUrl });
-    assert.equal(stale.status, "unchanged");
-    assert.equal(loadPricingCache(cacheDir)!.updatedAt, "2026-12-01");
-  } finally {
-    staleServer.close();
-  }
-
   const { server: errorServer, url: errorUrl } = await createMockPricingServer({ broken: true }, { status: 500 });
   try {
-    const failed = await refreshPricing({ dataDir: cacheDir, url: errorUrl });
-    if (failed.status !== "failed") {
-      throw new Error(`expected failed status, got ${failed.status}`);
-    }
-    assert.match(failed.error, /status 500/);
-    assert.equal(loadPricingCache(cacheDir)!.updatedAt, "2026-12-01");
+    await assert.rejects(() => fetchRemotePricing(errorUrl), /status 500/);
   } finally {
     errorServer.close();
   }
 
-  const downServer = http.createServer(() => {});
-  downServer.listen(0, "127.0.0.1");
-  await once(downServer, "listening");
-  const downUrl = `http://127.0.0.1:${(downServer.address() as import("net").AddressInfo).port}/pricing.json`;
-  downServer.close();
-  const refused = await refreshPricing({ dataDir: cacheDir, url: downUrl });
-  assert.equal(refused.status, "failed");
-  assert.equal(loadPricingCache(cacheDir)!.updatedAt, "2026-12-01");
-
-  // --- fetchRemotePricing timeout ---
   const { server: hangServer, url: hangUrl } = await createMockPricingServer(null, { hang: true });
   try {
     await assert.rejects(() => fetchRemotePricing(hangUrl, 100), /aborted|abort|timeout/i);
@@ -237,14 +207,6 @@ try {
   process.env.HEIMDALL_PRICING_URL = "http://127.0.0.1:9/custom.json";
   assert.equal(resolvePricingRemoteUrl(), "http://127.0.0.1:9/custom.json");
   delete process.env.HEIMDALL_PRICING_URL;
-
-  // --- placeholder Gist URL skips fetch cleanly ---
-  const placeholderSkipped = await refreshPricing({
-    dataDir: cacheDir,
-    url: "https://gist.githubusercontent.com/landfallbox/REPLACE_WITH_PRICING_GIST_ID/raw/pricing.json",
-  });
-  assert.equal(placeholderSkipped.status, "unchanged");
-  assert.equal(placeholderSkipped.updatedAt, "2026-12-01");
 
   // --- fetchRemotePricing routes through HTTP_PROXY ---
   const proxyHits: string[] = [];
@@ -284,20 +246,10 @@ try {
     forwardProxy.close();
     proxiedTarget.close();
   }
-
-  // --- startPricingRefresh applies cache and refreshes immediately ---
-  const refreshDir = join(tempDir, "refresh");
-  const { server: refreshServer, url: refreshUrl } = await createMockPricingServer(remoteData("2026-12-02"));
-  try {
-    const stop = startPricingRefresh({ dataDir: refreshDir, url: refreshUrl, intervalMs: 60_000 });
-    await waitFor(() => existsSync(join(refreshDir, PRICING_CACHE_FILENAME)), "expected pricing cache to be written");
-    assert.equal(loadPricingCache(refreshDir)!.updatedAt, "2026-12-02");
-    stop();
-  } finally {
-    refreshServer.close();
-  }
 } finally {
   rmSync(tempDir, { recursive: true, force: true });
+  if (savedNoProxyEnv === undefined) delete process.env.NO_PROXY;
+  else process.env.NO_PROXY = savedNoProxyEnv;
 }
 
 console.log("pricing-updater tests passed");

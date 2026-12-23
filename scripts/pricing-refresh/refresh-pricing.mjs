@@ -30,7 +30,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { PRICING_GIST_FILENAME, PRICING_GIST_ID, isPlaceholderGistValue } from "../../src/remote-sources.ts";
+import { PRICING_GIST_FILENAME, PRICING_GIST_ID, isPlaceholderGistValue } from "../../src/shared/remote-sources.ts";
 import { fetchGistFile, updateGistFile } from "../gist-client.mjs";
 import {
   evaluatePricingRisk,
@@ -306,9 +306,6 @@ async function main() {
 
   if (args.dryRun) {
     console.log("dry-run: would update " + (useGistSource ? `Gist ${gistId}/${args.gistFile}` : path.relative(ROOT, dataFile)));
-    if (!useGistSource) {
-      console.log("dry-run: would regenerate src/pricing-data.ts");
-    }
     await writeAlerts();
     if (allRequestedFailed) process.exit(1);
     return;
@@ -338,12 +335,7 @@ async function main() {
   }
 
   await writeTextFile(dataFile, serialized);
-  if (!args.dataFile) {
-    execFileSync(process.execPath, [GENERATOR], { cwd: ROOT, stdio: "inherit" });
-    console.log(`updated ${path.relative(ROOT, dataFile)} and regenerated src/pricing-data.ts`);
-  } else {
-    console.log(`updated ${dataFile} (custom data file; src/pricing-data.ts not regenerated)`);
-  }
+    console.log(`updated ${path.relative(ROOT, dataFile)}`);
 
   await writeAlerts();
   if (allRequestedFailed) process.exit(1);

@@ -3,8 +3,9 @@ import fs from "node:fs/promises";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createUsageStore, readUsageSummary } from "../src/usage-store.ts";
-import { estimateUsageCost, getCatalogPriceView, getPricingCatalogSummary, isPricingCatalogKey, normalizeUsage, resolveModelPricing } from "../src/usage.ts";
+import { readUsageSummary, usageFileForEvent } from "../src/shared/usage-store.ts";
+import { normalizeUsageEvent } from "../src/shared/usage.ts";
+import { estimateUsageCost, getCatalogPriceView, getPricingCatalogSummary, isPricingCatalogKey, normalizeUsage, resolveModelPricing } from "../src/shared/usage.ts";
 
 const chatUsage = normalizeUsage({
   usage: {
@@ -249,7 +250,9 @@ assert.equal(getPricingCatalogSummary().length, 11);
 
 const tempDirectory = mkdtempSync(join(tmpdir(), "local-router-usage-test-"));
 try {
-  const store = createUsageStore(tempDirectory);
+  // Usage files are written by the Rust router; the TS side only normalizes
+    // for comparison and reads summaries back.
+    await fs.mkdir(join(tempDirectory, "usage"), { recursive: true });
   const records = [
     { time: new Date(2026, 7, 15, 8), vendor: "vendor-a", model: "gpt-5-mini", usage: chatUsage, cost: estimateUsageCost(chatUsage, defaultPricing) },
     { time: new Date(2026, 7, 15, 9), vendor: "vendor-a", model: "unknown", usage: null, cost: null, stream: true },
@@ -257,9 +260,11 @@ try {
     { time: new Date(2026, 7, 2, 8), vendor: "vendor-a", model: "gpt-5-mini", usage: { inputTokens: 300, outputTokens: 100, totalTokens: 400 }, cost: { amount: 0.4, currency: "USD" } },
     { time: new Date(2026, 6, 20, 8), vendor: "vendor-a", model: "gpt-5-mini", usage: { inputTokens: 400, outputTokens: 100, totalTokens: 500 }, cost: { amount: 0.5, currency: "USD" } },
   ];
-  await Promise.all(records.map((record, index) => store.record({ requestId: `request-${index}`, ...record })));
-  await store.close();
-  await fs.appendFile(join(store.directory, "2026-08.jsonl"), "not-json\n", "utf8");
+    for (const [index, record] of records.entries()) {
+      const entry = normalizeUsageEvent({ requestId: `request-${index}`, ...record });
+      await fs.appendFile(usageFileForEvent(tempDirectory, entry.time), `${JSON.stringify(entry)}\n`, "utf8");
+    }
+    await fs.appendFile(join(tempDirectory, "usage", "2026-08.jsonl"), "not-json\n", "utf8");
 
   const summary = await readUsageSummary(tempDirectory, { now: new Date(2026, 7, 15, 12) });
   assert.equal(summary.ignoredLines, 1);

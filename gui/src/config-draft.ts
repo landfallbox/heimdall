@@ -1,4 +1,4 @@
-import { normalizeUiScale, type UiScaleMode } from "../../src/ui-scale.ts";
+import { normalizeUiScale, type UiScaleMode } from "../../src/shared/ui-scale.ts";
 
 export type CloseBehavior = "tray" | "exit" | "ask";
 export type ThemeMode = "system" | "light" | "dark";

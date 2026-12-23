@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-01T00:00:00.000Z",
+  "models": {
+    "gpt-4o": {
+      "displayName": "GPT-4o",
+      "contextWindow": 128000,
+      "maxOutputTokens": 8192,
+      "capabilities": {
+        "toolCalling": true,
+        "vision": true,
+        "thinking": false
+      },
+      "supportsReasoningEffort": [
+        "high",
+        "none"
+      ],
+      "retired": false
+    }
+  }
+}

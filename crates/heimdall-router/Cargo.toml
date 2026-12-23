@@ -1,0 +1,25 @@
+[package]
+name = "heimdall-router"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "heimdall-router"
+path = "src/main.rs"
+
+[dependencies]
+heimdall-core = { path = "../heimdall-core" }
+serde.workspace = true
+serde_json.workspace = true
+url.workspace = true
+chrono.workspace = true
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "sync", "io-util", "io-std", "fs"] }
+reqwest = { version = "0.12", features = ["stream", "json", "gzip", "brotli", "deflate"] }
+uuid = { version = "1", features = ["v4"] }
+futures-util = "0.3"
+bytes = "1"
+http = "1"
+http-body-util = "0.1"
+tokio-stream = "0.1"

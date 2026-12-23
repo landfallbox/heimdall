@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-01T00:00:00.000Z",
+  "models": {
+    "bad!": {
+      "displayName": "Bad",
+      "contextWindow": 100,
+      "unknownField": true,
+      "capabilities": {
+        "extra": true
+      }
+    }
+  }
+}

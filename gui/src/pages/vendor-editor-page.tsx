@@ -46,14 +46,14 @@ import {
   getVendorModels,
 } from "../config-draft.ts";
 import { getDesktopApi } from "../desktop-api.ts";
-import { getModelInfo } from "../../../src/model-info.ts";
+import { getModelInfo } from "../../../src/shared/model-info.ts";
 import {
   getCatalogPriceView,
   isPeakHour,
   isPricingCatalogKey,
   PRICING_CATALOG_KEYS,
   PRICING_CATALOG_LABELS,
-} from "../../../src/usage.ts";
+} from "../../../src/shared/usage.ts";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Checkbox } from "../components/ui/checkbox.tsx";

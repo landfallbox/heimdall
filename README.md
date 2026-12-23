@@ -55,9 +55,9 @@ In the GUI, set:
 
 Each vendor can support multiple models. Requests are routed only to vendors that list the requested model id, and the same model id is sent to the selected upstream provider.
 
-The Usage page reports daily, weekly, and monthly input/output token totals, a 30-day trend, and current-month vendor/model breakdowns. Known model ids use the standard API prices published by each provider; the bundled catalogs (OpenAI, DeepSeek, Anthropic, Google Gemini, Kimi, GLM, Xiaomi MiMo) are generated from `data/pricing.json` into `src/pricing-data.ts` and record their source URL and update date there. DeepSeek moved to peak/off-peak billing on 2026-08-16, so DeepSeek estimates pick the peak or off-peak rate card from the request's UTC hour (peak hours 01:00-04:00 and 06:00-10:00 UTC). Select `Custom` in Vendor Settings to override prices or price models outside the built-in catalogs. Each event stores its price snapshot so later configuration changes do not rewrite historical estimates.
+The Usage page reports daily, weekly, and monthly input/output token totals, a 30-day trend, and current-month vendor/model breakdowns. Known model ids use the standard API prices published by each provider; the bundled catalogs (OpenAI, DeepSeek, Anthropic, Google Gemini, Kimi, GLM, Xiaomi MiMo) come from the shared `data/pricing.json` (loaded by `src/shared/shared-data.ts` in TypeScript and embedded in the Rust binaries) and record their source URL and update date there. DeepSeek moved to peak/off-peak billing on 2026-08-16, so DeepSeek estimates pick the peak or off-peak rate card from the request's UTC hour (peak hours 01:00-04:00 and 06:00-10:00 UTC). Select `Custom` in Vendor Settings to override prices or price models outside the built-in catalogs. Each event stores its price snapshot so later configuration changes do not rewrite historical estimates.
 
-Catalogs can be updated without shipping a new app release. Live updates for model pricing, model metadata, and remote announcements are hosted on GitHub Gist (configured in `src/remote-sources.ts`), while `data/pricing.json` and `data/model-info.json` hold the bundled offline fallbacks compiled into `src/pricing-data.ts` and `src/model-info-data.ts`. The Router fetches pricing and model metadata via the shared proxy-aware HTTP client (`src/proxy.ts`, override with `HEIMDALL_PRICING_URL` / `HEIMDALL_MODEL_INFO_URL`), caches them next to `config.json`, and re-checks every 24 hours; when a fetch fails, the last cache and bundled tables keep working. Remote announcements (`HEIMDALL_NOTIFICATIONS_URL`) are fetched by the Electron main process (`gui/electron/notifications.ts`) and displayed as an in-app modal dialog when the window is open. To refresh the bundled fallback tables from Gist before a release, run `npm run pricing:generate -- --from-gist` and `npm run modelinfo:generate -- --from-gist`. The GUI shows the effective catalog source on the Application page.
+Catalogs can be updated without shipping a new app release. Live updates for model pricing, model metadata, and remote announcements are hosted on GitHub Gist (configured in `src/shared/remote-sources.ts`), while `data/pricing.json` and `data/model-info.json` hold the bundled offline fallbacks shared by TypeScript and the Rust router. The Rust router fetches pricing and model metadata through its proxy-aware HTTP client (`crates/heimdall-core/src/proxy.rs`, override with `HEIMDALL_PRICING_URL` / `HEIMDALL_MODEL_INFO_URL`), caches them next to `config.json`, and re-checks every 24 hours; when a fetch fails, the last cache and bundled tables keep working. Remote announcements (`HEIMDALL_NOTIFICATIONS_URL`) are fetched by the Electron main process (`gui/electron/notifications.ts`) and displayed as an in-app modal dialog when the window is open. To refresh the bundled fallback tables from Gist before a release, run `npm run pricing:generate -- --from-gist` and `npm run modelinfo:generate -- --from-gist`. The GUI shows the effective catalog source on the Application page.
 
 Keep `config.json` private. It is ignored by git and may contain API keys. The desktop app manages the Router process and performs health checks internally.
 
@@ -133,27 +133,22 @@ The target file follows VS Code's per-platform user settings directory (`%APPDAT
 
 ## Development
 
-The main runtime boundaries are:
+The app is split into a Rust core (router, native helper, installer) and a TypeScript desktop/renderer layer:
 
-- `src/server.ts`: HTTP routing, upstream failover, and stream ownership.
-- `src/vendor-circuit-breaker.ts`: per-vendor, per-model passive failure tracking and half-open recovery.
-- `src/runtime-config.ts`: file and environment configuration for the Router process.
-- `src/logger.ts`: structured logging and recursive secret redaction.
-- `src/usage.ts`: usage normalization, provider catalog wiring (OpenAI, DeepSeek peak/off-peak, Anthropic, Google, Kimi, GLM, MiMo), and custom token pricing.
-- `src/proxy.ts`: proxy resolution (env vars and Windows WinINET fallback) and `undici` `fetchWithProxy`.
-- `src/remote-sources.ts`: GitHub Gist source configuration and shared JSON fetch/atomic-cache helpers.
-- `data/pricing.json` / `src/pricing-data.ts`: bundled offline fallback model pricing (`npm run pricing:generate`, `--from-gist` to sync from Gist).
-- `src/pricing-updater.ts`: remote pricing fetch from Gist, `pricing-cache.json` persistence, and the 24-hour refresh loop.
-- `src/notifications-schema.ts` / `gui/electron/notifications.ts`: Gist-hosted remote notification schema, version/platform/window filtering, `notifications-state.json` persistence, and in-app modal feed.
-- `src/usage-store.ts`: monthly JSONL persistence and local-calendar aggregation.
-- `gui/electron/main.ts`: Electron lifecycle, tray, IPC registration, and orchestration.
+- `crates/heimdall-router`: the local OpenAI-compatible HTTP proxy as a standalone Rust binary — routing, protocol conversion, streaming, failover, circuit breaking, usage and cost accounting, pricing/model-info cache refresh, config hot reload, logging, auth, and `/health`.
+- `crates/heimdall-core`: shared Rust domain logic and contracts (config schema, data-directory pointer, atomic writes, usage/pricing/model-info formats, control protocol, proxy resolution) used by the router, installer, and tests.
+- `crates/heimdall-native`: Windows native helper (double-modifier hotkey, window enumeration/focus) over a stdio NDJSON protocol; other platforms build a stub.
+- `crates/heimdall-installer`: self-contained Windows installer/uninstaller engine with an optional WebView2 wizard (`--features webview2`).
+- `src/shared/`: the TypeScript contracts the desktop layer still needs — config normalization, logging, usage aggregation, pricing/model-info cache readers, proxy/remote-source helpers, notifications schema, VS Code sync.
+- `data/pricing.json` / `data/model-info.json`: bundled offline catalogs shared byte-for-byte with the Rust binaries (`npm run pricing:generate` / `npm run modelinfo:generate`, `--from-gist` to sync from Gist).
+- `gui/electron/main.ts`: Electron lifecycle, tray, IPC registration, and orchestration; it spawns and supervises the Rust router and native helper.
+- `gui/electron/router-process.ts` / `router-control.ts`: router lifecycle (spawn, `router_ready`, health ownership, `router.pid`, reload, shutdown) over the stdio NDJSON control protocol.
 - `gui/electron/config-store.ts`: validated, revision-checked, atomic configuration writes.
 - `gui/electron/data-location.ts`: data directory pointer, target validation, and file migration.
 - `gui/electron/log-store.ts`: cross-file log reading with cursor pagination, server-side filtering, and 30-day cleanup.
-- `src/vscode-sync.ts`: builds the model entries from the config and syncs them into VS Code's `chatLanguageModels.json` (other providers and secret references are preserved; the `Heimdall` provider's model list mirrors the enabled models).
 - `gui/src/config-draft.ts`: lossless conversion between persisted configuration and form state.
 
-The Router process is owned by the Electron main process and does not outlive an explicit app exit. The current app session uses a private parent-child IPC channel for graceful shutdown, with forced termination only as a timeout fallback. PID metadata and instance identity are retained for recovery after an abnormal app exit.
+The router is a child process owned by the Electron main process and does not outlive an explicit app exit: shutdown and config reload travel over the parent's stdin as NDJSON, and closing stdin stops the router. PID metadata and instance identity are retained so an abnormal exit can be recovered.
 
 Build the renderer:
 
@@ -167,10 +162,21 @@ Build an unpacked Windows app:
 npm run dist:windows:dir
 ```
 
-Build the Windows Inno Setup installer (requires Inno Setup 6; `ISCC` is picked up from PATH or the standard install locations):
+Build the Rust binaries (release profile with LTO and stripped symbols), the packaged app, and the self-contained Windows installer:
 
 ```powershell
 npm run dist:windows
+```
+
+`npm run dist:windows` produces `release/heimdall-Setup-<version>.exe` and `release/latest.yml`. The setup executable embeds the app payload, the router, the native helper, and the uninstaller; no external installer framework or `node.exe` runtime is bundled. Set `CSC_LINK` / `CSC_KEY_PASSWORD` (and optionally `HEIMDALL_SIGNTOOL`) to Authenticode-sign the shipped binaries and the setup executable; without a certificate the build continues unsigned.
+
+Run the Rust quality gates locally:
+
+```powershell
+npm run cargo:fmt
+npm run cargo:clippy
+npm run cargo:test
+npm run test:router-contract
 ```
 
 Build an unpacked macOS Universal app on macOS:
@@ -189,7 +195,7 @@ Packaged Windows and macOS builds check GitHub Releases for updates after startu
 
 For auto-update to work, each GitHub Release must include the Windows installer `.exe` and `latest.yml` plus the macOS `.dmg`, `.zip`, `.zip.blockmap`, and `latest-mac.yml` from the `release` directory. Windows downloads the installer asset directly from the release (no blockmap needed); macOS uses the standard `electron-updater` feed.
 
-Windows installations made with the old NSIS installer (releases up to 0.16.1) check updates through the `latest.yml` feed. Inno-based releases keep publishing that feed pointing at the Inno installer, so old installs see the usual in-app "update available" notice and upgrade with one click — the Inno installer upgrades in place and keeps the data directory. (The current updater ignores `latest.yml`; it is only consumed by legacy NSIS installs.)
+Windows installations made with the old NSIS installer (releases up to 0.16.1) and with the former Inno Setup installer check updates through the `latest.yml` feed. Releases keep publishing that feed pointing at the self-contained Rust installer (`heimdall-Setup-<version>.exe`), so old installs see the usual in-app "update available" notice and upgrade with one click — the new installer upgrades in place and keeps the data directory. (The current updater resolves the same release asset; `latest.yml` is also consumed by legacy NSIS installs.)
 
 Tag pushes matching `v*` build both platforms and publish their artifacts in one GitHub Release. macOS builds are Universal binaries for Intel and Apple Silicon. To produce signed and notarized public macOS releases, configure these repository secrets:
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createLogger, formatLogDate, logFileName } from "../src/logger.ts";
+import { createLogger, formatLogDate, logFileName } from "../src/shared/logger.ts";
 
 const tempDirectory = mkdtempSync(join(tmpdir(), "logger-test-"));
 

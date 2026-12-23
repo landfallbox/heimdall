@@ -5,7 +5,7 @@ import {
   resolveAutoUiScalePercent,
   resolveEffectiveUiScalePercent,
   stepUiScale,
-} from "../src/ui-scale.ts";
+} from "../src/shared/ui-scale.ts";
 
 // 1) Pure helpers in src/ui-scale.ts
 assert.equal(normalizeUiScale(undefined), "auto");

@@ -27,7 +27,7 @@ import {
   validateVendorBaseUrl,
 } from "../gui/src/app-model.ts";
 import type { Draft, VendorDraft, VendorModelDraft } from "../gui/src/config-draft.ts";
-import { getModelInfo, type ModelInfo } from "../src/model-info.ts";
+import { getModelInfo, type ModelInfo } from "../src/shared/model-info.ts";
 
 assert.equal(validateVendorBaseUrl(""), "Base URL is required.");
 assert.equal(validateVendorBaseUrl("ftp://example.com"), "Base URL must start with http:// or https://.");

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { applyModelInfo } from "../../src/model-info.ts";
-import { applyRemotePricing } from "../../src/usage.ts";
+import { applyModelInfo } from "../../src/shared/model-info.ts";
+import { applyRemotePricing } from "../../src/shared/usage.ts";
 import { DEFAULT_LOGS_FILTER, logLineMatchesFilter, toLogFilter, type LogsFilterState } from "./app-model.ts";
 import { getDesktopApi } from "./desktop-api.ts";
 import type { LogPage, NotificationFeedState, UpdateState, UsageSummary } from "./types.ts";

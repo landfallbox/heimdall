@@ -597,7 +597,7 @@ async function main() {
 
   if (args.publishGist) {
     const { fetchGistFile, updateGistFile } = await import("../gist-client.mjs");
-    const { MODEL_INFO_GIST_ID, PRICING_GIST_ID, MODEL_INFO_GIST_FILENAME, PRICING_GIST_FILENAME, isPlaceholderGistValue } = await import("../../src/remote-sources.ts");
+    const { MODEL_INFO_GIST_ID, PRICING_GIST_ID, MODEL_INFO_GIST_FILENAME, PRICING_GIST_FILENAME, isPlaceholderGistValue } = await import("../../src/shared/remote-sources.ts");
     const gistId = String(process.env.MODEL_INFO_GIST_ID || MODEL_INFO_GIST_ID).trim();
     const pricingGistId = String(process.env.PRICING_GIST_ID || PRICING_GIST_ID).trim();
     const token = String(process.env.GIST_TOKEN || process.env.GH_TOKEN || "").trim();

@@ -1,15 +1,27 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { readUsageSummary } from "../src/usage-store.ts";
+import { join, resolve } from "node:path";
+import { readUsageSummary } from "../src/shared/usage-store.ts";
+
+// The Router under test is the shipped Rust binary; the TypeScript router was
+// removed in the Phase 6 cleanup.
+const repoRoot = resolve(".");
+const routerBinary = process.env.HEIMDALL_ROUTER_BIN
+  || join(repoRoot, "target", "debug", process.platform === "win32" ? "heimdall-router.exe" : "heimdall-router");
+if (!existsSync(routerBinary)) {
+  throw new Error(`Rust router binary not found at ${routerBinary}. Run "cargo build -p heimdall-router" first.`);
+}
 
 const tempDir = mkdtempSync(join(tmpdir(), "local-router-test-"));
 const projectRoot = new URL("..", import.meta.url);
 const routerOutput = new WeakMap();
+// Mock vendors live on 127.0.0.1; the Rust router applies the host's system
+// proxy unless NO_PROXY excludes loopback.
+process.env.NO_PROXY = [process.env.NO_PROXY, "127.0.0.1", "localhost"].filter(Boolean).join(",");
 const MAX_ROUTER_OUTPUT_LENGTH = 64 * 1024;
 
 async function createMockVendor(handler: (req: http.IncomingMessage, res: http.ServerResponse) => void | Promise<void>) {
@@ -60,24 +72,25 @@ function writeConfig(name: string, config: unknown) {
 }
 
 async function startRouter(configPath: string) {
-  const router = spawn(process.execPath, ["src/server.ts"], {
+  const router = spawn(routerBinary, [], {
     cwd: projectRoot,
     env: {
       ...process.env,
       ROUTER_CONFIG: configPath,
       HEIMDALL_DATA_DIR: tempDir,
     },
-    stdio: ["ignore", "pipe", "pipe", "ipc"],
+      stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
   });
 
-  const ready = new Promise<void>((resolve) => {
-    const onMessage = (message: any) => {
-      if (message?.type === "router_ready") {
-        router.off("message", onMessage);
-        resolve();
+    const ready = new Promise<void>((resolveReady) => {
+      const onData = (chunk: string | Buffer) => {
+        if (String(chunk).includes("\"router_ready\"")) {
+          router.stdout!.off("data", onData);
+          resolveReady();
       }
     };
-    router.on("message", onMessage);
+      router.stdout!.on("data", onData);
   });
 
   router.stdout!.setEncoding("utf8");
@@ -103,16 +116,18 @@ function getRouterOutput(router: import("node:child_process").ChildProcess) {
   return routerOutput.get(router)?.text || "";
 }
 
+function sendControl(router: import("node:child_process").ChildProcess, message: Record<string, unknown>): void {
+  router.stdin!.write(`${JSON.stringify(message)}\n`);
+}
+
 async function stopRouter(router: import("node:child_process").ChildProcess) {
   if (router.exitCode !== null) {
     return;
   }
 
   const exited = waitForProcessExit(router, 5000, "Router shutdown").then(() => true).catch(() => false);
-  // Prefer the IPC shutdown so the Router flushes pending log writes before exiting.
-  if (typeof router.send === "function") {
-    router.send({ type: "shutdown" });
-  }
+  // Prefer the control shutdown so the Router flushes pending log writes before exiting.
+  sendControl(router, { type: "shutdown" });
   const didExit = await exited;
   if (!didExit) {
     router.kill();
@@ -123,54 +138,56 @@ async function stopRouter(router: import("node:child_process").ChildProcess) {
 async function reloadRouter(router: import("node:child_process").ChildProcess, timeoutMs = 10000) {
   const requestId = `reload-${Date.now()}-${Math.random()}`;
 
-  return new Promise<any>((resolve, reject) => {
+  return new Promise<any>((resolveReload, rejectReload) => {
     let timeout: NodeJS.Timeout | undefined;
+    let buffer = "";
     const cleanup = () => {
       clearTimeout(timeout);
-      router.off("message", onMessage);
+      router.stdout!.off("data", onData);
       router.off("exit", onExit);
       router.off("error", onError);
-      router.off("disconnect", onDisconnect);
     };
     const fail = (error: Error) => {
       cleanup();
-      reject(error);
+      rejectReload(error);
     };
-    const onMessage = (message: any) => {
-      if (message?.requestId !== requestId) {
+    const onData = (chunk: string | Buffer) => {
+      buffer += String(chunk);
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() || "";
+      for (const line of lines) {
+        if (!line.trim()) {
+          continue;
+        }
+        let message: any;
+        try {
+          message = JSON.parse(line);
+        } catch {
+          continue;
+        }
+        if (message?.requestId !== requestId) {
+          continue;
+        }
+        cleanup();
+        resolveReload(message);
         return;
       }
-      cleanup();
-      resolve(message);
     };
     const onExit = (code: number | null, signal: string | null) => fail(new Error(
       `Router exited during config reload (code=${code}, signal=${signal}).\n${getRouterOutput(router)}`,
     ));
     const onError = (error: Error) => fail(error);
-    const onDisconnect = () => fail(new Error(
-      `Router IPC disconnected during config reload.\n${getRouterOutput(router)}`,
-    ));
 
-    router.on("message", onMessage);
+    router.stdout!.on("data", onData);
     router.once("exit", onExit);
     router.once("error", onError);
-    router.once("disconnect", onDisconnect);
     timeout = setTimeout(() => fail(new Error(
       `Router config reload timed out.\n${getRouterOutput(router)}`,
     )), timeoutMs);
 
-    if (!router.connected) {
-      onDisconnect();
-      return;
-    }
-    router.send({ type: "reload-config", requestId }, (error) => {
-      if (error) {
-        fail(error);
-      }
-    });
+    sendControl(router, { type: "reload-config", requestId });
   });
 }
-
 async function waitForProcessClose(router: import("node:child_process").ChildProcess, timeoutMs = 5000, context = "Router") {
   if (router.exitCode !== null || router.signalCode !== null) {
     return [router.exitCode, router.signalCode] as const;
@@ -300,10 +317,30 @@ async function requestEmbeddings(port: number, token = "test-token", model = "mo
   });
 }
 
+// Router diagnostics (e.g. stream_completed_without_finish) live in the daily
+// log file; the Rust router does not echo log lines to stdout.
+function readRouterLogsSince(name: string, offset: number): string {
+  const logDirectory = join(tempDir, "logs");
+  let entries: string[];
+  try {
+    entries = readdirSync(logDirectory);
+  } catch {
+    return "";
+  }
+  const text = entries
+    .filter((entry) => entry.startsWith("router-") && entry.endsWith(".log"))
+    .sort()
+    .map((entry) => readFileSync(join(logDirectory, entry), "utf8"))
+    .join("");
+  return text.slice(offset);
+}
+
 async function withRouter(name: string, config: any, test: (ctx: { port: number; configPath: string; router: import("node:child_process").ChildProcess }) => Promise<void>) {
   const configPath = writeConfig(name, config);
+  const logOffset = readRouterLogs().length;
   const router = await startRouter(configPath);
   const port = config.router.port;
+  (router as unknown as { logOffset: number }).logOffset = logOffset;
 
   try {
     await waitForHealth(port, config.router.apiKey);
@@ -775,7 +812,7 @@ async function testStreamWithoutFinishMarkerLogsWarning() {
       assert.equal(response.status, 200);
       assert.match(await response.text(), /partial/);
       await waitFor(
-        () => getRouterOutput(router).includes("stream_completed_without_finish"),
+              () => readRouterLogsSince("stream-no-finish", (router as unknown as { logOffset: number }).logOffset).includes("stream_completed_without_finish"),
         "Router did not log stream_completed_without_finish for a cut stream.",
       );
     });
@@ -801,9 +838,12 @@ async function testStreamWithFinishMarkerDoesNotWarn() {
       const response = await requestChat(routerPort);
       assert.equal(response.status, 200);
       await response.text();
-      // Allow the child process stdout to be flushed before asserting absence.
-      await new Promise((resolve) => setTimeout(resolve, 150));
-      assert.doesNotMatch(getRouterOutput(router), /stream_completed_without_finish/);
+      // Allow the router to flush its log file before asserting absence.
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            assert.doesNotMatch(
+              readRouterLogsSince("stream-with-finish", (router as unknown as { logOffset: number }).logOffset),
+              /stream_completed_without_finish/,
+            );
     });
   } finally {
     vendor.server.close();
@@ -1198,7 +1238,7 @@ async function testParentIpcStopsRouterGracefully() {
 
   try {
     await waitForHealth(port);
-    router.send({ type: "shutdown" });
+    sendControl(router, { type: "shutdown" });
     const [code] = await waitForProcessExit(router, 5000, "Router after parent shutdown request");
     assert.equal(code, 0);
   } finally {
@@ -1217,7 +1257,8 @@ async function testParentDisconnectStopsRouter() {
 
   try {
     await waitForHealth(port);
-    router.disconnect();
+    // Closing stdin is the Router's "parent went away" signal.
+        router.stdin!.end();
     const [code] = await waitForProcessExit(router, 5000, "Router after parent disconnect");
     assert.equal(code, 0);
   } finally {

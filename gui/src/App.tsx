@@ -35,7 +35,7 @@ import {
 import { buildDraftFromPreset, type VendorPreset } from "./data/vendor-presets.ts";
 import { applyTheme, setKnownOsDark } from "./theme.ts";
 import { applyUiScale, getEffectiveUiScalePercent, setKnownUiScaleFromMain } from "./ui-scale.ts";
-import { stepUiScale } from "../../src/ui-scale.ts";
+import { stepUiScale } from "../../src/shared/ui-scale.ts";
 import { useLogsController, useModelInfoCache, useNotificationsController, usePricingCache, useUpdateController, useUsageController } from "./app-controllers.ts";
 import { getDesktopApi, type DataDirState, type SaveConfigResult } from "./desktop-api.ts";
 import type { HealthState } from "./types.ts";

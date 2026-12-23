@@ -1,5 +1,5 @@
-import type { RemoteModelInfoData } from "../../src/model-info.ts";
-import type { RemotePricingData } from "../../src/usage.ts";
+import type { RemoteModelInfoData } from "../../src/shared/model-info.ts";
+import type { RemotePricingData } from "../../src/shared/usage.ts";
 import type { ThemeMode, UiScaleMode } from "./config-draft.ts";
 import type { HealthState, LogAppendEvent, LogFilter, LogPage, NotificationFeedState, UpdateState, UsageSummary } from "./types.ts";
 

@@ -1,12 +1,12 @@
 // Shared helpers for the model-info refresh scripts: fetching, token-value
 // parsing, and the merge logic for data/model-info.json.
-import { fetchWithProxy } from "../../src/proxy.ts";
+import { fetchWithProxy } from "../../src/shared/proxy.ts";
 import {
   isValidModelId,
   MODEL_ID_REGEX,
   NOISE_WORDS,
   parseRemoteModelInfo,
-} from "../../src/model-info-schema.ts";
+} from "../../src/shared/model-info-schema.ts";
 
 export { isValidModelId, MODEL_ID_REGEX, NOISE_WORDS };
 

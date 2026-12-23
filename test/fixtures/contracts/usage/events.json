@@ -1,0 +1,109 @@
+{
+  "cases": [
+    {
+      "name": "chat-stream-with-cost",
+      "input": {
+        "time": "2026-12-19T10:20:30.123456Z",
+        "requestId": "req-1",
+        "vendor": "Demo",
+        "model": "m1",
+        "format": "chat-completions",
+        "stream": true,
+        "usage": {
+          "inputTokens": 100,
+          "cachedInputTokens": 20,
+          "outputTokens": 50,
+          "reasoningTokens": 5,
+          "totalTokens": 150
+        },
+        "cost": {
+          "amount": "0.0123",
+          "currency": " usd ",
+          "pricing": {
+            "mode": "openai"
+          }
+        }
+      },
+      "expected": {
+        "version": 1,
+        "time": "2026-12-19T10:20:30.123Z",
+        "requestId": "req-1",
+        "vendor": "Demo",
+        "model": "m1",
+        "format": "chat-completions",
+        "stream": true,
+        "usageKnown": true,
+        "inputTokens": 100,
+        "cachedInputTokens": 20,
+        "outputTokens": 50,
+        "reasoningTokens": 5,
+        "totalTokens": 150,
+        "cost": {
+          "amount": 0.0123,
+          "currency": "USD",
+          "pricing": {
+            "mode": "openai"
+          }
+        }
+      }
+    },
+    {
+      "name": "responses-missing-usage",
+      "input": {
+        "time": "2026-12-19T15:00:00Z",
+        "requestId": 123,
+        "vendor": "",
+        "model": null,
+        "format": "responses",
+        "stream": false
+      },
+      "expected": {
+        "version": 1,
+        "time": "2026-12-19T15:00:00.000Z",
+        "requestId": "123",
+        "vendor": "",
+        "model": "",
+        "format": "responses",
+        "stream": false,
+        "usageKnown": false,
+        "inputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "totalTokens": 0,
+        "cost": null
+      }
+    },
+    {
+      "name": "invalid-cost-and-token-values",
+      "input": {
+        "time": "2026-12-19T15:00:00.000Z",
+        "format": "unknown",
+        "usage": {
+          "inputTokens": "12.9",
+          "outputTokens": -1
+        },
+        "cost": {
+          "amount": -1,
+          "currency": "USD"
+        }
+      },
+      "expected": {
+        "version": 1,
+        "time": "2026-12-19T15:00:00.000Z",
+        "requestId": "",
+        "vendor": "",
+        "model": "",
+        "format": "chat-completions",
+        "stream": false,
+        "usageKnown": true,
+        "inputTokens": 12,
+        "cachedInputTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "totalTokens": 0,
+        "cost": null
+      }
+    }
+  ]
+}

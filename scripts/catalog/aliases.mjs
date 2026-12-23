@@ -5,7 +5,7 @@
 // ("deepseek-v4-flash-0731"), LiteLLM's "anthropic.claude-sonnet-4-v1:0".
 // Every source is normalized to one canonical id before it reaches the
 // evidence store or the merge engine.
-import { stripModelSnapshotSuffix } from "../../src/model-id.ts";
+import { stripModelSnapshotSuffix } from "../../src/shared/model-id.ts";
 
 // LiteLLM "provider.model" / OpenRouter "vendor/model" -> repo vendor key.
 export const VENDOR_KEYS = {

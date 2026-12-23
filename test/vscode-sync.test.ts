@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { normalizeConfig } from "../src/config.ts";
+import { normalizeConfig } from "../src/shared/config.ts";
 import {
   VSCODE_PROVIDER_NAME,
   buildVsCodeModelEntries,
   mergeVsCodeModelsFile,
   resolveVsCodeModelsFilePath,
   syncVsCodeModels,
-} from "../src/vscode-sync.ts";
+} from "../src/shared/vscode-sync.ts";
 
 // --- resolveVsCodeModelsFilePath -------------------------------------------
 assert.equal(

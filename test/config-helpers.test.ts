@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { deepMerge, isPlainObject, normalizeVendor, normalizeVendorModels, requiresRouterApiKey } from "../src/config.ts";
+import { deepMerge, isPlainObject, normalizeVendor, normalizeVendorModels, requiresRouterApiKey } from "../src/shared/config.ts";
 
 assert.equal(isPlainObject({}), true);
 assert.equal(isPlainObject({ a: 1 }), true);

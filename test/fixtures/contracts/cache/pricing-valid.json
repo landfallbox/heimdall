@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-01T00:00:00.000Z",
+  "catalogs": {
+    "openai": {
+      "sourceUrl": "https://example.com/pricing",
+      "updatedAt": "2026-12-01T00:00:00.000Z",
+      "models": {
+        "gpt-4o": {
+          "currency": "USD",
+          "inputPerMillion": 2.5,
+          "cachedInputPerMillion": null,
+          "outputPerMillion": 10
+        },
+        "gpt-tiered": {
+          "currency": "USD",
+          "inputPerMillion": 1,
+          "cachedInputPerMillion": 0.25,
+          "outputPerMillion": 4,
+          "pricing": {
+            "currency": "USD",
+            "inputPerMillion": 1,
+            "cachedInputPerMillion": 0.25,
+            "outputPerMillion": 4
+          },
+          "tiers": [
+            {
+              "condition": "input < 32K",
+              "inputPerMillion": 1,
+              "cachedInputPerMillion": 0.25,
+              "outputPerMillion": 4,
+              "isBase": true
+            }
+          ]
+        }
+      }
+    }
+  }
+}

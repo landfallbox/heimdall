@@ -1,23 +1,22 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, nativeTheme, screen, shell, type IpcMainInvokeEvent, type OpenDialogOptions } from "electron";
-import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { closeSync, existsSync, openSync, renameSync, watch, type FSWatcher } from "node:fs";
+import { existsSync, renameSync, watch, type FSWatcher } from "node:fs";
 import fs from "node:fs/promises";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_CONFIG, normalizeConfig } from "../../src/config.ts";
+import { DEFAULT_CONFIG, normalizeConfig } from "../../src/shared/config.ts";
 import {
   clampWindowBoundsToWorkArea,
   normalizeUiScale,
   resolveEffectiveUiScalePercent,
   type UiScaleMode,
   type UiScalePresetPercent,
-} from "../../src/ui-scale.ts";
-import { getChatCompletionsUrl, getRouterBaseUrl } from "../../src/router-urls.ts";
-import { loadModelInfoCache } from "../../src/model-info-updater.ts";
-import { loadPricingCache } from "../../src/pricing-updater.ts";
-import { readUsageSummary } from "../../src/usage-store.ts";
+} from "../../src/shared/ui-scale.ts";
+import { getChatCompletionsUrl, getRouterBaseUrl } from "../../src/shared/router-urls.ts";
+import { loadModelInfoCache } from "../../src/shared/model-info-updater.ts";
+import { loadPricingCache } from "../../src/shared/pricing-updater.ts";
+import { readUsageSummary } from "../../src/shared/usage-store.ts";
 import { readConfigStore, revisionFor, writeConfigStore } from "./config-store.ts";
 import {
   ensureDataDirUsable,
@@ -31,11 +30,13 @@ import {
   writeDataDirPointer,
 } from "./data-location.ts";
 import { parseIpcRequest, parseIpcResponse } from "./ipc-contracts.ts";
-import { syncVsCodeModels, type VsCodeSyncResult } from "../../src/vscode-sync.ts";
-import { createLogger, logFileName, type Logger } from "../../src/logger.ts";
+import { syncVsCodeModels, type VsCodeSyncResult } from "../../src/shared/vscode-sync.ts";
+import { createLogger, logFileName, type Logger } from "../../src/shared/logger.ts";
 import { cleanupOldLogs, DATED_LOG_FILE, listLogFiles, readLogPage, resolveLogDirectory, type LogFilter } from "./log-store.ts";
 import { createNotificationManager, type NotificationFeedState } from "./notifications.ts";
 import { createTrayController, healthDetail } from "./tray-controller.ts";
+import { getPaths, type Paths } from "./paths.ts";
+import { createRouterController } from "./router-process.ts";
 import {
   checkForUpdates,
   configureUpdaterLogging,
@@ -54,41 +55,6 @@ import type { HealthBody, HealthState, RouterActionResult, UpdateState } from ".
 
 type NormalizedConfig = ReturnType<typeof normalizeConfig>;
 
-interface Paths {
-  appDir: string;
-  dataDir: string;
-  configPath: string;
-  serverPath: string;
-  pidPath: string;
-  packageRoot: string;
-  nodePath: string;
-}
-
-interface ManagedRouterMetadata {
-  pid: number;
-  instanceId: string;
-  managementToken: string;
-  configPath: string;
-  startedAt: string;
-}
-
-interface PendingRouterReload {
-  resolve: (message: { applied?: boolean; restartRequired?: boolean; restartFields?: string[] }) => void;
-  reject: (error: Error) => void;
-}
-
-interface RouterReloadResult {
-  applied: boolean;
-  restartRequired: boolean;
-  restartFields: string[];
-  reloadError: string;
-}
-
-interface HealthOptions {
-  includeProcessCount?: boolean;
-  managementToken?: string;
-}
-
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const HIDDEN_START_ARGS = new Set(["--hidden", "--background", "--minimized", "--tray"]);
 const isDevelopmentRuntime = process.env.HEIMDALL_DEV_MODE === "1";
@@ -98,37 +64,9 @@ const APP_USER_MODEL_ID = isDevelopmentRuntime ? "local.heimdall.dev" : "local.h
 let mainWindow: BrowserWindow | null = null;
 let isQuitting = false;
 let closePromptActive = false;
-let routerLifecycleQueue: Promise<unknown> = Promise.resolve();
-let managedRouterChild: ChildProcess | null = null;
 let notificationManager: ReturnType<typeof createNotificationManager> | null = null;
 let notificationLogger: Logger | null = null;
-const pendingRouterReloads = new Map<string, PendingRouterReload>();
 const windowsToShowOnReady = new WeakSet<BrowserWindow>();
-
-function resolveAppDir(): string {
-  const candidates: (string | undefined)[] = [process.env.HEIMDALL_APP_DIR];
-
-  if (app.isPackaged) {
-    candidates.push(
-      resolve(process.resourcesPath, "app.asar.unpacked"),
-      resolve(process.resourcesPath, "app"),
-    );
-  }
-
-  candidates.push(
-    resolve(__dirname, "..", "..", "app"),
-    resolve(__dirname, "..", ".."),
-    resolve(process.resourcesPath || "", "app"),
-  );
-
-  for (const candidate of candidates.filter((value): value is string => Boolean(value))) {
-    if (existsSync(join(candidate, "src", "server.ts"))) {
-      return candidate;
-    }
-  }
-
-  throw new Error("Could not find the router app directory.");
-}
 
 let defaultUserDataDir = "";
 let dataDirFallbackWarning = "";
@@ -149,83 +87,16 @@ function resolvePointerDataDir(): string {
   });
 
   if (!check.ok) {
-    // A structurally invalid pointer (relative path, drive root, inside the
-    // installation folder, ...) can never become valid, so reset it instead of
-    // falling back on every start.
-    resetDataDirPointer(pointerPath);
-    dataDirFallbackWarning = `The recorded data directory "${target}" is invalid (${check.error}). The pointer was reset and Heimdall is using ${defaultUserDataDir}.`;
+    dataDirFallbackWarning = `The recorded data directory "${target}" is invalid (${check.error}). Heimdall is using ${defaultUserDataDir} for this session.`;
     return "";
   }
 
   if (!ensureDataDirUsable(check.path)) {
-    // The path is valid but not reachable right now (an unplugged external
-    // drive, for example). Keep the pointer so the data is found again once the
-    // directory is reachable; falling back silently would let a second
-    // config.json grow in the default folder, so the reason is surfaced in the
-    // settings page and as a notification.
     dataDirFallbackWarning = `The data directory "${target}" is unavailable (not writable). Heimdall is using ${defaultUserDataDir} for this session.`;
     return "";
   }
 
   return check.path;
-}
-
-/** Synchronous because it runs before app ready, when the pointer was just found invalid. */
-function resetDataDirPointer(pointerPath: string): void {
-  try {
-    mkdirSync(dirname(pointerPath), { recursive: true });
-    const temporaryPath = `${pointerPath}.${randomUUID()}.tmp`;
-    writeFileSync(temporaryPath, formatDataDirPointer(null), "utf8");
-    renameSync(temporaryPath, pointerPath);
-  } catch {
-    // A failed reset leaves the pointer in place; the fallback still applies.
-  }
-}
-
-function getPaths(): Paths {
-  const appDir = resolveAppDir();
-  // For packaged builds the data directory is Electron's userData folder, which
-  // configureRuntimeIdentity() redirects to the location stored in the pointer file.
-  const dataDir = process.env.HEIMDALL_DATA_DIR || (app.isPackaged ? app.getPath("userData") : appDir);
-  const configPath = process.env.ROUTER_CONFIG || join(dataDir, "config.json");
-  const serverPath = join(appDir, "src", "server.ts");
-  const pidPath = join(dataDir, "router.pid");
-  const packageRoot = app.isPackaged ? process.resourcesPath : dirname(appDir);
-  const nodePath = resolveNodePath(packageRoot);
-
-  return {
-    appDir,
-    dataDir,
-    configPath,
-    serverPath,
-    pidPath,
-    packageRoot,
-    nodePath,
-  };
-}
-
-function resolveNodePath(packageRoot: string): string {
-  if (process.env.HEIMDALL_NODE) {
-    return process.env.HEIMDALL_NODE;
-  }
-
-  if (app.isPackaged && process.platform === "darwin") {
-    return process.execPath;
-  }
-
-  const executableName = process.platform === "win32" ? "node.exe" : "node";
-  const candidates = [
-    join(packageRoot, "bin", executableName),
-    app.isPackaged ? join(process.resourcesPath, "bin", executableName) : "",
-  ];
-
-  for (const candidate of candidates.filter(Boolean)) {
-    if (existsSync(candidate)) {
-      return candidate;
-    }
-  }
-
-  return executableName;
 }
 
 function resolveAppIconPath(): string {
@@ -290,15 +161,29 @@ function ensureConfigFile(paths: Paths = getPaths()) {
   writeFileSync(paths.configPath, `${JSON.stringify(config, null, 2)}\n`, "utf8");
 }
 
+function explicitDataDirArg(args: string[] = process.argv): string {
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
+    if (arg === "--data-dir") {
+      return String(args[index + 1] || "").trim();
+    }
+    if (arg.startsWith("--data-dir=")) {
+      return arg.slice("--data-dir=".length).trim();
+    }
+  }
+  return "";
+}
+
 function configureRuntimeIdentity() {
   const envUserDataDir = process.env.HEIMDALL_USER_DATA_DIR || "";
+  const cliDataDir = explicitDataDirArg();
   // The pointer lives in the per-user default folder, and the env override moves
   // that whole identity so dev runs and tests never touch a real user profile.
   defaultUserDataDir = envUserDataDir || app.getPath("userData");
 
-  // The env override wins (used by the dev runner and tests); otherwise a
-  // packaged build honors the data directory stored by the installer or settings.
-  const userDataDir = envUserDataDir || (app.isPackaged ? resolvePointerDataDir() : "");
+  // Resolution priority: explicit --data-dir / HEIMDALL_USER_DATA_DIR > pointer
+  // file (packaged builds) > platform default (Electron userData).
+  const userDataDir = cliDataDir || envUserDataDir || (app.isPackaged ? resolvePointerDataDir() : "");
   if (userDataDir) {
     mkdirSync(userDataDir, { recursive: true });
     app.setPath("userData", userDataDir);
@@ -496,7 +381,7 @@ async function saveConfig(_event: IpcMainInvokeEvent, payload: unknown) {
   const saved = await writeConfigStore(paths.configPath, config as NormalizedConfig, revision);
   lastKnownConfigRevision = saved.revision;
   applyPackagedLoginStartup(saved.config.app.startAtLogin);
-  const reload = await reloadManagedRouterAfterSave(paths);
+  const reload = await routerController.reloadAfterSave(paths);
   const vsCodeSync = await maybeSyncVsCodeModels(saved.config);
   return { ...saved, paths, endpoint: getEndpoint(saved.config), ...reload, vsCodeSync };
 }
@@ -515,502 +400,6 @@ async function maybeSyncVsCodeModels(config: NormalizedConfig): Promise<VsCodeSy
 async function syncVsCodeModelsNow(): Promise<VsCodeSyncResult> {
   const { config } = await loadConfig();
   return syncVsCodeModels(config);
-}
-
-async function reloadManagedRouterAfterSave(paths: Paths): Promise<RouterReloadResult> {
-  const child = getRunningManagedRouterChild();
-  if (child) {
-    try {
-      return await requestRouterConfigReload(child);
-    } catch (error) {
-      return {
-        applied: false,
-        restartRequired: true,
-        restartFields: [],
-        reloadError: (error as Error).message || String(error),
-      };
-    }
-  }
-
-  const metadata = await getManagedRouterMetadata(paths);
-  if (metadata) {
-    return {
-      applied: false,
-      restartRequired: true,
-      restartFields: [],
-      reloadError: "The running Router is not connected to this app instance. Restart it to apply the saved settings.",
-    };
-  }
-
-  return { applied: false, restartRequired: false, restartFields: [], reloadError: "" };
-}
-
-function requestRouterConfigReload(child: ChildProcess, timeoutMs = 3000): Promise<RouterReloadResult> {
-  const requestId = randomUUID();
-
-  return new Promise((resolvePromise, rejectPromise) => {
-    const timeout = setTimeout(() => {
-      pendingRouterReloads.delete(requestId);
-      rejectPromise(new Error("Router config reload timed out."));
-    }, timeoutMs);
-    pendingRouterReloads.set(requestId, {
-      resolve: (message) => {
-        clearTimeout(timeout);
-        resolvePromise({
-          applied: message.applied === true,
-          restartRequired: message.restartRequired === true,
-          restartFields: Array.isArray(message.restartFields) ? message.restartFields : [],
-          reloadError: "",
-        });
-      },
-      reject: (error) => {
-        clearTimeout(timeout);
-        rejectPromise(error);
-      },
-    });
-
-    try {
-      child.send({ type: "reload-config", requestId }, (error) => {
-        if (!error) {
-          return;
-        }
-        const pending = pendingRouterReloads.get(requestId);
-        pendingRouterReloads.delete(requestId);
-        pending?.reject(error);
-      });
-    } catch (error) {
-      pendingRouterReloads.delete(requestId);
-      clearTimeout(timeout);
-      rejectPromise(error);
-    }
-  });
-}
-
-async function countRouterProcesses(paths: Paths = getPaths()): Promise<number> {
-  return (await getManagedRouterMetadata(paths)) ? 1 : 0;
-}
-
-async function getManagedRouterMetadata(paths: Paths = getPaths()): Promise<ManagedRouterMetadata | null> {
-  try {
-    const metadata = JSON.parse(await fs.readFile(paths.pidPath, "utf8")) as Partial<ManagedRouterMetadata>;
-    if (!Number.isInteger(metadata.pid) || (metadata.pid as number) <= 0 || !metadata.instanceId) {
-      await removeRouterPid(paths);
-      return null;
-    }
-
-    if (await isProcessRunning(metadata.pid as number)) {
-      return metadata as ManagedRouterMetadata;
-    }
-
-    await removeRouterPid(paths);
-    return null;
-  } catch {
-    await removeRouterPid(paths);
-    return null;
-  }
-}
-
-async function writeRouterPid(paths: Paths, metadata: ManagedRouterMetadata): Promise<void> {
-  mkdirSync(dirname(paths.pidPath), { recursive: true });
-  await fs.writeFile(paths.pidPath, `${JSON.stringify(metadata, null, 2)}\n`, "utf8");
-}
-
-async function removeRouterPid(paths: Paths = getPaths()): Promise<void> {
-  await fs.rm(paths.pidPath, { force: true }).catch(() => null);
-}
-
-async function isProcessRunning(pid: number): Promise<boolean> {
-  if (!Number.isInteger(pid) || pid <= 0) {
-    return false;
-  }
-
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
-
-function enqueueRouterLifecycle<T>(operation: () => Promise<T>): Promise<T> {
-  const result = routerLifecycleQueue.then(operation, operation);
-  routerLifecycleQueue = result.catch(() => null);
-  return result;
-}
-
-function startRouter(): Promise<RouterActionResult> {
-  return enqueueRouterLifecycle(startRouterInternal);
-}
-
-async function startRouterInternal(): Promise<RouterActionResult> {
-  const { config, paths } = await loadConfig();
-
-  if (!hasUsableVendor(config)) {
-    const message = "No enabled vendor is configured. Add or enable a vendor before starting Router.";
-    trayController.setConfigurationIssue(message);
-    throw new Error(message);
-  }
-
-  const existingHealth = await getHealth(config, { includeProcessCount: true });
-  if (existingHealth.ok || Number(existingHealth.processCount || 0) > 0) {
-    await trayController.refreshStatus(existingHealth);
-    // 非本实例托管的 router 无法感知其退出，watcher 随应用生命周期卸载
-    startLogFollow();
-    return { started: false, via: "existing", health: existingHealth };
-  }
-
-  const processLog = await prepareProcessLog(paths);
-  const processLogFd = openSync(processLog.path, "a");
-  const instanceId = randomUUID();
-  const managementToken = randomBytes(32).toString("base64url");
-  let child: ChildProcess;
-  try {
-    child = spawn(paths.nodePath, [paths.serverPath], {
-      cwd: paths.appDir,
-      env: {
-        ...process.env,
-        ...(app.isPackaged && process.platform === "darwin" ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
-        ROUTER_CONFIG: paths.configPath,
-        HEIMDALL_DATA_DIR: paths.dataDir,
-        HEIMDALL_INSTANCE_ID: instanceId,
-        HEIMDALL_MANAGEMENT_TOKEN: managementToken,
-      },
-      stdio: ["ignore", processLogFd, processLogFd, "ipc"],
-      windowsHide: true,
-    });
-    trackManagedRouterChild(child, paths, instanceId);
-  } finally {
-    closeSync(processLogFd);
-  }
-
-  try {
-    await waitForChildSpawn(child);
-  } catch (error) {
-    const health = await getHealth(config);
-    const message = `Router process could not start: ${(error as Error).message || String(error)}`;
-    const failedHealth: HealthState = { ...health, ok: false, error: message, processLogPath: processLog.path };
-    await recordRouterStartFailure(message, processLog.path);
-    await trayController.refreshStatus(failedHealth);
-    return { started: false, via: "process", health: failedHealth, error: message };
-  }
-
-  await writeRouterPid(paths, {
-    pid: child.pid as number,
-    instanceId,
-    managementToken,
-    configPath: paths.configPath,
-    startedAt: new Date().toISOString(),
-  });
-  const health = await waitForHealth(config, { managementToken });
-  if (!health.ok || health.body?.instanceId !== instanceId) {
-    await stopManagedRouterChild(child);
-    await removeRouterPid(paths);
-    const output = await readProcessLogSince(processLog.path, processLog.offset);
-    const detail = summarizeProcessOutput(output) || health.error || "Router process exited before becoming healthy.";
-    const message = `Router failed to start: ${detail}`;
-    const failedHealth: HealthState = { ...health, error: message, processLogPath: processLog.path };
-    await recordRouterStartFailure(message, processLog.path);
-    await trayController.refreshStatus(failedHealth);
-    return {
-      started: false,
-      via: "process",
-      pid: child.pid,
-      health: failedHealth,
-      error: message,
-    };
-  }
-  await trayController.refreshStatus(health);
-  return { started: true, via: "process", pid: child.pid, health };
-}
-
-function trackManagedRouterChild(child: ChildProcess, paths: Paths, instanceId: string) {
-  managedRouterChild = child;
-  startLogFollow();
-
-  child.on("message", (message: any) => {
-    if (!message?.requestId || !["config-reloaded", "config-reload-failed"].includes(message.type)) {
-      return;
-    }
-    const pending = pendingRouterReloads.get(message.requestId);
-    if (!pending) {
-      return;
-    }
-    pendingRouterReloads.delete(message.requestId);
-    if (message.type === "config-reloaded") {
-      pending.resolve(message);
-    } else {
-      pending.reject(new Error(message.error || "Router config reload failed."));
-    }
-  });
-
-  const clearManagedChild = () => {
-    if (managedRouterChild === child) {
-      managedRouterChild = null;
-      stopLogFollow();
-    }
-    for (const [requestId, pending] of pendingRouterReloads) {
-      pendingRouterReloads.delete(requestId);
-      pending.reject(new Error("Router exited before config reload completed."));
-    }
-    void removeRouterPidForInstance(paths, instanceId);
-  };
-
-  child.once("exit", clearManagedChild);
-  child.once("error", () => {
-    if (!child.pid) {
-      clearManagedChild();
-    }
-  });
-}
-
-async function removeRouterPidForInstance(paths: Paths, instanceId: string): Promise<void> {
-  try {
-    const metadata = JSON.parse(await fs.readFile(paths.pidPath, "utf8")) as { instanceId?: string };
-    if (metadata.instanceId === instanceId) {
-      await removeRouterPid(paths);
-    }
-  } catch {
-    // Stale or missing pid files are ignored.
-  }
-}
-
-async function prepareProcessLog(paths: Paths): Promise<{ path: string; offset: number }> {
-  const path = join(paths.dataDir, "logs", "router-process.log");
-  await fs.mkdir(dirname(path), { recursive: true });
-  await fs.appendFile(path, `\n[${new Date().toISOString()}] Starting Router\n`, "utf8");
-  const { size } = await fs.stat(path);
-  return { path, offset: size };
-}
-
-async function readProcessLogSince(path: string, offset: number, maxBytes = 8192): Promise<string> {
-  try {
-    const handle = await fs.open(path, "r");
-    try {
-      const { size } = await handle.stat();
-      const available = Math.max(0, size - offset);
-      const length = Math.min(available, maxBytes);
-      if (!length) {
-        return "";
-      }
-
-      const buffer = Buffer.alloc(length);
-      await handle.read(buffer, 0, length, size - length);
-      return buffer.toString("utf8").trim();
-    } finally {
-      await handle.close();
-    }
-  } catch {
-    return "";
-  }
-}
-
-function waitForChildSpawn(child: ChildProcess): Promise<void> {
-  return new Promise((resolvePromise, rejectPromise) => {
-    child.once("spawn", resolvePromise);
-    child.once("error", rejectPromise);
-  });
-}
-
-function summarizeProcessOutput(output: string): string {
-  const lines = String(output || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  return lines.find((line) => /^Error(?:\s|\[|:)/.test(line)) || lines.at(-1) || "";
-}
-
-async function recordRouterStartFailure(message: string, processLogPath: string): Promise<void> {
-  try {
-    const logDirectory = getLogPath();
-    await fs.mkdir(logDirectory, { recursive: true });
-    await fs.appendFile(join(logDirectory, logFileName(new Date())), `${JSON.stringify({
-      time: new Date().toISOString(),
-      level: "error",
-      event: "router_start_failed",
-      errorMessage: message,
-      processLogPath,
-    })}\n`, "utf8");
-  } catch {
-    // The startup result still carries the error when diagnostic logging fails.
-  }
-}
-
-function stopRouter(): Promise<RouterActionResult> {
-  return enqueueRouterLifecycle(stopRouterInternal);
-}
-
-async function stopRouterInternal(): Promise<RouterActionResult> {
-  stopLogFollow();
-  const paths = getPaths();
-  const child = getRunningManagedRouterChild();
-  if (child) {
-    await stopManagedRouterChild(child);
-    await removeRouterPid(paths);
-
-    const health = await getHealth();
-    await trayController.refreshStatus(health);
-    return { stopped: true, health };
-  }
-
-  const metadata = await getManagedRouterMetadata(paths);
-
-  if (!metadata) {
-    const health = await getHealth(null, { includeProcessCount: false });
-    if (health.ok) {
-      throw new Error("The running Router is not managed by this app instance and cannot be stopped safely.");
-    }
-    return { stopped: true, health };
-  }
-
-  const { config } = await loadConfig();
-  const managedHealth = await getHealth(config, { includeProcessCount: false, managementToken: metadata.managementToken });
-  if (managedHealth.body?.instanceId !== metadata.instanceId) {
-    throw new Error("Refusing to stop a process whose Router instance identity could not be verified.");
-  }
-  await terminateProcess(metadata.pid);
-
-  await removeRouterPid(paths);
-
-  const health = await getHealth();
-  await trayController.refreshStatus(health);
-  return { stopped: true, health };
-}
-
-function getRunningManagedRouterChild(): ChildProcess | null {
-  if (!managedRouterChild || managedRouterChild.exitCode !== null || managedRouterChild.signalCode !== null) {
-    return null;
-  }
-  return managedRouterChild;
-}
-
-async function stopManagedRouterChild(child: ChildProcess, timeoutMs = 3000): Promise<void> {
-  if (child.exitCode !== null || child.signalCode !== null) {
-    return;
-  }
-
-  if (child.connected) {
-    try {
-      child.send({ type: "shutdown" }, () => {});
-    } catch {
-      // The process may already be gone.
-    }
-  }
-
-  if (await waitForChildExit(child, timeoutMs)) {
-    return;
-  }
-
-  child.kill("SIGKILL");
-  if (!await waitForChildExit(child, timeoutMs)) {
-    throw new Error("Router process did not exit after forced termination.");
-  }
-}
-
-function waitForChildExit(child: ChildProcess, timeoutMs: number): Promise<boolean> {
-  if (child.exitCode !== null || child.signalCode !== null) {
-    return Promise.resolve(true);
-  }
-
-  return new Promise((resolvePromise) => {
-    const onExit = () => {
-      clearTimeout(timeout);
-      resolvePromise(true);
-    };
-    const timeout = setTimeout(() => {
-      child.off("exit", onExit);
-      resolvePromise(false);
-    }, timeoutMs);
-    child.once("exit", onExit);
-  });
-}
-
-async function terminateProcess(pid: number): Promise<void> {
-  if (!Number.isInteger(pid) || pid <= 0) {
-    return;
-  }
-
-  try {
-    process.kill(pid, "SIGTERM");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ESRCH") {
-      throw error;
-    }
-    return;
-  }
-
-  await waitForProcessExit(pid);
-  if (await isProcessRunning(pid)) {
-    process.kill(pid, "SIGKILL");
-  }
-}
-
-async function waitForProcessExit(pid: number, timeoutMs = 3000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (!await isProcessRunning(pid)) {
-      return;
-    }
-    await new Promise((resolvePromise) => setTimeout(resolvePromise, 100));
-  }
-}
-
-function restartRouter(): Promise<RouterActionResult> {
-  return enqueueRouterLifecycle(async () => {
-    await stopRouterInternal();
-    return startRouterInternal();
-  });
-}
-
-async function waitForHealth(config: NormalizedConfig, options: HealthOptions = {}): Promise<HealthState> {
-  for (let index = 0; index < 8; index += 1) {
-    const health = await getHealth(config, { ...options, includeProcessCount: false });
-    if (health.ok) {
-      return health;
-    }
-    await new Promise((resolvePromise) => setTimeout(resolvePromise, 300));
-  }
-
-  return getHealth(config, options);
-}
-
-async function getHealth(configArg: NormalizedConfig | null = null, options: HealthOptions = {}): Promise<HealthState> {
-  const includeProcessCount = options.includeProcessCount !== false;
-  const loaded = configArg ? { config: configArg, paths: getPaths() } : await loadConfig();
-  const url = `${getRouterBaseUrl(loaded.config)}/health`;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 2500);
-  const headers: Record<string, string> = options.managementToken
-    ? { "x-router-management-token": options.managementToken }
-    : loaded.config.router.apiKey
-      ? { authorization: `Bearer ${loaded.config.router.apiKey}` }
-      : {};
-
-  try {
-    const response = await fetch(url, { headers, signal: controller.signal });
-    const text = await response.text();
-    let body: HealthBody | null = null;
-    try {
-      body = JSON.parse(text) as HealthBody;
-    } catch {
-      body = null;
-    }
-
-    const processCount = !response.ok && includeProcessCount ? await countRouterProcesses(loaded.paths) : 0;
-    return {
-      ok: response.ok,
-      status: response.status,
-      url,
-      body,
-      text,
-      processCount,
-    };
-  } catch (error) {
-    return {
-      ok: false,
-      url,
-      error: (error as Error).name === "AbortError" ? "Health check timed out." : (error as Error).message,
-      processCount: includeProcessCount ? await countRouterProcesses(loaded.paths) : 0,
-    };
-  } finally {
-    clearTimeout(timeout);
-  }
 }
 
 function getLogPath(): string {
@@ -1254,7 +643,7 @@ async function changeDataDir(_event: IpcMainInvokeEvent, payload: { target?: str
 
   // Router holds config.json, the log file and the usage journal open, so it has
   // to release them before the files move.
-  await stopRouter();
+  await routerController.stop();
   let migration;
   try {
     migration = await migrateDataDirContents({ from: paths.dataDir, to: check.path });
@@ -1262,7 +651,7 @@ async function changeDataDir(_event: IpcMainInvokeEvent, payload: { target?: str
     // The migration failed and the old data directory is intact (a failed copy
     // verification never deletes the source). Bring the Router back up on the
     // old config so the app is not left degraded.
-    await startRouter().catch(() => null);
+    await routerController.start().catch(() => null);
     throw error;
   }
 
@@ -1310,7 +699,7 @@ async function getAppState() {
   const loaded = await loadConfig();
   return {
     ...loaded,
-    health: await getHealth(loaded.config),
+    health: await routerController.getHealth(loaded.config),
     appVersion: app.getVersion(),
   };
 }
@@ -1339,7 +728,7 @@ async function installDownloadedUpdate(): Promise<UpdateState> {
   trayController.setBusy("Installing update...");
 
   try {
-    await stopRouter();
+    await routerController.stop();
   } catch (error) {
     trayController.showNotification("Heimdall", `Failed to stop Router before update: ${(error as Error).message || String(error)}`);
     isQuitting = false;
@@ -1370,7 +759,7 @@ async function installDownloadedUpdate(): Promise<UpdateState> {
 
 async function recoverRouterAfterFailedUpdate(): Promise<void> {
   try {
-    const result = await startRouter();
+    const result = await routerController.start();
     if (!result.health.ok) {
       trayController.showNotification("Heimdall", `Update install failed and Router did not recover: ${healthDetail(result.health)}`);
       return;
@@ -1412,7 +801,7 @@ async function startRouterForBackgroundStartup(): Promise<void> {
       return;
     }
 
-    const result = await startRouter();
+    const result = await routerController.start();
     if (!result.health?.ok) {
       trayController.showNotification("Heimdall startup issue", healthDetail(result.health));
     }
@@ -1500,7 +889,7 @@ async function quitApplication(): Promise<void> {
   trayController.setBusy("Stopping Router...");
 
   try {
-    await stopRouter();
+    await routerController.stop();
   } catch (error) {
     trayController.showNotification("Heimdall", `Failed to stop Router: ${(error as Error).message || String(error)}`);
   } finally {
@@ -1793,20 +1182,30 @@ function registerIpcHandler(
   });
 }
 
+const routerController = createRouterController({
+  getPaths,
+  loadConfig,
+  hasUsableVendor,
+  getTray: () => trayController,
+  startLogFollow,
+  stopLogFollow,
+  logDirectory: getLogPath,
+});
+
 const trayController = createTrayController({
   createAppIcon: createTrayIcon,
   downloadUpdate,
-  getHealth,
+  getHealth: (options?: any) => routerController.getHealth(null, options),
   getUpdateState,
   installUpdate: installDownloadedUpdate,
   isQuitting: () => isQuitting,
   openLogFile,
   pauseUpdate,
   quitApplication,
-  restartRouter,
+  restartRouter: routerController.restart,
   showMainWindow,
-  startRouter,
-  stopRouter,
+  startRouter: routerController.start,
+  stopRouter: routerController.stop,
 });
 
 configureRuntimeIdentity();
@@ -1859,10 +1258,10 @@ registerIpcHandler("app:quitAndStop", async () => {
 registerIpcHandler("config:load", loadConfig);
 registerIpcHandler("config:save", saveConfig);
 registerIpcHandler("vendor:listModels", fetchVendorModels);
-registerIpcHandler("router:start", startRouter);
-registerIpcHandler("router:stop", stopRouter);
-registerIpcHandler("router:restart", restartRouter);
-registerIpcHandler("router:health", (_event, options) => getHealth(null, options));
+registerIpcHandler("router:start", routerController.start);
+registerIpcHandler("router:stop", routerController.stop);
+registerIpcHandler("router:restart", routerController.restart);
+registerIpcHandler("router:health", (_event, options) => routerController.getHealth(null, options));
 registerIpcHandler("logs:read", readLogs);
 registerIpcHandler("usage:summary", readUsage);
 registerIpcHandler("pricing:loadCache", readPricingCache);

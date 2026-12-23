@@ -15,7 +15,7 @@
  */
 import type { HeimdallDesktopApi, SaveConfigResult } from "./desktop-api.ts";
 import { logLineMatchesFilter } from "./app-model.ts";
-import { normalizeUiScale, resolveEffectiveUiScalePercent } from "../../src/ui-scale.ts";
+import { normalizeUiScale, resolveEffectiveUiScalePercent } from "../../src/shared/ui-scale.ts";
 import type { HealthState, LogPage, NotificationFeedState, RemoteNotification, UsageSummary } from "./types.ts";
 
 const hasRealPreload = Boolean(

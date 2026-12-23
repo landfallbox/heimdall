@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
-import { parseRemoteNotifications } from "../src/notifications-schema.ts";
+import { parseRemoteNotifications } from "../src/shared/notifications-schema.ts";
 
 const EXAMPLE_TEMPLATE = {
   schemaVersion: 1,

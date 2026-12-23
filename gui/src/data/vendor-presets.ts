@@ -1,5 +1,5 @@
 import type { Authentication, RequestFormat, VendorDraft } from "../config-draft.ts";
-import type { PricingCatalogKey } from "../../../src/usage.ts";
+import type { PricingCatalogKey } from "../../../src/shared/usage.ts";
 
 export interface VendorPreset {
   id: string;

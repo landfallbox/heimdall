@@ -1,0 +1,54 @@
+{
+  "cases": [
+    {
+      "name": "responses-usage",
+      "format": "responses",
+      "body": {
+        "usage": {
+          "input_tokens": 120,
+          "output_tokens": 40,
+          "total_tokens": 160,
+          "input_tokens_details": {
+            "cached_tokens": 30
+          },
+          "output_tokens_details": {
+            "reasoning_tokens": 12
+          }
+        }
+      },
+      "expected": {
+        "inputTokens": 120,
+        "cachedInputTokens": 30,
+        "outputTokens": 40,
+        "reasoningTokens": 12,
+        "totalTokens": 160
+      }
+    },
+    {
+      "name": "chat-usage-derived-total",
+      "format": "chat-completions",
+      "body": {
+        "usage": {
+          "prompt_tokens": "10",
+          "completion_tokens": 5,
+          "prompt_tokens_details": {
+            "cached_tokens": 20
+          }
+        }
+      },
+      "expected": {
+        "inputTokens": 10,
+        "cachedInputTokens": 10,
+        "outputTokens": 5,
+        "reasoningTokens": 0,
+        "totalTokens": 15
+      }
+    },
+    {
+      "name": "missing-usage",
+      "format": "chat-completions",
+      "body": {},
+      "expected": null
+    }
+  ]
+}

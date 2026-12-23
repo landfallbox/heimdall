@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { BUILTIN_MODEL_INFO_DATA } from "../src/model-info-data.ts";
+import { BUILTIN_MODEL_INFO_DATA } from "../src/shared/shared-data.ts";
 import {
   MODEL_INFO,
   applyModelInfo,
@@ -8,8 +8,8 @@ import {
   getModelInfoUpdatedAt,
   type ModelInfo,
   type RemoteModelInfoData,
-} from "../src/model-info.ts";
-import { parseRemoteModelInfo } from "../src/model-info-updater.ts";
+} from "../src/shared/model-info.ts";
+import { parseRemoteModelInfo } from "../src/shared/model-info-updater.ts";
 
 // The published file must parse and stay in sync with the generated fallback.
 const source = JSON.parse(readFileSync(new URL("../data/model-info.json", import.meta.url), "utf8"));

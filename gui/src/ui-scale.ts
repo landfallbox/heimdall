@@ -4,7 +4,7 @@ import {
   resolveEffectiveUiScalePercent,
   type UiScaleMode,
   type UiScalePresetPercent,
-} from "../../src/ui-scale.ts";
+} from "../../src/shared/ui-scale.ts";
 
 let currentMode: UiScaleMode = "auto";
 let effectivePercentFromMain: UiScalePresetPercent | null = null;

@@ -1,0 +1,1800 @@
+{
+  "models": {
+    "status": 401,
+    "vendor": null,
+    "body": {
+      "error": {
+        "message": "Invalid router API key.",
+        "type": "authentication_error"
+      }
+    }
+  },
+  "models.unauthorized": {
+    "status": 401,
+    "body": {
+      "error": {
+        "message": "Invalid router API key.",
+        "type": "authentication_error"
+      }
+    }
+  },
+  "health.withKey": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "instanceId": "parity-instance",
+      "configRevision": "<ignored>",
+      "restartRequired": false,
+      "restartFields": [],
+      "vendorCount": 7,
+      "vendors": [
+        {
+          "name": "Alpha",
+          "priority": 0,
+          "models": [
+            {
+              "id": "chat-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            },
+            {
+              "id": "rate-limit-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            },
+            {
+              "id": "parity-priced-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "name": "Convert",
+          "priority": 1,
+          "models": [
+            {
+              "id": "conv-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            },
+            {
+              "id": "protocol-error-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            },
+            {
+              "id": "stream-convert-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "name": "Reverse",
+          "priority": 2,
+          "models": [
+            {
+              "id": "reverse-conv",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "name": "Failing",
+          "priority": 3,
+          "models": [
+            {
+              "id": "fallback-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            },
+            {
+              "id": "only-fail-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "name": "Backup",
+          "priority": 4,
+          "models": [
+            {
+              "id": "fallback-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "name": "Custom",
+          "priority": 5,
+          "models": [
+            {
+              "id": "custom-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "name": "Embed",
+          "priority": 6,
+          "models": [
+            {
+              "id": "embed-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        }
+      ]
+    }
+  },
+  "health.managementToken": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "instanceId": "parity-instance",
+      "configRevision": "<ignored>",
+      "restartRequired": false,
+      "restartFields": [],
+      "vendorCount": 7,
+      "vendors": [
+        {
+          "name": "Alpha",
+          "priority": 0,
+          "models": [
+            {
+              "id": "chat-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            },
+            {
+              "id": "rate-limit-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            },
+            {
+              "id": "parity-priced-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "name": "Convert",
+          "priority": 1,
+          "models": [
+            {
+              "id": "conv-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            },
+            {
+              "id": "protocol-error-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            },
+            {
+              "id": "stream-convert-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "name": "Reverse",
+          "priority": 2,
+          "models": [
+            {
+              "id": "reverse-conv",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "name": "Failing",
+          "priority": 3,
+          "models": [
+            {
+              "id": "fallback-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            },
+            {
+              "id": "only-fail-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "name": "Backup",
+          "priority": 4,
+          "models": [
+            {
+              "id": "fallback-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "name": "Custom",
+          "priority": 5,
+          "models": [
+            {
+              "id": "custom-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "name": "Embed",
+          "priority": 6,
+          "models": [
+            {
+              "id": "embed-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        }
+      ]
+    }
+  },
+  "health.unauthorized": {
+    "status": 401,
+    "body": {
+      "error": {
+        "message": "Invalid router API key.",
+        "type": "authentication_error"
+      }
+    }
+  },
+  "unknownRoute": {
+    "status": 401,
+    "body": {
+      "error": {
+        "message": "Invalid router API key.",
+        "type": "authentication_error"
+      }
+    }
+  },
+  "chat": {
+    "status": 200,
+    "vendor": "Alpha",
+    "body": {
+      "id": "chatcmpl-1",
+      "object": "chat.completion",
+      "created": 1700000000,
+      "model": "chat-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "hello from mock"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 12,
+        "completion_tokens": 8,
+        "total_tokens": 20,
+        "prompt_tokens_details": {
+          "cached_tokens": 2
+        }
+      }
+    }
+  },
+  "chat.usage": {
+    "version": 1,
+    "vendor": "Alpha",
+    "model": "chat-model",
+    "format": "chat-completions",
+    "stream": false,
+    "usageKnown": true,
+    "inputTokens": 12,
+    "cachedInputTokens": 2,
+    "outputTokens": 8,
+    "reasoningTokens": 0,
+    "totalTokens": 20,
+    "cost": {
+      "amount": 0.000085,
+      "currency": "USD",
+      "pricing": {
+        "currency": "USD",
+        "inputPerMillion": 2,
+        "cachedInputPerMillion": 0.5,
+        "outputPerMillion": 8,
+        "source": "custom",
+        "sourceModel": "chat-model",
+        "updatedAt": null
+      }
+    }
+  },
+  "chat.stream": {
+    "status": 200,
+    "vendor": "Alpha",
+    "contentType": "text/event-stream; charset=utf-8",
+    "events": [
+      "data: {\"id\":\"c1\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hel\"}}]}",
+      "data: {\"id\":\"c1\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"lo\"},\"finish_reason\":\"stop\"}]}",
+      "data: {\"id\":\"c1\",\"choices\":[],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5,\"total_tokens\":15,\"prompt_tokens_details\":{\"cached_tokens\":2}}}",
+      "data: [DONE]"
+    ]
+  },
+  "chat.stream.usage": {
+    "version": 1,
+    "vendor": "Alpha",
+    "model": "chat-model",
+    "format": "chat-completions",
+    "stream": true,
+    "usageKnown": true,
+    "inputTokens": 10,
+    "cachedInputTokens": 2,
+    "outputTokens": 5,
+    "reasoningTokens": 0,
+    "totalTokens": 15,
+    "cost": {
+      "amount": 0.000057,
+      "currency": "USD",
+      "pricing": {
+        "currency": "USD",
+        "inputPerMillion": 2,
+        "cachedInputPerMillion": 0.5,
+        "outputPerMillion": 8,
+        "source": "custom",
+        "sourceModel": "chat-model",
+        "updatedAt": null
+      }
+    }
+  },
+  "convert.chatToResponses": {
+    "status": 200,
+    "vendor": "Convert",
+    "body": {
+      "id": "resp_1",
+      "object": "chat.completion",
+      "created": 1700000000,
+      "model": "conv-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "hello converted"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 5,
+        "completion_tokens": 3,
+        "total_tokens": 8
+      }
+    },
+    "upstream": [
+      {
+        "url": "/convert/responses",
+        "body": {
+          "model": "conv-model",
+          "input": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text": "convert me"
+                }
+              ]
+            }
+          ],
+          "max_output_tokens": 64
+        }
+      }
+    ]
+  },
+  "convert.responsesToChat": {
+    "status": 200,
+    "vendor": "Reverse",
+    "body": {
+      "id": "chatcmpl-1",
+      "object": "response",
+      "created_at": 1700000000,
+      "status": "completed",
+      "model": "reverse-conv",
+      "output": [
+        {
+          "id": "msg_chatcmpl-1",
+          "type": "message",
+          "role": "assistant",
+          "status": "completed",
+          "content": [
+            {
+              "type": "output_text",
+              "text": "hi back",
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "usage": {
+        "input_tokens": 12,
+        "output_tokens": 8,
+        "total_tokens": 20
+      }
+    },
+    "upstream": [
+      {
+        "url": "/chatup/chat/completions",
+        "body": {
+          "model": "reverse-conv",
+          "messages": [
+            {
+              "role": "system",
+              "content": "be nice"
+            },
+            {
+              "role": "user",
+              "content": "hi"
+            }
+          ],
+          "max_tokens": 32
+        }
+      }
+    ]
+  },
+  "statusPassthrough": {
+    "status": 400,
+    "body": {
+      "error": {
+        "message": "bad input",
+        "type": "invalid_request_error"
+      }
+    }
+  },
+  "validation.missingModel": {
+    "status": 400,
+    "body": {
+      "error": {
+        "message": "Missing required parameter: model.",
+        "type": "invalid_request_error",
+        "param": "model"
+      }
+    }
+  },
+  "validation.missingMessages": {
+    "status": 400,
+    "body": {
+      "error": {
+        "message": "Missing required parameter: model.",
+        "type": "invalid_request_error",
+        "param": "model"
+      }
+    }
+  },
+  "validation.bodyTooLarge": {
+    "status": 413,
+    "body": {
+      "error": {
+        "message": "Request body exceeds maxBodyBytes (1024).",
+        "type": "router_error"
+      }
+    }
+  },
+  "validation.invalidJson": {
+    "status": 400,
+    "body": {
+      "error": {
+        "message": "key must be a string at line 1 column 2",
+        "type": "router_error"
+      }
+    }
+  },
+  "embeddings": {
+    "status": 200,
+    "vendor": "Embed",
+    "body": {
+      "object": "list",
+      "model": "embed-model",
+      "data": [
+        {
+          "object": "embedding",
+          "index": 0,
+          "embedding": [
+            0.1,
+            0.2
+          ]
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 6,
+        "total_tokens": 6
+      }
+    },
+    "upstream": [
+      {
+        "url": "/embed/embeddings",
+        "body": {
+          "model": "embed-model",
+          "input": "embed me"
+        }
+      }
+    ]
+  },
+  "customPassthrough": {
+    "status": 200,
+    "vendor": "Custom",
+    "body": {
+      "id": "chatcmpl-1",
+      "object": "chat.completion",
+      "created": 1700000000,
+      "model": "custom-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "custom ok"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 12,
+        "completion_tokens": 8,
+        "total_tokens": 20,
+        "prompt_tokens_details": {
+          "cached_tokens": 2
+        }
+      }
+    },
+    "upstream": [
+      {
+        "url": "/custom/endpoint",
+        "body": {
+          "model": "custom-model",
+          "messages": [
+            {
+              "role": "user",
+              "content": "hi"
+            }
+          ],
+          "extra_flag": 7
+        }
+      }
+    ]
+  },
+  "conversion.unsupported": {
+    "status": 400,
+    "body": {
+      "error": {
+        "message": "Chat content type cannot be converted safely: audio",
+        "type": "unsupported_content"
+      }
+    }
+  },
+  "conversion.stream": {
+    "status": 400,
+    "body": {
+      "error": {
+        "message": "Streaming requests cannot be converted between Chat Completions and Responses formats.",
+        "type": "unsupported_stream_conversion"
+      }
+    }
+  },
+  "conversion.tool": {
+    "status": 200,
+    "body": {
+      "id": "resp_1",
+      "object": "chat.completion",
+      "created": 1700000000,
+      "model": "conv-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "hello converted"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 5,
+        "completion_tokens": 3,
+        "total_tokens": 8
+      }
+    }
+  },
+  "cache.pricing": {
+    "updatedAt": "2099-01-01T00:00:00.000Z",
+    "catalogs": [
+      "openai"
+    ]
+  },
+  "cache.modelInfo": {
+    "updatedAt": "2099-01-01T00:00:00.000Z",
+    "models": [
+      "parity-info-model"
+    ]
+  },
+  "priced": {
+    "status": 200,
+    "vendor": "Alpha",
+    "body": {
+      "id": "chatcmpl-1",
+      "object": "chat.completion",
+      "created": 1700000000,
+      "model": "parity-priced-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "hello from mock"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 12,
+        "completion_tokens": 8,
+        "total_tokens": 20,
+        "prompt_tokens_details": {
+          "cached_tokens": 2
+        }
+      }
+    }
+  },
+  "priced.usage": {
+    "version": 1,
+    "vendor": "Alpha",
+    "model": "parity-priced-model",
+    "format": "chat-completions",
+    "stream": false,
+    "usageKnown": true,
+    "inputTokens": 12,
+    "cachedInputTokens": 2,
+    "outputTokens": 8,
+    "reasoningTokens": 0,
+    "totalTokens": 20,
+    "cost": {
+      "amount": 0.00008,
+      "currency": "USD",
+      "pricing": {
+        "currency": "USD",
+        "inputPerMillion": 3,
+        "cachedInputPerMillion": 1,
+        "outputPerMillion": 6,
+        "source": "openai",
+        "sourceModel": "parity-priced-model",
+        "updatedAt": "2099-01-01T00:00:00.000Z"
+      }
+    }
+  },
+  "allFailed": [
+    {
+      "status": 502,
+      "error": {
+        "type": "router_error",
+        "message": "All configured vendors failed before a response could be returned."
+      },
+      "failures": [
+        {
+          "vendor": "Failing",
+          "statusCode": 503,
+          "errorType": "overloaded",
+          "bodyBytes": 64
+        }
+      ]
+    },
+    {
+      "status": 502,
+      "error": {
+        "type": "router_error",
+        "message": "All configured vendors failed before a response could be returned."
+      },
+      "failures": [
+        {
+          "vendor": "Failing",
+          "statusCode": 503,
+          "errorType": "overloaded",
+          "bodyBytes": 64
+        }
+      ]
+    },
+    {
+      "status": 502,
+      "error": {
+        "type": "router_error",
+        "message": "All configured vendors failed before a response could be returned."
+      },
+      "failures": [
+        {
+          "vendor": "Failing",
+          "statusCode": 503,
+          "errorType": "overloaded",
+          "bodyBytes": 64
+        }
+      ]
+    }
+  ],
+  "health.afterCircuitProbe": {
+    "ok": true,
+    "instanceId": "parity-instance",
+    "configRevision": "<ignored>",
+    "restartRequired": false,
+    "restartFields": [],
+    "vendorCount": 7,
+    "vendors": [
+      {
+        "name": "Alpha",
+        "priority": 0,
+        "models": [
+          {
+            "id": "chat-model",
+            "enabled": true,
+            "circuit": {
+              "state": "closed",
+              "consecutiveFailures": 0,
+              "ejectionCount": 0,
+              "retryAt": "",
+              "probeInFlight": false
+            }
+          },
+          {
+            "id": "rate-limit-model",
+            "enabled": true,
+            "circuit": {
+              "state": "closed",
+              "consecutiveFailures": 0,
+              "ejectionCount": 0,
+              "retryAt": "",
+              "probeInFlight": false
+            }
+          },
+          {
+            "id": "parity-priced-model",
+            "enabled": true,
+            "circuit": {
+              "state": "closed",
+              "consecutiveFailures": 0,
+              "ejectionCount": 0,
+              "retryAt": "",
+              "probeInFlight": false
+            }
+          }
+        ],
+        "enabled": true
+      },
+      {
+        "name": "Convert",
+        "priority": 1,
+        "models": [
+          {
+            "id": "conv-model",
+            "enabled": true,
+            "circuit": {
+              "state": "closed",
+              "consecutiveFailures": 0,
+              "ejectionCount": 0,
+              "retryAt": "",
+              "probeInFlight": false
+            }
+          },
+          {
+            "id": "protocol-error-model",
+            "enabled": true,
+            "circuit": {
+              "state": "closed",
+              "consecutiveFailures": 0,
+              "ejectionCount": 0,
+              "retryAt": "",
+              "probeInFlight": false
+            }
+          },
+          {
+            "id": "stream-convert-model",
+            "enabled": true,
+            "circuit": {
+              "state": "closed",
+              "consecutiveFailures": 0,
+              "ejectionCount": 0,
+              "retryAt": "",
+              "probeInFlight": false
+            }
+          }
+        ],
+        "enabled": true
+      },
+      {
+        "name": "Reverse",
+        "priority": 2,
+        "models": [
+          {
+            "id": "reverse-conv",
+            "enabled": true,
+            "circuit": {
+              "state": "closed",
+              "consecutiveFailures": 0,
+              "ejectionCount": 0,
+              "retryAt": "",
+              "probeInFlight": false
+            }
+          }
+        ],
+        "enabled": true
+      },
+      {
+        "name": "Failing",
+        "priority": 3,
+        "models": [
+          {
+            "id": "fallback-model",
+            "enabled": true,
+            "circuit": {
+              "state": "closed",
+              "consecutiveFailures": 0,
+              "ejectionCount": 0,
+              "retryAt": "",
+              "probeInFlight": false
+            }
+          },
+          {
+            "id": "only-fail-model",
+            "enabled": true,
+            "circuit": {
+              "state": "open",
+              "consecutiveFailures": 0,
+              "ejectionCount": 2,
+              "retryAt": "<ignored>",
+              "probeInFlight": false
+            }
+          }
+        ],
+        "enabled": true
+      },
+      {
+        "name": "Backup",
+        "priority": 4,
+        "models": [
+          {
+            "id": "fallback-model",
+            "enabled": true,
+            "circuit": {
+              "state": "closed",
+              "consecutiveFailures": 0,
+              "ejectionCount": 0,
+              "retryAt": "",
+              "probeInFlight": false
+            }
+          }
+        ],
+        "enabled": true
+      },
+      {
+        "name": "Custom",
+        "priority": 5,
+        "models": [
+          {
+            "id": "custom-model",
+            "enabled": true,
+            "circuit": {
+              "state": "closed",
+              "consecutiveFailures": 0,
+              "ejectionCount": 0,
+              "retryAt": "",
+              "probeInFlight": false
+            }
+          }
+        ],
+        "enabled": true
+      },
+      {
+        "name": "Embed",
+        "priority": 6,
+        "models": [
+          {
+            "id": "embed-model",
+            "enabled": true,
+            "circuit": {
+              "state": "closed",
+              "consecutiveFailures": 0,
+              "ejectionCount": 0,
+              "retryAt": "",
+              "probeInFlight": false
+            }
+          }
+        ],
+        "enabled": true
+      }
+    ]
+  },
+  "failover.one": {
+    "status": 200,
+    "vendor": "Backup",
+    "body": {
+      "id": "chatcmpl-1",
+      "object": "chat.completion",
+      "created": 1700000000,
+      "model": "fallback-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "fallback ok"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 12,
+        "completion_tokens": 8,
+        "total_tokens": 20,
+        "prompt_tokens_details": {
+          "cached_tokens": 2
+        }
+      }
+    }
+  },
+  "failover.two": {
+    "status": 200,
+    "vendor": "Backup",
+    "body": {
+      "id": "chatcmpl-1",
+      "object": "chat.completion",
+      "created": 1700000000,
+      "model": "fallback-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "fallback ok"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 12,
+        "completion_tokens": 8,
+        "total_tokens": 20,
+        "prompt_tokens_details": {
+          "cached_tokens": 2
+        }
+      }
+    }
+  },
+  "health.afterFailover": {
+    "afterOne": {
+      "ok": true,
+      "instanceId": "parity-instance",
+      "configRevision": "<ignored>",
+      "restartRequired": false,
+      "restartFields": [],
+      "vendorCount": 7,
+      "vendors": [
+        {
+          "name": "Alpha",
+          "priority": 0,
+          "models": [
+            {
+              "id": "chat-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            },
+            {
+              "id": "rate-limit-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            },
+            {
+              "id": "parity-priced-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "name": "Convert",
+          "priority": 1,
+          "models": [
+            {
+              "id": "conv-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            },
+            {
+              "id": "protocol-error-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            },
+            {
+              "id": "stream-convert-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "name": "Reverse",
+          "priority": 2,
+          "models": [
+            {
+              "id": "reverse-conv",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "name": "Failing",
+          "priority": 3,
+          "models": [
+            {
+              "id": "fallback-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 1,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            },
+            {
+              "id": "only-fail-model",
+              "enabled": true,
+              "circuit": {
+                "state": "open",
+                "consecutiveFailures": 0,
+                "ejectionCount": 2,
+                "retryAt": "<ignored>",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "name": "Backup",
+          "priority": 4,
+          "models": [
+            {
+              "id": "fallback-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "name": "Custom",
+          "priority": 5,
+          "models": [
+            {
+              "id": "custom-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "name": "Embed",
+          "priority": 6,
+          "models": [
+            {
+              "id": "embed-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        }
+      ]
+    },
+    "afterTwo": {
+      "ok": true,
+      "instanceId": "parity-instance",
+      "configRevision": "<ignored>",
+      "restartRequired": false,
+      "restartFields": [],
+      "vendorCount": 7,
+      "vendors": [
+        {
+          "name": "Alpha",
+          "priority": 0,
+          "models": [
+            {
+              "id": "chat-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            },
+            {
+              "id": "rate-limit-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            },
+            {
+              "id": "parity-priced-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "name": "Convert",
+          "priority": 1,
+          "models": [
+            {
+              "id": "conv-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            },
+            {
+              "id": "protocol-error-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            },
+            {
+              "id": "stream-convert-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "name": "Reverse",
+          "priority": 2,
+          "models": [
+            {
+              "id": "reverse-conv",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "name": "Failing",
+          "priority": 3,
+          "models": [
+            {
+              "id": "fallback-model",
+              "enabled": true,
+              "circuit": {
+                "state": "open",
+                "consecutiveFailures": 0,
+                "ejectionCount": 1,
+                "retryAt": "<ignored>",
+                "probeInFlight": false
+              }
+            },
+            {
+              "id": "only-fail-model",
+              "enabled": true,
+              "circuit": {
+                "state": "open",
+                "consecutiveFailures": 0,
+                "ejectionCount": 2,
+                "retryAt": "<ignored>",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "name": "Backup",
+          "priority": 4,
+          "models": [
+            {
+              "id": "fallback-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "name": "Custom",
+          "priority": 5,
+          "models": [
+            {
+              "id": "custom-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "name": "Embed",
+          "priority": 6,
+          "models": [
+            {
+              "id": "embed-model",
+              "enabled": true,
+              "circuit": {
+                "state": "closed",
+                "consecutiveFailures": 0,
+                "ejectionCount": 0,
+                "retryAt": "",
+                "probeInFlight": false
+              }
+            }
+          ],
+          "enabled": true
+        }
+      ]
+    }
+  },
+  "reload.models": {
+    "status": 200,
+    "body": {
+      "object": "list",
+      "data": [
+        {
+          "id": "chat-model",
+          "object": "model",
+          "owned_by": "heimdall"
+        },
+        {
+          "id": "rate-limit-model",
+          "object": "model",
+          "owned_by": "heimdall"
+        },
+        {
+          "id": "parity-priced-model",
+          "object": "model",
+          "owned_by": "heimdall"
+        },
+        {
+          "id": "reloaded-model",
+          "object": "model",
+          "owned_by": "heimdall"
+        },
+        {
+          "id": "conv-model",
+          "object": "model",
+          "owned_by": "heimdall"
+        },
+        {
+          "id": "protocol-error-model",
+          "object": "model",
+          "owned_by": "heimdall"
+        },
+        {
+          "id": "stream-convert-model",
+          "object": "model",
+          "owned_by": "heimdall"
+        },
+        {
+          "id": "reverse-conv",
+          "object": "model",
+          "owned_by": "heimdall"
+        },
+        {
+          "id": "fallback-model",
+          "object": "model",
+          "owned_by": "heimdall"
+        },
+        {
+          "id": "only-fail-model",
+          "object": "model",
+          "owned_by": "heimdall"
+        },
+        {
+          "id": "custom-model",
+          "object": "model",
+          "owned_by": "heimdall"
+        },
+        {
+          "id": "embed-model",
+          "object": "model",
+          "owned_by": "heimdall"
+        }
+      ]
+    }
+  },
+  "reload.restartRequired": {
+    "ok": true,
+    "instanceId": "parity-instance",
+    "configRevision": "<ignored>",
+    "restartRequired": true,
+    "restartFields": [
+      "router.port"
+    ],
+    "vendorCount": 7,
+    "vendors": [
+      {
+        "name": "Alpha",
+        "priority": 0,
+        "models": [
+          {
+            "id": "chat-model",
+            "enabled": true,
+            "circuit": {
+              "state": "closed",
+              "consecutiveFailures": 0,
+              "ejectionCount": 0,
+              "retryAt": "",
+              "probeInFlight": false
+            }
+          },
+          {
+            "id": "rate-limit-model",
+            "enabled": true,
+            "circuit": {
+              "state": "closed",
+              "consecutiveFailures": 0,
+              "ejectionCount": 0,
+              "retryAt": "",
+              "probeInFlight": false
+            }
+          },
+          {
+            "id": "parity-priced-model",
+            "enabled": true,
+            "circuit": {
+              "state": "closed",
+              "consecutiveFailures": 0,
+              "ejectionCount": 0,
+              "retryAt": "",
+              "probeInFlight": false
+            }
+          },
+          {
+            "id": "reloaded-model",
+            "enabled": true,
+            "circuit": {
+              "state": "closed",
+              "consecutiveFailures": 0,
+              "ejectionCount": 0,
+              "retryAt": "",
+              "probeInFlight": false
+            }
+          }
+        ],
+        "enabled": true
+      },
+      {
+        "name": "Convert",
+        "priority": 1,
+        "models": [
+          {
+            "id": "conv-model",
+            "enabled": true,
+            "circuit": {
+              "state": "closed",
+              "consecutiveFailures": 0,
+              "ejectionCount": 0,
+              "retryAt": "",
+              "probeInFlight": false
+            }
+          },
+          {
+            "id": "protocol-error-model",
+            "enabled": true,
+            "circuit": {
+              "state": "closed",
+              "consecutiveFailures": 0,
+              "ejectionCount": 0,
+              "retryAt": "",
+              "probeInFlight": false
+            }
+          },
+          {
+            "id": "stream-convert-model",
+            "enabled": true,
+            "circuit": {
+              "state": "closed",
+              "consecutiveFailures": 0,
+              "ejectionCount": 0,
+              "retryAt": "",
+              "probeInFlight": false
+            }
+          }
+        ],
+        "enabled": true
+      },
+      {
+        "name": "Reverse",
+        "priority": 2,
+        "models": [
+          {
+            "id": "reverse-conv",
+            "enabled": true,
+            "circuit": {
+              "state": "closed",
+              "consecutiveFailures": 0,
+              "ejectionCount": 0,
+              "retryAt": "",
+              "probeInFlight": false
+            }
+          }
+        ],
+        "enabled": true
+      },
+      {
+        "name": "Failing",
+        "priority": 3,
+        "models": [
+          {
+            "id": "fallback-model",
+            "enabled": true,
+            "circuit": {
+              "state": "closed",
+              "consecutiveFailures": 0,
+              "ejectionCount": 0,
+              "retryAt": "",
+              "probeInFlight": false
+            }
+          },
+          {
+            "id": "only-fail-model",
+            "enabled": true,
+            "circuit": {
+              "state": "closed",
+              "consecutiveFailures": 0,
+              "ejectionCount": 0,
+              "retryAt": "",
+              "probeInFlight": false
+            }
+          }
+        ],
+        "enabled": true
+      },
+      {
+        "name": "Backup",
+        "priority": 4,
+        "models": [
+          {
+            "id": "fallback-model",
+            "enabled": true,
+            "circuit": {
+              "state": "closed",
+              "consecutiveFailures": 0,
+              "ejectionCount": 0,
+              "retryAt": "",
+              "probeInFlight": false
+            }
+          }
+        ],
+        "enabled": true
+      },
+      {
+        "name": "Custom",
+        "priority": 5,
+        "models": [
+          {
+            "id": "custom-model",
+            "enabled": true,
+            "circuit": {
+              "state": "closed",
+              "consecutiveFailures": 0,
+              "ejectionCount": 0,
+              "retryAt": "",
+              "probeInFlight": false
+            }
+          }
+        ],
+        "enabled": true
+      },
+      {
+        "name": "Embed",
+        "priority": 6,
+        "models": [
+          {
+            "id": "embed-model",
+            "enabled": true,
+            "circuit": {
+              "state": "closed",
+              "consecutiveFailures": 0,
+              "ejectionCount": 0,
+              "retryAt": "",
+              "probeInFlight": false
+            }
+          }
+        ],
+        "enabled": true
+      }
+    ]
+  },
+  "control.reload": {
+    "ok": true,
+    "applied": false,
+    "restartRequired": true,
+    "restartFields": [
+      "router.port"
+    ]
+  }
+}
