@@ -3,6 +3,7 @@ pub mod cache;
 pub mod config;
 pub mod control;
 pub mod data_dir;
+pub mod inbox;
 pub mod logger;
 pub mod model_info;
 pub mod pricing;

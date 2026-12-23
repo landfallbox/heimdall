@@ -2,7 +2,8 @@ use crate::circuit_breaker::{CircuitPermission, VendorCircuitBreaker};
 use bytes::Bytes;
 use futures_util::StreamExt;
 use heimdall_core::config::{js_string, js_truthy};
-use heimdall_core::control::HealthBody;
+use heimdall_core::control::{HealthBody, RouterToMain};
+use heimdall_core::inbox::{SessionStore, parse_hook_payload};
 use heimdall_core::logger::Logger;
 use heimdall_core::pricing::PricingState;
 use heimdall_core::protocol::{
@@ -56,6 +57,8 @@ pub struct AppState {
     pub pricing: Arc<RwLock<PricingState>>,
     pub logger: Logger,
     pub usage_store: UsageStore,
+    pub inbox_store: SessionStore,
+    pub control_tx: Option<mpsc::UnboundedSender<RouterToMain>>,
     pub instance_id: String,
     pub management_token: Option<String>,
     pub reload_lock: tokio::sync::Mutex<()>,
@@ -130,10 +133,22 @@ fn is_authorized(state: &AppState, config: &Value, headers: &HeaderMap, path: &s
         return true;
     }
     let expected = format!("Bearer {expected_key}");
-    headers
+    if headers
         .get(AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
         == Some(expected.as_str())
+    {
+        return true;
+    }
+    if path.starts_with("/v1/inbox")
+        && headers
+            .get("x-heimdall-token")
+            .and_then(|value| value.to_str().ok())
+            == Some(expected_key)
+    {
+        return true;
+    }
+    false
 }
 
 fn normalize_format_value(value: Option<&Value>) -> &'static str {
@@ -1308,6 +1323,140 @@ async fn handle_generation(
     )
 }
 
+const MAX_INBOX_EVENT_BYTES: usize = 256 * 1024;
+
+fn decode_url_component(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            b'%' if i + 2 < bytes.len() => {
+                let hex = &input[i + 1..i + 3];
+                if let Ok(value) = u8::from_str_radix(hex, 16) {
+                    out.push(value);
+                    i += 3;
+                } else {
+                    out.push(bytes[i]);
+                    i += 1;
+                }
+            }
+            byte => {
+                out.push(byte);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn query_param(query: Option<&str>, name: &str) -> Option<String> {
+    let query = query?;
+    for pair in query.split('&') {
+        if let Some((key, value)) = pair.split_once('=')
+            && key == name
+        {
+            return Some(decode_url_component(value));
+        }
+    }
+    None
+}
+
+fn emit_inbox_updated(state: &AppState) {
+    if let Some(tx) = &state.control_tx {
+        let _ = tx.send(RouterToMain::InboxUpdated);
+    }
+}
+
+async fn handle_inbox_event(
+    state: SharedState,
+    req: axum::extract::Request,
+) -> axum::response::Response {
+    let source_hint = query_param(req.uri().query(), "source").unwrap_or_default();
+    let body_bytes = match axum::body::to_bytes(req.into_body(), MAX_INBOX_EVENT_BYTES).await {
+        Ok(bytes) => bytes,
+        Err(_) => {
+            return json_response(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                &error_body("Inbox event body is too large.", "invalid_request_error"),
+            );
+        }
+    };
+    let raw_json = String::from_utf8_lossy(&body_bytes);
+    let event = parse_hook_payload(&raw_json, &source_hint);
+    match state.inbox_store.upsert(event) {
+        Ok(item) => {
+            emit_inbox_updated(&state);
+            let item_value = serde_json::to_value(item).unwrap_or(Value::Null);
+            json_response(
+                StatusCode::OK,
+                &json_object(vec![("ok", Value::Bool(true)), ("item", item_value)]),
+            )
+        }
+        Err(error) => json_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            &error_body(error, "router_error"),
+        ),
+    }
+}
+
+fn handle_inbox_list(state: &AppState) -> axum::response::Response {
+    let items = serde_json::to_value(state.inbox_store.list()).unwrap_or(Value::Array(vec![]));
+    json_response(
+        StatusCode::OK,
+        &json_object(vec![("ok", Value::Bool(true)), ("items", items)]),
+    )
+}
+
+fn handle_inbox_delete_one(state: &AppState, raw_id: &str) -> axum::response::Response {
+    let id = decode_url_component(raw_id);
+    if id.is_empty() {
+        return json_response(
+            StatusCode::BAD_REQUEST,
+            &error_body("Inbox session id is required.", "invalid_request_error"),
+        );
+    }
+    match state.inbox_store.remove(&id) {
+        Ok(removed) => {
+            let was_removed = removed.is_some();
+            if was_removed {
+                emit_inbox_updated(state);
+            }
+            json_response(
+                StatusCode::OK,
+                &json_object(vec![
+                    ("ok", Value::Bool(true)),
+                    ("removed", Value::Bool(was_removed)),
+                ]),
+            )
+        }
+        Err(error) => json_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            &error_body(error, "router_error"),
+        ),
+    }
+}
+
+fn handle_inbox_clear(state: &AppState) -> axum::response::Response {
+    match state.inbox_store.clear() {
+        Ok(()) => {
+            emit_inbox_updated(state);
+            json_response(
+                StatusCode::OK,
+                &json_object(vec![("ok", Value::Bool(true))]),
+            )
+        }
+        Err(error) => json_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            &error_body(error, "router_error"),
+        ),
+    }
+}
+
 pub async fn handle_request(
     axum::extract::State(state): axum::extract::State<SharedState>,
     req: axum::extract::Request,
@@ -1335,6 +1484,20 @@ pub async fn handle_request(
     }
     if method == Method::GET && path == "/v1/models" {
         return handle_models(&snapshot.config);
+    }
+    if method == Method::POST && path == "/v1/inbox/event" {
+        return handle_inbox_event(state, req).await;
+    }
+    if method == Method::GET && path == "/v1/inbox/sessions" {
+        return handle_inbox_list(&state);
+    }
+    if method == Method::DELETE && path == "/v1/inbox/sessions" {
+        return handle_inbox_clear(&state);
+    }
+    if method == Method::DELETE
+        && let Some(id) = path.strip_prefix("/v1/inbox/sessions/")
+    {
+        return handle_inbox_delete_one(&state, id);
     }
     if method == Method::POST {
         let inbound = match path.as_str() {
@@ -1500,4 +1663,125 @@ pub fn spawn_config_watcher(state: SharedState, mut shutdown: watch::Receiver<bo
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Body;
+    use axum::extract::State;
+    use axum::http::Request;
+    use heimdall_core::config::normalize_config;
+    use serde_json::json;
+
+    fn make_state(api_key: &str) -> (SharedState, mpsc::UnboundedReceiver<RouterToMain>, PathBuf) {
+        let dir = std::env::temp_dir().join(format!(
+            "heimdall-router-inbox-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = normalize_config(Some(&json!({
+            "router": { "apiKey": api_key }
+        })));
+        let (tx, rx) = mpsc::unbounded_channel();
+        let state = Arc::new(AppState {
+            config_path: dir.join("config.json"),
+            env: HashMap::new(),
+            runtime: RwLock::new(RuntimeState {
+                config,
+                config_revision: String::new(),
+                restart_fields: vec![],
+                circuit_breaker: Arc::new(Mutex::new(VendorCircuitBreaker::new())),
+            }),
+            pricing: Arc::new(RwLock::new(PricingState::builtin())),
+            logger: Logger::new(&dir),
+            usage_store: UsageStore::new(&dir),
+            inbox_store: SessionStore::new(&dir),
+            control_tx: Some(tx),
+            instance_id: "test".into(),
+            management_token: None,
+            reload_lock: tokio::sync::Mutex::new(()),
+        });
+        (state, rx, dir)
+    }
+
+    async fn read_json_body(resp: axum::response::Response) -> Value {
+        let bytes = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        serde_json::from_slice(&bytes).unwrap()
+    }
+
+    #[tokio::test]
+    async fn inbox_endpoints_require_auth_and_emit_updates() {
+        let (state, mut rx, dir) = make_state("secret-key");
+
+        // Unauthenticated request rejected.
+        let unauth_req = Request::builder()
+            .method("GET")
+            .uri("/v1/inbox/sessions")
+            .body(Body::empty())
+            .unwrap();
+        let unauth_resp = handle_request(State(state.clone()), unauth_req).await;
+        assert_eq!(unauth_resp.status(), StatusCode::UNAUTHORIZED);
+
+        // Enqueue using Bearer token.
+        let enqueue_req = Request::builder()
+            .method("POST")
+            .uri("/v1/inbox/event?source=codex")
+            .header(AUTHORIZATION, "Bearer secret-key")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                r#"{"thread-id":"t1","cwd":"/repo/demo","last-assistant-message":"Done"}"#,
+            ))
+            .unwrap();
+        let enqueue_resp = handle_request(State(state.clone()), enqueue_req).await;
+        assert_eq!(enqueue_resp.status(), StatusCode::OK);
+        let enqueued = read_json_body(enqueue_resp).await;
+        assert_eq!(enqueued["ok"], true);
+        let item_id = enqueued["item"]["id"].as_str().unwrap().to_owned();
+        assert_eq!(rx.try_recv().unwrap(), RouterToMain::InboxUpdated);
+
+        // List using X-Heimdall-Token header.
+        let list_req = Request::builder()
+            .method("GET")
+            .uri("/v1/inbox/sessions")
+            .header("x-heimdall-token", "secret-key")
+            .body(Body::empty())
+            .unwrap();
+        let list_resp = handle_request(State(state.clone()), list_req).await;
+        assert_eq!(list_resp.status(), StatusCode::OK);
+        let listed = read_json_body(list_resp).await;
+        assert_eq!(listed["items"].as_array().unwrap().len(), 1);
+
+        // Delete one.
+        let del_req = Request::builder()
+            .method("DELETE")
+            .uri(format!("/v1/inbox/sessions/{item_id}"))
+            .header(AUTHORIZATION, "Bearer secret-key")
+            .body(Body::empty())
+            .unwrap();
+        let del_resp = handle_request(State(state.clone()), del_req).await;
+        assert_eq!(del_resp.status(), StatusCode::OK);
+        let deleted = read_json_body(del_resp).await;
+        assert_eq!(deleted["removed"], true);
+        assert_eq!(rx.try_recv().unwrap(), RouterToMain::InboxUpdated);
+
+        // Clear all.
+        let clear_req = Request::builder()
+            .method("DELETE")
+            .uri("/v1/inbox/sessions")
+            .header(AUTHORIZATION, "Bearer secret-key")
+            .body(Body::empty())
+            .unwrap();
+        let clear_resp = handle_request(State(state.clone()), clear_req).await;
+        assert_eq!(clear_resp.status(), StatusCode::OK);
+        assert_eq!(rx.try_recv().unwrap(), RouterToMain::InboxUpdated);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

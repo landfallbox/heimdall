@@ -4,6 +4,7 @@ mod server;
 
 use heimdall_core::config::runtime_config_revision;
 use heimdall_core::control::{MainToRouter, RouterToMain};
+use heimdall_core::inbox::SessionStore;
 use heimdall_core::logger::Logger;
 use heimdall_core::model_info::ModelInfoState;
 use heimdall_core::pricing::PricingState;
@@ -56,6 +57,8 @@ async fn main() {
     let pricing = Arc::new(RwLock::new(PricingState::builtin()));
     let model_info = Arc::new(RwLock::new(ModelInfoState::builtin()));
     let usage_store = UsageStore::new(&data_dir);
+    let inbox_store = SessionStore::new(&data_dir);
+    let (control_tx, mut control_rx) = tokio::sync::mpsc::unbounded_channel::<RouterToMain>();
     let initial_revision = runtime_config_revision(&config).unwrap_or_default();
     let runtime_state = RuntimeState {
         config,
@@ -70,6 +73,8 @@ async fn main() {
         pricing: pricing.clone(),
         logger: logger.clone(),
         usage_store,
+        inbox_store,
+        control_tx: Some(control_tx),
         instance_id: env.get("HEIMDALL_INSTANCE_ID").cloned().unwrap_or_default(),
         management_token: env
             .get("HEIMDALL_MANAGEMENT_TOKEN")
@@ -151,6 +156,12 @@ async fn main() {
         .fallback(handle_request)
         .with_state(state.clone());
     let writer = Arc::new(AsyncMutex::new(tokio::io::stdout()));
+    let forward_writer = writer.clone();
+    tokio::spawn(async move {
+        while let Some(message) = control_rx.recv().await {
+            write_control(&forward_writer, &message).await;
+        }
+    });
     write_control(&writer, &RouterToMain::RouterReady).await;
 
     let stdin_state = state.clone();
