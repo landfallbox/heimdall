@@ -11,7 +11,9 @@
 //! Every side effect is best-effort: callers turn failures into install
 //! warnings, never into a failed install.
 
-use crate::engine::{InstallPlan, MAIN_EXECUTABLE};
+use crate::engine::InstallPlan;
+#[cfg(windows)]
+use crate::engine::MAIN_EXECUTABLE;
 use crate::receipt::InstallReceipt;
 use std::path::{Path, PathBuf};
 
