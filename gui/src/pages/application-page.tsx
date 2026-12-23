@@ -1,7 +1,6 @@
-import { useState } from "react";
+import { useLayoutEffect } from "react";
 import {
   Check,
-  Copy,
   Download,
   ExternalLink,
   FolderOpen,
@@ -17,14 +16,17 @@ import {
 } from "lucide-react";
 
 import { Field } from "../components/field.tsx";
+import { InboxSettingsSection } from "../components/inbox-settings-section.tsx";
+import { PathPill } from "../components/path-box.tsx";
 import { SegmentedControl } from "../components/segmented-control.tsx";
 import { ToggleRow } from "../components/toggle-row.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { getDesktopApi, type DataDirState } from "../desktop-api.ts";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
+import type { DataDirState } from "../desktop-api.ts";
 import { cn } from "../lib/utils.ts";
 import type { CloseBehavior, Draft, ThemeMode, UiScaleMode } from "../config-draft.ts";
-import type { UpdateState } from "../types.ts";
+import type { InboxStateSnapshot, UpdateState } from "../types.ts";
 
 const closeBehaviorOptions = [
   { value: "tray" as CloseBehavior, label: "Keep in tray" },
@@ -66,6 +68,10 @@ interface AppSettingsPageProps {
   onOpenDataDir: () => void;
   busy: string;
   updateBusy: string;
+  inboxState: InboxStateSnapshot | null;
+  onInboxStateChange: (state: InboxStateSnapshot) => void;
+  focusSectionId?: string | null;
+  onFocusSectionHandled?: () => void;
 }
 
 function formatMegabytes(bytes: number): string {
@@ -92,8 +98,19 @@ export function AppSettingsPage({
   onOpenDataDir,
   busy,
   updateBusy,
+  inboxState,
+  onInboxStateChange,
+  focusSectionId,
+  onFocusSectionHandled,
 }: AppSettingsPageProps) {
-  const [copiedPath, setCopiedPath] = useState(false);
+  useLayoutEffect(() => {
+    if (!focusSectionId) return;
+    const el = document.getElementById(focusSectionId);
+    if (el) {
+      el.scrollIntoView({ behavior: "instant", block: "start" });
+    }
+    onFocusSectionHandled?.();
+  }, [focusSectionId, onFocusSectionHandled]);
   const saving = busy === "saveApp";
   const isMacPlatform = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform);
   const { status, supported } = updateState;
@@ -109,7 +126,7 @@ export function AppSettingsPage({
   const showsNewVersion = Boolean(newVersion) && ["available", "downloading", "paused", "checking", "downloaded", "error"].includes(status);
 
   const statusPhrase = !supported
-    ? "Packaged build only"
+    ? ""
     : checking
       ? "Checking…"
       : status === "available"
@@ -126,19 +143,6 @@ export function AppSettingsPage({
                   ? (updateState.availableVersion ? "Download failed" : "Check failed")
                   : "Not checked";
 
-  async function copyDataDirPath() {
-    if (!dataDirState?.dataDir) {
-      return;
-    }
-    try {
-      await getDesktopApi().writeClipboard(dataDirState.dataDir);
-      setCopiedPath(true);
-      window.setTimeout(() => setCopiedPath(false), 1400);
-    } catch {
-      // 忽略剪贴板权限受限情况
-    }
-  }
-
   return (
     <div className="mx-auto flex w-full max-w-[780px] flex-col gap-3 px-8 py-6">
       {/* 外观与主题 —— Windows 11 Settings 单列宽裕卡片节奏 */}
@@ -147,10 +151,7 @@ export function AppSettingsPage({
           <span className="flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-accent text-accent-ink">
             <Settings2 size={15.5} />
           </span>
-          <div>
-            <h2 className="text-[14px] font-semibold text-foreground">Appearance</h2>
-            <p className="text-xs text-muted-foreground">Color mode</p>
-          </div>
+          <h2 className="text-[14px] font-semibold text-foreground">Appearance</h2>
         </div>
 
         <div className="grid grid-cols-3 gap-2.5" role="radiogroup" aria-label="Theme">
@@ -185,25 +186,23 @@ export function AppSettingsPage({
           })}
         </div>
 
-        <div className="border-t border-border/70 pt-4">
-          <Field
-            label="Interface scale"
-            hint={
-              <span>
-                Active: <code>{effectiveUiScalePercent}%</code>
-                {app.uiScale === "auto" ? " (Auto for current display)" : ""} · Shortcut:{" "}
-                <code>{isMacPlatform ? "⌘" : "Ctrl"}+ / - / 0</code> or{" "}
-                <code>{isMacPlatform ? "⌘" : "Ctrl"}+Wheel</code>
-              </span>
-            }
-          >
-            <SegmentedControl
-              options={uiScaleOptions}
-              value={app.uiScale}
-              onChange={(value) => void onSetAppSetting("uiScale", value)}
-              disabled={saving}
-            />
-          </Field>
+        <div className="flex flex-col gap-2 border-t border-border/70 pt-4">
+          <div className="flex items-center">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="cursor-default text-[12.5px] font-medium text-foreground">Interface scale</span>
+              </TooltipTrigger>
+              <TooltipContent side="top">
+                {`Active: ${effectiveUiScalePercent}%${app.uiScale === "auto" ? " (Auto)" : ""} · ${isMacPlatform ? "⌘" : "Ctrl"}+ / - / 0 or ${isMacPlatform ? "⌘" : "Ctrl"}+Wheel`}
+              </TooltipContent>
+            </Tooltip>
+          </div>
+          <SegmentedControl
+            options={uiScaleOptions}
+            value={app.uiScale}
+            onChange={(value) => void onSetAppSetting("uiScale", value)}
+            disabled={saving}
+          />
         </div>
       </section>
 
@@ -223,7 +222,6 @@ export function AppSettingsPage({
         <div className="py-4">
           <ToggleRow
             label="Start at login"
-            description="Open automatically on sign-in"
             checked={app.startAtLogin === true}
             onCheckedChange={(checked) => void onSetAppSetting("startAtLogin", checked)}
             disabled={saving}
@@ -248,19 +246,34 @@ export function AppSettingsPage({
                     <span className="font-mono text-xs font-semibold text-accent-ink">{newVersion}</span>
                   </>
                 )}
+                {!statusPhrase && (
+                  <>
+                    <span className="text-xs text-muted-foreground/50">·</span>
+                    <button
+                      type="button"
+                      onClick={onOpenRepo}
+                      className="inline-flex cursor-pointer items-center gap-1 text-xs text-accent-ink hover:underline"
+                    >
+                      <span>GitHub</span>
+                      <ExternalLink size={11} />
+                    </button>
+                  </>
+                )}
               </div>
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <span>{statusPhrase}</span>
-                <span>·</span>
-                <button
-                  type="button"
-                  onClick={onOpenRepo}
-                  className="inline-flex cursor-pointer items-center gap-1 text-accent-ink hover:underline"
-                >
-                  <span>GitHub</span>
-                  <ExternalLink size={11} />
-                </button>
-              </div>
+              {statusPhrase && (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <span>{statusPhrase}</span>
+                  <span>·</span>
+                  <button
+                    type="button"
+                    onClick={onOpenRepo}
+                    className="inline-flex cursor-pointer items-center gap-1 text-accent-ink hover:underline"
+                  >
+                    <span>GitHub</span>
+                    <ExternalLink size={11} />
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
@@ -311,38 +324,35 @@ export function AppSettingsPage({
         )}
       </section>
 
-      {/* 数据目录 —— 上行标题+操作按钮，下行路径全宽可折行完整展示 */}
-      <section className="flex flex-col gap-2 rounded-[14px] border border-border bg-card px-5 py-4 shadow-card">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-3">
+      {/* 数据目录 —— 方案 C：单行右置自适应短路径药丸（超长时前部省略，尾部尽量完整显示） */}
+      <section className="flex flex-col gap-2 rounded-[14px] border border-border bg-card px-5 py-3.5 shadow-card">
+        <div className="flex flex-nowrap items-center justify-between gap-3">
+          <div className="flex shrink-0 items-center gap-3">
             <span className="flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-accent text-accent-ink">
               <FolderOpen size={15.5} />
             </span>
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <span className="text-[13.5px] font-medium text-foreground">Data directory</span>
-              {dataDirState?.editable && dataDirState?.isCustom && <Badge variant="secondary">Custom</Badge>}
-              {dataDirState && !dataDirState.editable && (
-                <span className="text-xs text-muted-foreground">Packaged build only</span>
-              )}
-            </div>
+            <span className="whitespace-nowrap text-[13.5px] font-medium text-foreground">Data directory</span>
+            {dataDirState?.editable && dataDirState?.isCustom && <Badge variant="secondary">Custom</Badge>}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
+            <PathPill path={dataDirState?.dataDir || ""} className="max-w-[360px]" />
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              size="xs"
               onClick={onOpenDataDir}
               disabled={!dataDirState?.dataDir}
               aria-label="Open data directory"
+              className="h-[26px] shrink-0 rounded-[7px] px-2.5"
             >
-              <ExternalLink size={12.5} />
+              <ExternalLink size={11.5} />
               <span>Open</span>
             </Button>
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              size="xs"
               onClick={onChangeDataDir}
               disabled={busy !== "" || dataDirState?.editable !== true}
               title={
@@ -352,30 +362,18 @@ export function AppSettingsPage({
                     : "Move data folder"
                   : "Available in installed builds only"
               }
+              className="h-[26px] shrink-0 rounded-[7px] px-2.5"
             >
               <span>{busy === "pickDataDir" ? "Choosing…" : busy === "changeDataDir" ? "Moving…" : "Change…"}</span>
             </Button>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void copyDataDirPath()}
-          disabled={!dataDirState?.dataDir}
-          title={dataDirState?.dataDir ? "Click to copy path" : ""}
-          aria-label="Copy data directory path"
-          className="group/path flex w-full cursor-pointer items-start gap-2 pl-11 text-left font-mono text-xs leading-relaxed text-muted-foreground transition-colors hover:text-foreground disabled:cursor-default"
-        >
-          <span className="min-w-0 flex-1 break-all">{dataDirState?.dataDir || "Loading…"}</span>
-          {copiedPath ? (
-            <Check size={12} className="mt-0.5 shrink-0 text-success" />
-          ) : (
-            <Copy size={12} className="mt-0.5 shrink-0 opacity-0 transition-opacity group-hover/path:opacity-75" />
-          )}
-        </button>
-
         {dataDirState?.warning && <p className="pl-11 text-xs text-warning">{dataDirState.warning}</p>}
       </section>
+
+      {/* Agent Inbox 子模块：快捷键、可选悬浮胶囊与 Agent Hook 接入 */}
+      <InboxSettingsSection state={inboxState} onStateChange={onInboxStateChange} />
     </div>
   );
 }

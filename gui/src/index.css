@@ -432,6 +432,55 @@
   overflow: hidden;
 }
 
+.inbox-overlay,
+.inbox-overlay body,
+.inbox-overlay #root {
+  background: transparent !important;
+  overflow: hidden;
+}
+
+/* ============ Unified Frosted Tooltip Spring Animation ============ */
+@keyframes heimdall-tooltip-in {
+  0% {
+    opacity: 0;
+    transform: translateY(var(--tt-y, 4px)) scale(0.88, 0.78);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(0) scale(1.018, 1.025);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1, 1);
+  }
+}
+
+@keyframes heimdall-tooltip-out {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(var(--tt-y, 3px)) scale(0.92, 0.86);
+  }
+}
+
+[data-slot="tooltip-content"] {
+  --tt-y: 5px;
+  transform-origin: var(--radix-tooltip-content-transform-origin);
+}
+[data-slot="tooltip-content"][data-side="bottom"] {
+  --tt-y: -5px;
+}
+[data-slot="tooltip-content"][data-state="delayed-open"],
+[data-slot="tooltip-content"][data-state="instant-open"] {
+  animation: heimdall-tooltip-in 210ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+[data-slot="tooltip-content"][data-state="closed"] {
+  animation: heimdall-tooltip-out 130ms ease-in forwards;
+}
+
 .electron-shell .app-shell {
   background: color-mix(in srgb, var(--background) 93%, transparent);
 }
