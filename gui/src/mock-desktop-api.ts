@@ -16,7 +16,17 @@
 import type { HeimdallDesktopApi, SaveConfigResult } from "./desktop-api.ts";
 import { logLineMatchesFilter } from "./app-model.ts";
 import { normalizeUiScale, resolveEffectiveUiScalePercent } from "../../src/shared/ui-scale.ts";
-import type { HealthState, LogPage, NotificationFeedState, RemoteNotification, UsageSummary } from "./types.ts";
+import type {
+  AgentHookId,
+  HealthState,
+  InboxConfig,
+  InboxSessionItem,
+  InboxStateSnapshot,
+  LogPage,
+  NotificationFeedState,
+  RemoteNotification,
+  UsageSummary,
+} from "./types.ts";
 
 const hasRealPreload = Boolean(
   (window.heimdall as { __heimdallPreload?: boolean } | undefined)?.__heimdallPreload,
@@ -48,6 +58,7 @@ interface MockConfig {
     requestFormat: string;
     enabled: boolean;
   }>;
+  inbox: InboxConfig;
 }
 
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -135,6 +146,14 @@ const config: MockConfig = {
       enabled: true,
     },
   ],
+  inbox: {
+    enabled: true,
+    hotkeyEnabled: true,
+    capsuleEnabled: false,
+    hotkey: "Ctrl+Shift+Y",
+    agentsAutoInitialized: false,
+    capsulePosition: null,
+  },
 };
 
 const endpoint = () => `http://${config.router.host}:${config.router.port}/v1`;
@@ -329,6 +348,63 @@ const mockNotificationState = (): NotificationFeedState => ({
   totalCount: mockNotifications.length,
 });
 
+let mockInboxItems: InboxSessionItem[] = [
+  {
+    id: "copilot-demo1",
+    source: "copilot",
+    sessionId: "demo-1",
+    cwd: "D:/code/projects/heimdall",
+    project: "heimdall",
+    branch: "feat/agent-inbox",
+    summary: "Implemented Agent Inbox store and HTTP routes.",
+    transcriptPath: null,
+    turnCount: 2,
+    createdAt: Math.floor(Date.now() / 1000) - 240,
+    updatedAt: Math.floor(Date.now() / 1000) - 120,
+  },
+  {
+    id: "antigravity-demo2",
+    source: "antigravity",
+    sessionId: "demo-2",
+    cwd: "D:/code/projects/heimdall",
+    project: "heimdall",
+    branch: "main",
+    summary: "Verified Windows & macOS CI workflows.",
+    transcriptPath: null,
+    turnCount: 1,
+    createdAt: Math.floor(Date.now() / 1000) - 90,
+    updatedAt: Math.floor(Date.now() / 1000) - 90,
+  },
+];
+const mockInboxAgents: Record<AgentHookId, boolean> = {
+  copilot: true,
+  antigravity: true,
+  codex: false,
+};
+const mockInboxListeners = new Set<(state: InboxStateSnapshot) => void>();
+const mockInboxSnapshot = (): InboxStateSnapshot => ({
+  items: clone(mockInboxItems),
+  agents: [
+    { id: "copilot", name: "VS Code / Copilot", detected: true, enabled: mockInboxAgents.copilot, configPath: "~/.copilot/hooks/heimdall-inbox.json", detail: "Global user-level Stop Hook; no repo files modified." },
+    { id: "antigravity", name: "Antigravity", detected: true, enabled: mockInboxAgents.antigravity, configPath: "~/.gemini/config/hooks.json", detail: "Global lifecycle Stop Hook; existing hooks preserved." },
+    { id: "codex", name: "Codex CLI", detected: false, enabled: mockInboxAgents.codex, configPath: "~/.codex/config.toml", detail: "User-level notify callback; writes .heimdall.bak backup." },
+  ],
+  hotkeyStatus: {
+    ok: true,
+    kind: "standard",
+    spec: config.inbox.hotkey,
+    status: config.inbox.hotkeyEnabled ? "active" : "disabled",
+    message: config.inbox.hotkeyEnabled ? `Active: ${config.inbox.hotkey} (mock)` : "Hotkey disabled",
+  },
+  config: clone(config.inbox),
+  isolatedMode: true,
+});
+const notifyMockInbox = () => {
+  const snapshot = mockInboxSnapshot();
+  for (const listener of mockInboxListeners) listener(snapshot);
+  return snapshot;
+};
+
 const resolveMockUiScale = (rawMode: unknown) => {
   const mode = normalizeUiScale(rawMode);
   return {
@@ -491,6 +567,57 @@ if (!hasRealPreload) {
       window.open(target, "_blank", "noopener");
       return { ok: true };
     },
+    getInboxState: async () => mockInboxSnapshot(),
+    removeInboxItem: async (id) => {
+      mockInboxItems = mockInboxItems.filter((item) => item.id !== id);
+      return notifyMockInbox();
+    },
+    clearInbox: async () => {
+      mockInboxItems = [];
+      return notifyMockInbox();
+    },
+    jumpToInboxSession: async (id) => {
+      mockInboxItems = mockInboxItems.filter((item) => item.id !== id);
+      notifyMockInbox();
+      return { ok: true };
+    },
+    sendInboxTestEvent: async (source) => {
+      const ts = Math.floor(Date.now() / 1000);
+      mockInboxItems = [
+        ...mockInboxItems,
+        {
+          id: `${source}-mock-${Date.now()}`,
+          source,
+          sessionId: `mock-${Date.now()}`,
+          cwd: "D:/code/projects/heimdall",
+          project: "heimdall",
+          branch: "feat/agent-inbox",
+          summary: `Test notification from ${source}`,
+          transcriptPath: null,
+          turnCount: 1,
+          createdAt: ts,
+          updatedAt: ts,
+        },
+      ];
+      return notifyMockInbox();
+    },
+    setInboxAgentEnabled: async (agent, enabled) => {
+      mockInboxAgents[agent] = enabled;
+      return notifyMockInbox();
+    },
+    updateInboxSettings: async (patch) => {
+      const next = { ...config.inbox, ...patch };
+      if (!next.hotkeyEnabled && !next.capsuleEnabled) {
+        next.hotkeyEnabled = true;
+      }
+      config.inbox = next;
+      return notifyMockInbox();
+    },
+    toggleInboxPopup: async () => ({ ok: true }),
+    hideInboxPopup: async () => ({ ok: true }),
+    resizeInboxPopup: async () => ({ ok: true }),
+    moveInboxCapsule: async () => ({ ok: true }),
+    openInboxMain: async () => ({ ok: true }),
     onConfirmClose: () => undefined,
     onUpdateState: () => undefined,
     onConfigChanged: () => undefined,
@@ -517,6 +644,11 @@ if (!hasRealPreload) {
       mockNotificationListeners.add(callback);
       return () => mockNotificationListeners.delete(callback);
     },
+    onInboxChanged: (callback) => {
+      mockInboxListeners.add(callback);
+      return () => mockInboxListeners.delete(callback);
+    },
+    onInboxPopupVisibility: () => undefined,
   };
 
   window.heimdall = mock;

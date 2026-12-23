@@ -191,3 +191,61 @@ export interface ChartSegment {
   totalTokens: number;
   color: string | undefined;
 }
+
+export type AgentHookId = "copilot" | "antigravity" | "codex";
+
+export interface InboxSessionItem {
+  id: string;
+  source: string;
+  sessionId: string;
+  cwd: string;
+  project: string;
+  branch: string | null;
+  summary: string;
+  transcriptPath: string | null;
+  turnCount: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface AgentHookInfo {
+  id: AgentHookId;
+  name: string;
+  detected: boolean;
+  enabled: boolean;
+  configPath: string;
+  detail: string;
+}
+
+export interface HotkeyStatus {
+  ok: boolean;
+  kind: "standard" | "modifierChord" | "disabled" | "invalid";
+  spec: string;
+  status: "active" | "conflict" | "invalid" | "disabled" | "unavailable";
+  message: string;
+}
+
+export interface InboxConfig {
+  enabled: boolean;
+  hotkeyEnabled: boolean;
+  capsuleEnabled: boolean;
+  hotkey: string;
+  agentsAutoInitialized: boolean;
+  capsulePosition: { x: number; y: number } | null;
+}
+
+export interface InboxSettingsPatch {
+  enabled?: boolean;
+  hotkeyEnabled?: boolean;
+  capsuleEnabled?: boolean;
+  hotkey?: string;
+  capsulePosition?: { x: number; y: number } | null;
+}
+
+export interface InboxStateSnapshot {
+  items: InboxSessionItem[];
+  agents: AgentHookInfo[];
+  hotkeyStatus: HotkeyStatus;
+  config: InboxConfig;
+  isolatedMode: boolean;
+}

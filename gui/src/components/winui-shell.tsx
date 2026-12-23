@@ -7,6 +7,7 @@ import {
   Download,
   FileWarning,
   Home,
+  Inbox,
   Info,
   Loader2,
   Pause,
@@ -30,7 +31,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip.tsx";
 import { StatusDot, type StatusTone } from "./status-dot.tsx";
 import type { UpdateState } from "../types.ts";
 
-export type PageId = "flow" | "upstreams" | "analytics" | "inspector" | "application";
+export type PageId = "flow" | "upstreams" | "analytics" | "inspector" | "inbox" | "application";
 
 interface NavTabMeta {
   id: PageId;
@@ -43,6 +44,7 @@ export const primaryNavItems: NavTabMeta[] = [
   { id: "upstreams", label: "Providers", icon: Server },
   { id: "analytics", label: "Usage", icon: BarChart3 },
   { id: "inspector", label: "Logs", icon: ScrollText },
+  { id: "inbox", label: "Inbox", icon: Inbox },
 ];
 
 export interface TopBarStatus {
@@ -71,6 +73,7 @@ interface SchemeBTopChromeProps {
   onDismissConfigChanged: () => void;
   onToggleRouter: () => Promise<void>;
   onRestartRouter: () => Promise<void>;
+  inboxCount?: number;
 }
 
 /** 方案 B 单层一体化顶部标题与命令栏（50px）：品牌+版本、居中导航、右侧启停与设置，取消冗余双层 */
@@ -94,6 +97,7 @@ export function SchemeBTopChrome({
   onDismissConfigChanged,
   onToggleRouter,
   onRestartRouter,
+  inboxCount = 0,
 }: SchemeBTopChromeProps) {
   return (
     <header className="shrink-0 bg-background select-none">
@@ -146,6 +150,11 @@ export function SchemeBTopChrome({
                 )}
                 <Icon size={13.5} className={cn("relative z-10 shrink-0", active && "text-accent-ink")} />
                 <span className="relative z-10 hidden whitespace-nowrap min-[600px]:inline">{item.label}</span>
+                {item.id === "inbox" && inboxCount > 0 && (
+                  <span className="relative z-10 ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-[9.5px] font-semibold leading-none text-primary-foreground tabular-nums">
+                    {inboxCount > 99 ? "99+" : inboxCount}
+                  </span>
+                )}
               </button>
             );
           })}

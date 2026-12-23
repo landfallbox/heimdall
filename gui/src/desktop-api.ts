@@ -1,7 +1,18 @@
 import type { RemoteModelInfoData } from "../../src/shared/model-info.ts";
 import type { RemotePricingData } from "../../src/shared/usage.ts";
 import type { ThemeMode, UiScaleMode } from "./config-draft.ts";
-import type { HealthState, LogAppendEvent, LogFilter, LogPage, NotificationFeedState, UpdateState, UsageSummary } from "./types.ts";
+import type {
+  AgentHookId,
+  HealthState,
+  InboxSettingsPatch,
+  InboxStateSnapshot,
+  LogAppendEvent,
+  LogFilter,
+  LogPage,
+  NotificationFeedState,
+  UpdateState,
+  UsageSummary,
+} from "./types.ts";
 
 export interface AppState {
   appName: string;
@@ -113,6 +124,18 @@ export interface HeimdallDesktopApi {
   dismissNotification(id: string): Promise<NotificationFeedState>;
   snoozeNotification(id: string): Promise<NotificationFeedState>;
   openNotificationAction(id: string): Promise<OpenResult>;
+  getInboxState(): Promise<InboxStateSnapshot>;
+  removeInboxItem(id: string): Promise<InboxStateSnapshot>;
+  clearInbox(): Promise<InboxStateSnapshot>;
+  jumpToInboxSession(id: string): Promise<OpenResult>;
+  sendInboxTestEvent(source: string): Promise<InboxStateSnapshot>;
+  setInboxAgentEnabled(agent: AgentHookId, enabled: boolean): Promise<InboxStateSnapshot>;
+  updateInboxSettings(patch: InboxSettingsPatch): Promise<InboxStateSnapshot>;
+  toggleInboxPopup(anchor?: "cursor" | "capsule"): Promise<OpenResult>;
+  hideInboxPopup(): Promise<OpenResult>;
+  resizeInboxPopup(height: number): Promise<OpenResult>;
+  moveInboxCapsule(x: number, y: number): Promise<OpenResult>;
+  openInboxMain(): Promise<OpenResult>;
   onConfirmClose(callback: () => void): (() => void) | undefined;
   onUpdateState(callback: (state: UpdateState) => void): (() => void) | undefined;
   /** 配置文件在应用外部被修改时触发（主进程文件监听）。 */
@@ -125,6 +148,17 @@ export interface HeimdallDesktopApi {
   onLogsAppended(callback: (event: LogAppendEvent) => void): (() => void) | undefined;
   /** 主进程推送远端弹窗通知变化（拉取更新、已读/忽略后刷新）。 */
   onNotificationsUpdated(callback: (state: NotificationFeedState) => void): (() => void) | undefined;
+  /** 主进程推送 Agent 收件箱状态变化。 */
+  onInboxChanged(callback: (state: InboxStateSnapshot) => void): (() => void) | undefined;
+  /** 主进程推送快捷弹窗显隐信号（驱动灵动岛进出场动画与锚点方向）。 */
+  onInboxPopupVisibility(
+    callback: (payload: {
+      visible: boolean;
+      seq: number;
+      alignX?: "left" | "center" | "right";
+      alignY?: "top" | "bottom";
+    }) => void,
+  ): (() => void) | undefined;
 }
 
 declare global {
