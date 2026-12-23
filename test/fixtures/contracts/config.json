@@ -1,0 +1,459 @@
+{
+  "cases": [
+    {
+      "name": "defaults",
+      "input": {},
+      "expectedNormalized": {
+        "app": {
+          "closeBehavior": "tray",
+          "startAtLogin": false,
+          "syncVsCodeModels": false,
+          "theme": "system",
+          "uiScale": "auto"
+        },
+        "router": {
+          "host": "127.0.0.1",
+          "port": 4000,
+          "apiKey": "",
+          "requestTimeoutMs": 30000,
+          "maxBodyBytes": 52428800,
+          "fallbackStatusCodes": [
+            408,
+            409,
+            425,
+            429,
+            500,
+            502,
+            503,
+            504
+          ]
+        },
+        "vendors": []
+      },
+      "expectedRevision": "e55f8734716c351272a6457ef13c72546586ab9fb04262bda0dd55004ff5ab40",
+      "validWithVendors": false,
+      "validWithoutVendors": false
+    },
+    {
+      "name": "full-legacy-vendor",
+      "input": {
+        "app": {
+          "closeBehavior": "exit",
+          "startAtLogin": true,
+          "syncVsCodeModels": true,
+          "theme": "dark",
+          "unknown": "keep"
+        },
+        "router": {
+          "host": " 127.0.0.1 ",
+          "port": "4567",
+          "apiKey": " lm_key ",
+          "requestTimeoutMs": "5000",
+          "maxBodyBytes": 2048,
+          "fallbackStatusCodes": [
+            429,
+            "500",
+            429,
+            99,
+            600,
+            "abc",
+            503.5
+          ]
+        },
+        "vendors": [
+          {
+            "name": " Demo Vendor ",
+            "baseUrl": " https://api.example.com/v1/ ",
+            "model": "legacy-model",
+            "apiKey": "sk-demo",
+            "apiKeyHeader": "X-API-Key",
+            "requestFormat": "responses",
+            "models": null,
+            "enabled": true,
+            "timeoutMs": 100,
+            "headers": {
+              "a": "b"
+            },
+            "apiKeyEnv": "ENV",
+            "customField": {
+              "x": 1
+            }
+          }
+        ]
+      },
+      "expectedNormalized": {
+        "app": {
+          "closeBehavior": "exit",
+          "startAtLogin": true,
+          "syncVsCodeModels": true,
+          "theme": "dark",
+          "uiScale": "auto"
+        },
+        "router": {
+          "host": "127.0.0.1",
+          "port": 4567,
+          "apiKey": " lm_key ",
+          "requestTimeoutMs": 5000,
+          "maxBodyBytes": 2048,
+          "fallbackStatusCodes": [
+            429,
+            500
+          ]
+        },
+        "vendors": [
+          {
+            "name": "Demo Vendor",
+            "baseUrl": "https://api.example.com/v1/",
+            "apiKey": "sk-demo",
+            "apiKeyHeader": "x-api-key",
+            "requestFormat": "responses",
+            "models": [
+              {
+                "id": "legacy-model",
+                "enabled": true
+              }
+            ],
+            "enabled": true,
+            "customField": {
+              "x": 1
+            },
+            "authentication": "api-key"
+          }
+        ]
+      },
+      "expectedRevision": "87700cc28f0845724647fbf7c140e400d12be05566ee83480d8c22b186e3028a",
+      "validWithVendors": true,
+      "validWithoutVendors": true
+    },
+    {
+      "name": "explicit-models-pricing-vscode",
+      "input": {
+        "router": {
+          "apiKey": "key"
+        },
+        "vendors": [
+          {
+            "name": "Models",
+            "baseUrl": "https://example.com/v1",
+            "authentication": "api-key",
+            "apiKey": " secret ",
+            "apiKeyHeader": "",
+            "models": [
+              "  simple-model  ",
+              {
+                "id": " m1 ",
+                "enabled": false,
+                "pricing": {
+                  "mode": "custom",
+                  "currency": " cny ",
+                  "inputPerMillion": "1.5",
+                  "cachedInputPerMillion": "0.5",
+                  "outputPerMillion": 2
+                },
+                "enableThinking": true,
+                "vscode": {
+                  "name": " Nice Model ",
+                  "toolCalling": true,
+                  "vision": false,
+                  "thinking": true,
+                  "contextWindow": 128000,
+                  "maxOutputTokens": 8192,
+                  "supportsReasoningEffort": [
+                    "high",
+                    "bogus",
+                    "high",
+                    "none"
+                  ],
+                  "extra": "drop"
+                }
+              },
+              {
+                "model": "legacy-field",
+                "pricing": {
+                  "mode": "unknown"
+                }
+              },
+              {
+                "id": "   ",
+                "enabled": true
+              },
+              {
+                "id": "m2",
+                "enableThinking": false,
+                "vscode": {},
+                "enabled": null
+              }
+            ]
+          }
+        ]
+      },
+      "expectedNormalized": {
+        "app": {
+          "closeBehavior": "tray",
+          "startAtLogin": false,
+          "syncVsCodeModels": false,
+          "theme": "system",
+          "uiScale": "auto"
+        },
+        "router": {
+          "host": "127.0.0.1",
+          "port": 4000,
+          "apiKey": "key",
+          "requestTimeoutMs": 30000,
+          "maxBodyBytes": 52428800,
+          "fallbackStatusCodes": [
+            408,
+            409,
+            425,
+            429,
+            500,
+            502,
+            503,
+            504
+          ]
+        },
+        "vendors": [
+          {
+            "name": "Models",
+            "baseUrl": "https://example.com/v1",
+            "authentication": "api-key",
+            "apiKey": "secret",
+            "apiKeyHeader": "authorization",
+            "models": [
+              {
+                "id": "simple-model",
+                "enabled": true
+              },
+              {
+                "id": "m1",
+                "enabled": false,
+                "pricing": {
+                  "mode": "custom",
+                  "currency": "CNY",
+                  "inputPerMillion": 1.5,
+                  "cachedInputPerMillion": 0.5,
+                  "outputPerMillion": 2
+                },
+                "enableThinking": true,
+                "vscode": {
+                  "name": "Nice Model",
+                  "toolCalling": true,
+                  "vision": false,
+                  "thinking": true,
+                  "contextWindow": 128000,
+                  "maxOutputTokens": 8192,
+                  "supportsReasoningEffort": [
+                    "high",
+                    "none"
+                  ]
+                }
+              },
+              {
+                "model": "legacy-field",
+                "id": "legacy-field",
+                "enabled": true
+              },
+              {
+                "id": "m2",
+                "enabled": true
+              }
+            ],
+            "requestFormat": "chat-completions",
+            "enabled": true
+          }
+        ]
+      },
+      "expectedRevision": "8359eef8d575b68306b1c59a7d05c73a001f6996faa89db175e0fdd4e2f99a42",
+      "validWithVendors": true,
+      "validWithoutVendors": true
+    },
+    {
+      "name": "invalid-vendor",
+      "input": {
+        "router": {
+          "apiKey": "key"
+        },
+        "vendors": [
+          {
+            "name": "",
+            "baseUrl": "ftp://bad",
+            "authentication": "api-key",
+            "models": [
+              {
+                "id": ""
+              }
+            ]
+          }
+        ]
+      },
+      "expectedNormalized": {
+        "app": {
+          "closeBehavior": "tray",
+          "startAtLogin": false,
+          "syncVsCodeModels": false,
+          "theme": "system",
+          "uiScale": "auto"
+        },
+        "router": {
+          "host": "127.0.0.1",
+          "port": 4000,
+          "apiKey": "key",
+          "requestTimeoutMs": 30000,
+          "maxBodyBytes": 52428800,
+          "fallbackStatusCodes": [
+            408,
+            409,
+            425,
+            429,
+            500,
+            502,
+            503,
+            504
+          ]
+        },
+        "vendors": [
+          {
+            "name": "",
+            "baseUrl": "ftp://bad",
+            "authentication": "api-key",
+            "models": [],
+            "apiKeyHeader": "authorization",
+            "requestFormat": "chat-completions",
+            "enabled": true
+          }
+        ]
+      },
+      "expectedRevision": "fa98e8b17ed481eb6954b0c0ac85096fed6641234c34ea039b4cbdd0d8ab1554",
+      "validWithVendors": false,
+      "validWithoutVendors": false
+    },
+    {
+      "name": "disabled-vendor-skips-validation",
+      "input": {
+        "router": {
+          "apiKey": "key"
+        },
+        "vendors": [
+          {
+            "name": "",
+            "baseUrl": "bad",
+            "enabled": false,
+            "models": "not-array"
+          }
+        ]
+      },
+      "expectedNormalized": {
+        "app": {
+          "closeBehavior": "tray",
+          "startAtLogin": false,
+          "syncVsCodeModels": false,
+          "theme": "system",
+          "uiScale": "auto"
+        },
+        "router": {
+          "host": "127.0.0.1",
+          "port": 4000,
+          "apiKey": "key",
+          "requestTimeoutMs": 30000,
+          "maxBodyBytes": 52428800,
+          "fallbackStatusCodes": [
+            408,
+            409,
+            425,
+            429,
+            500,
+            502,
+            503,
+            504
+          ]
+        },
+        "vendors": [
+          {
+            "name": "",
+            "baseUrl": "bad",
+            "enabled": false,
+            "models": [],
+            "authentication": "none",
+            "apiKeyHeader": "authorization",
+            "requestFormat": "chat-completions"
+          }
+        ]
+      },
+      "expectedRevision": "566e21fe293a63abb6c6f4baae434b5ccfaa9192a14de50daaa61110b34cf2f9",
+      "validWithVendors": true,
+      "validWithoutVendors": true
+    },
+    {
+      "name": "invalid-router-fields",
+      "input": {
+        "router": {
+          "host": "   ",
+          "port": 0,
+          "apiKey": "",
+          "requestTimeoutMs": 50,
+          "maxBodyBytes": 100,
+          "fallbackStatusCodes": []
+        }
+      },
+      "expectedNormalized": {
+        "app": {
+          "closeBehavior": "tray",
+          "startAtLogin": false,
+          "syncVsCodeModels": false,
+          "theme": "system",
+          "uiScale": "auto"
+        },
+        "router": {
+          "host": "127.0.0.1",
+          "port": 4000,
+          "apiKey": "",
+          "requestTimeoutMs": 50,
+          "maxBodyBytes": 100,
+          "fallbackStatusCodes": []
+        },
+        "vendors": []
+      },
+      "expectedRevision": "363f7c52d4f647f25d617e255ba152d3a22b125110df9512667e199fbdd149f1",
+      "validWithVendors": false,
+      "validWithoutVendors": false
+    },
+    {
+      "name": "null-sections-fall-back-to-defaults",
+      "input": {
+        "app": null,
+        "router": null,
+        "vendors": null
+      },
+      "expectedNormalized": {
+        "app": {
+          "closeBehavior": "tray",
+          "startAtLogin": false,
+          "syncVsCodeModels": false,
+          "theme": "system",
+          "uiScale": "auto"
+        },
+        "router": {
+          "host": "127.0.0.1",
+          "port": 4000,
+          "apiKey": "",
+          "requestTimeoutMs": 30000,
+          "maxBodyBytes": 52428800,
+          "fallbackStatusCodes": [
+            408,
+            409,
+            425,
+            429,
+            500,
+            502,
+            503,
+            504
+          ]
+        },
+        "vendors": []
+      },
+      "expectedRevision": "e55f8734716c351272a6457ef13c72546586ab9fb04262bda0dd55004ff5ab40",
+      "validWithVendors": false,
+      "validWithoutVendors": false
+    }
+  ]
+}

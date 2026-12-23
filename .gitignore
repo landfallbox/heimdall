@@ -1,6 +1,6 @@
-config.json
+/config.json
 logs/
-usage/
+/usage/
 tmp/
 # Runtime evidence store written by the catalog refresh (CI uploads it as an
 # artifact; the repo never commits it).
