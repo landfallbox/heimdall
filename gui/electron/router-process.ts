@@ -50,6 +50,7 @@ export interface RouterControllerDeps {
   startLogFollow(): void;
   stopLogFollow(): void;
   logDirectory(): string;
+  onInboxUpdated?(): void;
 }
 
 export interface RouterController {
@@ -281,6 +282,10 @@ export function createRouterController(deps: RouterControllerDeps): RouterContro
       for (const line of lineBuffer.push(chunk.toString())) {
         const message = parseRouterControlLine(line);
         if (!message || message.type === "router_ready") {
+          continue;
+        }
+        if (message.type === "inbox-updated") {
+          deps.onInboxUpdated?.();
           continue;
         }
         const pending = pendingRouterReloads.get(message.requestId);

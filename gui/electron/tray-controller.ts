@@ -25,6 +25,10 @@ interface TrayControllerOptions {
   showMainWindow: () => void;
   startRouter: () => Promise<RouterActionResult>;
   stopRouter: () => Promise<RouterActionResult>;
+  getInboxMenuInfo?: () => { count: number; capsuleEnabled: boolean };
+  toggleInboxPopup?: () => void;
+  toggleInboxCapsule?: () => Promise<unknown>;
+  clearInbox?: () => Promise<unknown>;
 }
 
 export function buildTrayUpdateMenuItems(
@@ -83,6 +87,10 @@ export function createTrayController({
   showMainWindow,
   startRouter,
   stopRouter,
+  getInboxMenuInfo,
+  toggleInboxPopup,
+  toggleInboxCapsule,
+  clearInbox,
 }: TrayControllerOptions) {
   let tray: TrayType | null = null;
   let refreshTimer: NodeJS.Timeout | null = null;
@@ -126,6 +134,16 @@ export function createTrayController({
         onInstall: () => void runUpdateInstall(),
       }),
     );
+
+    if (getInboxMenuInfo && toggleInboxPopup && toggleInboxCapsule && clearInbox) {
+      const inbox = getInboxMenuInfo();
+      items.push(
+        { type: "separator" },
+        { label: inbox.count > 0 ? `弹出快捷列表 (${inbox.count})` : "弹出快捷列表", click: () => toggleInboxPopup() },
+        { label: inbox.capsuleEnabled ? "隐藏悬浮胶囊" : "显示悬浮胶囊", click: () => void toggleInboxCapsule() },
+        { label: "清空待处理会话", enabled: inbox.count > 0, click: () => void clearInbox() },
+      );
+    }
 
     items.push(
       { type: "separator" },

@@ -9,7 +9,8 @@ export type RouterControlMessage =
       restartRequired: boolean;
       restartFields: string[];
     }
-  | { type: "config-reload-failed"; requestId: string; ok: false; error: string };
+  | { type: "config-reload-failed"; requestId: string; ok: false; error: string }
+  | { type: "inbox-updated" };
 
 export type MainToRouterMessage =
   | { type: "reload-config"; requestId: string }
@@ -31,6 +32,9 @@ export function parseRouterControlLine(line: string): RouterControlMessage | nul
     }
     if (parsed.type === "router_ready") {
       return { type: "router_ready" };
+    }
+    if (parsed.type === "inbox-updated") {
+      return { type: "inbox-updated" };
     }
     if (parsed.type === "config-reloaded") {
       const message = parsed as any;
