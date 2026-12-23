@@ -1,4 +1,5 @@
 import { normalizeUiScale, type UiScaleMode } from "../../src/shared/ui-scale.ts";
+import { DEFAULT_INBOX_CONFIG, normalizeInboxConfig, type NormalizedInboxConfig } from "../../src/shared/inbox.ts";
 
 export type CloseBehavior = "tray" | "exit" | "ask";
 export type ThemeMode = "system" | "light" | "dark";
@@ -88,6 +89,7 @@ export interface Draft {
   app: { closeBehavior: CloseBehavior; startAtLogin: boolean; syncVsCodeModels: boolean; theme: ThemeMode; uiScale: UiScaleMode };
   router: RouterDraft;
   vendors: VendorDraft[];
+  inbox?: NormalizedInboxConfig;
 }
 
 export interface RouterConfig {
@@ -133,6 +135,7 @@ export interface Config {
   app: { closeBehavior: CloseBehavior; startAtLogin: boolean; syncVsCodeModels?: boolean; theme: ThemeMode; uiScale: UiScaleMode };
   router: RouterConfig;
   vendors: VendorConfig[];
+  inbox?: NormalizedInboxConfig;
 }
 
 export interface ConfigVendorInput {
@@ -159,6 +162,7 @@ export interface ConfigInput {
     fallbackStatusCodes?: number[];
   };
   vendors?: ConfigVendorInput[];
+  inbox?: Partial<NormalizedInboxConfig>;
 }
 
 export const defaultDraft: Draft = {
@@ -173,6 +177,7 @@ export const defaultDraft: Draft = {
     fallbackStatusCodesText: "408, 409, 425, 429, 500, 502, 503, 504",
   },
   vendors: [],
+  inbox: { ...DEFAULT_INBOX_CONFIG },
 };
 
 export const REASONING_EFFORT_LEVELS: ReasoningEffortLevel[] = ["none", "low", "medium", "high", "xhigh", "max"];
@@ -339,6 +344,7 @@ export function toDraft(config: ConfigInput): Draft {
           requestFormat: normalizeRequestFormat(vendor.requestFormat),
         }))
       : [],
+    inbox: normalizeInboxConfig(config.inbox),
   };
 }
 
@@ -395,6 +401,7 @@ export function toConfig(draft: Draft): Config {
       }
       return normalized;
     }),
+    ...(draft.inbox ? { inbox: normalizeInboxConfig(draft.inbox) } : {}),
   };
 }
 

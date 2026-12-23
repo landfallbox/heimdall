@@ -38,7 +38,7 @@ import { applyUiScale, getEffectiveUiScalePercent, setKnownUiScaleFromMain } fro
 import { stepUiScale } from "../../src/shared/ui-scale.ts";
 import { useLogsController, useModelInfoCache, useNotificationsController, usePricingCache, useUpdateController, useUsageController } from "./app-controllers.ts";
 import { getDesktopApi, type DataDirState, type SaveConfigResult } from "./desktop-api.ts";
-import type { HealthState } from "./types.ts";
+import type { HealthState, InboxStateSnapshot } from "./types.ts";
 import {
   SchemeBTopChrome,
   type PageId,
@@ -57,6 +57,7 @@ import { UpstreamsPage } from "./pages/upstreams-page.tsx";
 import { AddVendorModelsDialog } from "./pages/vendor-editor-page.tsx";
 import { UsagePage } from "./pages/usage-page.tsx";
 import { LogsPage } from "./pages/logs-page.tsx";
+import { InboxPage } from "./pages/inbox-page.tsx";
 
 const defaultAppName = "Heimdall";
 
@@ -174,6 +175,8 @@ export default function App() {
   const [appVersion, setAppVersion] = useState("");
   const [configRevision, setConfigRevision] = useState("");
   const [configChanged, setConfigChanged] = useState(false);
+  const [inboxState, setInboxState] = useState<InboxStateSnapshot | null>(null);
+  const [settingsFocusSection, setSettingsFocusSection] = useState<string | null>(null);
   const [dataDirState, setDataDirState] = useState<DataDirState | null>(null);
   const [effectiveUiScalePercent, setEffectiveUiScalePercent] = useState<number>(() => getEffectiveUiScalePercent());
   const syncHashFromUrlRef = useRef<() => void>(() => {});
@@ -258,6 +261,20 @@ export default function App() {
     return [...models].sort();
   }, [draft.vendors]);
   const { usage, refreshUsage } = useUsageController();
+  useEffect(() => {
+    const api = getDesktopApi();
+    let mounted = true;
+    void api.getInboxState().then((snapshot) => {
+      if (mounted) setInboxState(snapshot);
+    }).catch(() => null);
+    const unsub = api.onInboxChanged?.((snapshot) => {
+      if (mounted) setInboxState(snapshot);
+    });
+    return () => {
+      mounted = false;
+      unsub?.();
+    };
+  }, []);
   const { updateState, updateBusy, checkAppUpdate, downloadAppUpdate, pauseAppUpdate, installAppUpdate } = useUpdateController({ run, setToast: notify });
   const {
     activeNotification,
@@ -1577,6 +1594,7 @@ export default function App() {
         onDismissConfigChanged={() => setConfigChanged(false)}
         onToggleRouter={toggleRouter}
         onRestartRouter={restartRouter}
+        inboxCount={inboxState?.items.length ?? 0}
       />
 
       <main className="flex min-w-0 min-h-0 flex-1 flex-col overflow-hidden border-t border-border/80 bg-canvas">
@@ -1678,6 +1696,17 @@ export default function App() {
                 />
               )}
 
+              {page === "inbox" && (
+                <InboxPage
+                  state={inboxState}
+                  onStateChange={setInboxState}
+                  onOpenSettings={() => {
+                    setSettingsFocusSection("agent-inbox-settings");
+                    navigateTo("application");
+                  }}
+                />
+              )}
+
               {page === "application" && (
                 <AppSettingsPage
                   app={draft.app}
@@ -1695,6 +1724,10 @@ export default function App() {
                   onChangeDataDir={requestChangeDataDir}
                   onOpenDataDir={() => void openDataDir()}
                   busy={busy}
+                  inboxState={inboxState}
+                  onInboxStateChange={setInboxState}
+                  focusSectionId={settingsFocusSection}
+                  onFocusSectionHandled={() => setSettingsFocusSection(null)}
                 />
               )}
             </motion.div>
