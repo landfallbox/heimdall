@@ -1,0 +1,26 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/heimdall-core",
+    "crates/heimdall-router",
+    "crates/heimdall-native",
+    "crates/heimdall-installer",
+]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+version = "0.1.0"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+url = "2"
+encoding_rs = "0.8"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+# Shrink shipped binaries for the release installer payload.
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

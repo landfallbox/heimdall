@@ -7,6 +7,8 @@ import { join, resolve } from "node:path";
 import { _electron as electron } from "playwright";
 
 const projectRoot = resolve(".");
+const routerBinary = process.env.HEIMDALL_ROUTER_BIN
+  || join(projectRoot, "target", "debug", process.platform === "win32" ? "heimdall-router.exe" : "heimdall-router");
 const testRoot = mkdtempSync(join(tmpdir(), "heimdall-electron-"));
 const routerDataDir = join(testRoot, "router-data");
 const userDataDir = join(testRoot, "electron-user-data");
@@ -115,10 +117,12 @@ async function runTest() {
         HEIMDALL_APP_DIR: projectRoot,
         HEIMDALL_DATA_DIR: routerDataDir,
         HEIMDALL_DEV_MODE: "1",
-        HEIMDALL_NODE: process.execPath,
+        HEIMDALL_ROUTER_BIN: routerBinary,
         HEIMDALL_NOTIFICATIONS_URL: notificationsUrl,
         HEIMDALL_USER_DATA_DIR: userDataDir,
         ROUTER_CONFIG: configPath,
+        // Keep mock-server requests direct even when the host has a system proxy.
+        NO_PROXY: [process.env.NO_PROXY, "127.0.0.1", "localhost"].filter(Boolean).join(","),
       },
     });
 

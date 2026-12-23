@@ -30,7 +30,7 @@ npm test
 
 **阅读入口**
 
-- [`test/fallback-smoke.test.js`](../test/fallback-smoke.test.js)
+- [`test/fallback-smoke.test.ts`](../test/fallback-smoke.test.ts)
 - [`README.md`](../README.md)
 
 **目标**
@@ -70,9 +70,9 @@ npm test
 
 **阅读入口**
 
-- [`src/server.ts`](../src/server.ts)
-- [`src/runtime-config.ts`](../src/runtime-config.ts)
-- [`test/fallback-smoke.test.js`](../test/fallback-smoke.test.js)
+- [`crates/heimdall-router/src/server.rs`](../crates/heimdall-router/src/server.rs)
+- [`crates/heimdall-core/src/runtime_config.rs`](../crates/heimdall-core/src/runtime_config.rs)
+- [`test/fallback-smoke.test.ts`](../test/fallback-smoke.test.ts)
 
 **目标**
 
@@ -115,8 +115,8 @@ npm test
 
 **阅读入口**
 
-- [`src/vendor-circuit-breaker.ts`](../src/vendor-circuit-breaker.ts)
-- [`test/vendor-circuit-breaker.test.js`](../test/vendor-circuit-breaker.test.js)
+- [`crates/heimdall-router/src/circuit_breaker.rs`](../crates/heimdall-router/src/circuit_breaker.rs)
+- [`crates/heimdall-router/src/circuit_breaker.rs`](../crates/heimdall-router/src/circuit_breaker.rs)
 
 **目标**
 
@@ -157,11 +157,11 @@ stateDiagram-v2
 **阅读入口**
 
 - [`gui/electron/config-store.ts`](../gui/electron/config-store.ts)
-- [`src/config.ts`](../src/config.ts)
-- [`src/runtime-config.ts`](../src/runtime-config.ts)
-- [`src/server.ts`](../src/server.ts)
-- [`test/config-and-urls.test.js`](../test/config-and-urls.test.js)
-- [`test/electron-lifecycle.test.js`](../test/electron-lifecycle.test.js)
+- [`src/shared/config.ts`](../src/shared/config.ts)
+- [`crates/heimdall-core/src/runtime_config.rs`](../crates/heimdall-core/src/runtime_config.rs)
+- [`crates/heimdall-router/src/server.rs`](../crates/heimdall-router/src/server.rs)
+- [`test/config-and-urls.test.ts`](../test/config-and-urls.test.ts)
+- [`test/electron-lifecycle.test.ts`](../test/electron-lifecycle.test.ts)
 
 **目标**
 
@@ -203,9 +203,9 @@ stateDiagram-v2
 
 **阅读入口**
 
-- [`src/openai-protocol.ts`](../src/openai-protocol.ts)
-- [`test/openai-protocol.test.js`](../test/openai-protocol.test.js)
-- [`src/server.ts`](../src/server.ts)
+- [`crates/heimdall-core/src/protocol.rs`](../crates/heimdall-core/src/protocol.rs)
+- [`test/router-contract.test.ts`](../test/router-contract.test.ts)
+- [`crates/heimdall-router/src/server.rs`](../crates/heimdall-router/src/server.rs)
 
 **目标**
 
@@ -239,8 +239,8 @@ stateDiagram-v2
 - [`gui/electron/main.ts`](../gui/electron/main.ts)
 - [`gui/electron/preload.cjs`](../gui/electron/preload.cjs)
 - [`gui/electron/ipc-contracts.ts`](../gui/electron/ipc-contracts.ts)
-- [`test/ipc-contracts.test.js`](../test/ipc-contracts.test.js)
-- [`test/electron-lifecycle.test.js`](../test/electron-lifecycle.test.js)
+- [`test/ipc-contracts.test.ts`](../test/ipc-contracts.test.ts)
+- [`test/electron-lifecycle.test.ts`](../test/electron-lifecycle.test.ts)
 
 **目标**
 
@@ -278,7 +278,7 @@ npm run test:electron
 
 完成六个核心阶段后，再按优先级审阅以下内容：
 
-1. [`src/logger.ts`](../src/logger.ts)：递归敏感信息脱敏和结构化日志。
+1. [`src/shared/logger.ts`](../src/shared/logger.ts)：递归敏感信息脱敏和结构化日志。
 2. [`gui/electron/log-store.ts`](../gui/electron/log-store.ts)：基于字节游标的日志分页和文件增长处理。
 3. [`gui/electron/updater.ts`](../gui/electron/updater.ts)：自动更新状态机、失败恢复和发布元数据。
 4. [`gui/src/config-draft.ts`](../gui/src/config-draft.ts)：持久化配置与表单状态之间的无损转换。

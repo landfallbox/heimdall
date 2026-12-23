@@ -12,6 +12,9 @@ import { fetchGistFile, updateGistFile } from "../scripts/gist-client.mjs";
 const execFileAsync = promisify(execFile);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tempDir = mkdtempSync(joinPath(tmpdir(), "heimdall-gist-sync-"));
+// Local mock Gist servers must stay reachable even when the host has a system proxy.
+const savedNoProxyEnv = process.env.NO_PROXY;
+process.env.NO_PROXY = "127.0.0.1,localhost";
 
 async function runNodeScript(args: string[]): Promise<string> {
   const { stdout } = await execFileAsync(process.execPath, args, {
@@ -273,6 +276,8 @@ try {
   }
 } finally {
   rmSync(tempDir, { recursive: true, force: true });
+  if (savedNoProxyEnv === undefined) delete process.env.NO_PROXY;
+  else process.env.NO_PROXY = savedNoProxyEnv;
 }
 
 console.log("gist-sync tests passed");

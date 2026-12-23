@@ -11,8 +11,8 @@ import {
   parseRemoteNotifications,
   selectActiveNotifications,
   type RemoteNotificationsData,
-} from "../src/notifications-schema.ts";
-import { closeProxyAgent } from "../src/proxy.ts";
+} from "../src/shared/notifications-schema.ts";
+import { closeProxyAgent } from "../src/shared/proxy.ts";
 import {
   NOTIFICATIONS_CACHE_FILENAME,
   NOTIFICATIONS_REMOTE_URL,

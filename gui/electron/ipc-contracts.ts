@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { configSchema } from "../../src/config.ts";
-import { remoteModelInfoSchema } from "../../src/model-info-updater.ts";
-import { notificationActionSchema, notificationSeveritySchema } from "../../src/notifications-schema.ts";
-import { remotePricingSchema } from "../../src/pricing-updater.ts";
+import { configSchema } from "../../src/shared/config.ts";
+import { remoteModelInfoSchema } from "../../src/shared/model-info-updater.ts";
+import { notificationActionSchema, notificationSeveritySchema } from "../../src/shared/notifications-schema.ts";
+import { remotePricingSchema } from "../../src/shared/pricing-updater.ts";
 
 const emptyRequest = z.tuple([]);
 const okResponse = z.object({ ok: z.boolean() }).loose();
@@ -10,10 +10,10 @@ const pathsSchema = z.object({
   appDir: z.string(),
   dataDir: z.string(),
   configPath: z.string(),
-  serverPath: z.string(),
+  routerPath: z.string(),
+  nativeHelperPath: z.string(),
   pidPath: z.string(),
   packageRoot: z.string(),
-  nodePath: z.string(),
 });
 
 export const healthSchema = z.object({

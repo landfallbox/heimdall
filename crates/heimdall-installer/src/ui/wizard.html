@@ -1,0 +1,757 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heimdall Setup</title>
+<style>
+  :root {
+    --bg: #f8f9fb;
+    --surface: #ffffff;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --divider: #edf0f4;
+    --text: #0f172a;
+    --muted: #64748b;
+    --faint: #94a3b8;
+    --label: #475569;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --accent-text: #ffffff;
+    --danger: #dc2626;
+    --ok: #16a34a;
+    --btn-bg: #f8fafc;
+    --btn-border: #e2e8f0;
+    --icon-fg: #2563eb;
+    --ghost-hover: rgba(15, 23, 42, .05);
+    --box-shadow: 0 1px 2px rgba(15, 23, 42, .03);
+    --cta-shadow: 0 1px 2px rgba(37, 99, 235, .25), 0 6px 16px rgba(37, 99, 235, .2);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #11161f;
+      --surface: #171e2a;
+      --border: #253041;
+      --border-strong: #334155;
+      --divider: #202a39;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --faint: #64748b;
+      --label: #cbd5e1;
+      --accent: #3b82f6;
+      --accent-hover: #60a5fa;
+      --accent-text: #ffffff;
+      --danger: #f87171;
+      --ok: #4ade80;
+      --btn-bg: #1f2937;
+      --btn-border: #2e3b4e;
+      --icon-fg: #60a5fa;
+      --ghost-hover: rgba(255, 255, 255, .07);
+      --box-shadow: 0 1px 2px rgba(0, 0, 0, .25);
+      --cta-shadow: 0 1px 2px rgba(59, 130, 246, .25), 0 6px 18px rgba(59, 130, 246, .24);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+    font-size: 14px;
+  }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 12px 16px 0;
+    height: 38px;
+    flex-shrink: 0;
+  }
+  .lang-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    color: var(--faint);
+    font-size: 12px;
+  }
+  .lang-switch button {
+    font: inherit;
+    font-size: 11.5px;
+    line-height: 1;
+    border: 0;
+    background: transparent;
+    color: var(--faint);
+    padding: 5px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background .15s, color .15s;
+  }
+  .lang-switch button:hover { color: var(--text); }
+  .lang-switch button.active {
+    color: var(--text);
+    background: var(--ghost-hover);
+    font-weight: 600;
+  }
+  .lang-sep { opacity: .45; font-size: 11px; }
+
+  .body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 0 38px 34px;
+    min-height: 0;
+  }
+
+  .hero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    margin-bottom: 26px;
+  }
+  .logo { width: 64px; height: 64px; display: block; margin-bottom: 12px; }
+  .logo-rim { opacity: 0; transition: opacity .15s ease; }
+  @media (prefers-color-scheme: dark) {
+    .logo { filter: drop-shadow(0 8px 18px rgba(0, 0, 0, .45)); }
+    .logo-rim { opacity: 1; }
+  }
+  .brand-name {
+    font-size: 22px;
+    font-weight: 650;
+    letter-spacing: -.015em;
+    margin: 0;
+    line-height: 1.2;
+  }
+  .version {
+    font-size: 12.5px;
+    color: var(--muted);
+    margin: 4px 0 0;
+    font-variant-numeric: tabular-nums;
+    min-height: 18px;
+  }
+
+  /* Option B: label outside + crisp single-line input box */
+  .fields { width: 100%; max-width: 480px; }
+  .field + .field { margin-top: 16px; }
+  .field-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 0 4px 6px;
+  }
+  .field-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--label);
+    white-space: nowrap;
+  }
+  .field-note {
+    font-size: 11px;
+    line-height: 1.2;
+    color: var(--muted);
+    text-align: right;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .field-note.is-error { color: var(--danger); }
+  .field-box {
+    display: grid;
+    grid-template-columns: 18px 1fr auto;
+    align-items: center;
+    gap: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 6px 6px 6px 13px;
+    box-shadow: var(--box-shadow);
+    transition: border-color .15s, box-shadow .15s, background .15s;
+  }
+  .field-box:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  .field-box.has-error {
+    border-color: var(--danger);
+    background: color-mix(in srgb, var(--danger) 4%, var(--surface));
+  }
+  .field-box.has-error .field-icon { color: var(--danger); }
+  .field-icon {
+    color: var(--icon-fg);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .field-input {
+    width: 100%;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 4px 0;
+    text-overflow: ellipsis;
+  }
+  .field-btn {
+    font: inherit;
+    font-size: 12px;
+    font-weight: 550;
+    color: var(--text);
+    background: var(--btn-bg);
+    border: 1px solid var(--btn-border);
+    padding: 6px 13px;
+    border-radius: 8px;
+    cursor: pointer;
+    white-space: nowrap;
+    box-shadow: 0 1px 1px rgba(15, 23, 42, .04);
+    transition: border-color .15s, background .15s, color .15s;
+  }
+  .field-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--surface);
+  }
+
+  .options {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 26px;
+    margin: 24px 0 26px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    transition: color .15s;
+  }
+  .check:hover { color: var(--text); }
+  .check input {
+    width: 15px;
+    height: 15px;
+    margin: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  .cta {
+    min-width: 168px;
+    height: 42px;
+    padding: 0 28px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--accent);
+    color: var(--accent-text);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: .01em;
+    cursor: pointer;
+    box-shadow: var(--cta-shadow);
+    transition: background .15s, transform .1s, opacity .15s;
+  }
+  .cta:hover:not(:disabled) { background: var(--accent-hover); }
+  .cta:active:not(:disabled) { transform: scale(.985); }
+  .cta:disabled { opacity: .45; cursor: default; box-shadow: none; }
+
+  .cta-secondary {
+    height: 42px;
+    padding: 0 22px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .cta-secondary:hover { background: var(--ghost-hover); }
+  .btn-row { display: flex; gap: 10px; align-items: center; }
+
+  /* Progress view */
+  .progress-wrap { width: 100%; max-width: 380px; text-align: center; }
+  .progress-track {
+    height: 6px;
+    width: 100%;
+    border-radius: 999px;
+    background: var(--divider);
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0;
+    border-radius: 999px;
+    background: var(--accent);
+    transition: width .25s ease;
+  }
+  .progress-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 12px;
+    font-size: 12.5px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Done / failed view */
+  .status-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    margin-bottom: 14px;
+    background: color-mix(in srgb, var(--ok) 12%, transparent);
+    color: var(--ok);
+  }
+  .status-icon.is-fail {
+    background: color-mix(in srgb, var(--danger) 12%, transparent);
+    color: var(--danger);
+  }
+  .done-title { font-size: 20px; font-weight: 650; margin: 0 0 24px; }
+  .done-title.has-detail { margin-bottom: 16px; }
+  .done-warn {
+    width: 100%;
+    max-width: 420px;
+    font-size: 12.5px;
+    color: var(--danger);
+    text-align: center;
+    margin: 0 0 24px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--danger) 7%, transparent);
+    border: 1px solid color-mix(in srgb, var(--danger) 20%, transparent);
+    line-height: 1.45;
+    white-space: pre-line;
+  }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="lang-switch" aria-label="Language">
+      <button type="button" data-lang="zh" class="active">中</button>
+      <span class="lang-sep">/</span>
+      <button type="button" data-lang="en">EN</button>
+    </div>
+  </div>
+
+  <!-- Ready -->
+  <div class="body" id="view-ready">
+    <div class="hero">
+      <svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" aria-hidden="true">
+        <defs>
+          <linearGradient id="bg-ready" x1="58" y1="52" x2="454" y2="460" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#172033"/>
+            <stop offset="1" stop-color="#070d19"/>
+          </linearGradient>
+          <linearGradient id="route-ready" x1="170" y1="155" x2="350" y2="355" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#93c5fd"/>
+            <stop offset="1" stop-color="#2563eb"/>
+          </linearGradient>
+        </defs>
+        <rect x="48" y="48" width="416" height="416" rx="104" fill="url(#bg-ready)"/>
+        <rect class="logo-rim" x="48" y="48" width="416" height="416" rx="104" fill="none" stroke="rgba(191,219,254,0.28)" stroke-width="8"/>
+        <rect x="140" y="142" width="232" height="66" rx="24" fill="#eff6ff"/>
+        <rect x="140" y="223" width="232" height="66" rx="24" fill="#dbeafe"/>
+        <rect x="140" y="304" width="232" height="66" rx="24" fill="#bfdbfe"/>
+        <path d="M190 175H322" stroke="#2563eb" stroke-width="18" stroke-linecap="round"/>
+        <path d="M190 256H322" stroke="#2563eb" stroke-width="18" stroke-linecap="round"/>
+        <path d="M190 337H322" stroke="#2563eb" stroke-width="18" stroke-linecap="round"/>
+        <path d="M256 175C314 196 314 235 256 256C198 277 198 316 256 337" fill="none" stroke="url(#route-ready)" stroke-width="34" stroke-linecap="round"/>
+        <circle cx="256" cy="175" r="30" fill="#101827"/>
+        <circle cx="256" cy="256" r="30" fill="#101827"/>
+        <circle cx="256" cy="337" r="30" fill="#101827"/>
+        <circle cx="256" cy="175" r="12" fill="#60a5fa"/>
+        <circle cx="256" cy="256" r="12" fill="#60a5fa"/>
+        <circle cx="256" cy="337" r="12" fill="#60a5fa"/>
+      </svg>
+      <h1 class="brand-name">Heimdall</h1>
+      <p class="version" id="version-text"></p>
+    </div>
+
+    <div class="fields">
+      <div class="field">
+        <div class="field-head">
+          <label class="field-label" for="install-input" data-i18n="installDir">程序目录</label>
+          <span class="field-note hidden" id="note-install"></span>
+        </div>
+        <div class="field-box" id="box-install">
+          <span class="field-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>
+            </svg>
+          </span>
+          <input class="field-input" id="install-input" type="text" spellcheck="false">
+          <button type="button" class="field-btn" id="browse-install" data-i18n="change">更改</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="field-head">
+          <label class="field-label" for="data-input" data-i18n="dataDir">数据目录</label>
+          <span class="field-note hidden" id="note-data"></span>
+        </div>
+        <div class="field-box" id="box-data">
+          <span class="field-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <ellipse cx="12" cy="5" rx="9" ry="3"/>
+              <path d="M3 5v14a9 3 0 0 0 18 0V5"/>
+              <path d="M3 12a9 3 0 0 0 18 0"/>
+            </svg>
+          </span>
+          <input class="field-input" id="data-input" type="text" spellcheck="false">
+          <button type="button" class="field-btn" id="browse-data" data-i18n="change">更改</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="options">
+      <label class="check">
+        <input type="checkbox" id="opt-shortcut" checked>
+        <span data-i18n="desktopShortcut">创建桌面快捷方式</span>
+      </label>
+      <label class="check">
+        <input type="checkbox" id="opt-launch" checked>
+        <span data-i18n="launchAfter">安装完成后启动</span>
+      </label>
+    </div>
+
+    <button type="button" class="cta" id="btn-install">立即安装</button>
+  </div>
+
+  <!-- Progress -->
+  <div class="body hidden" id="view-progress">
+    <div class="hero" style="margin-bottom: 30px;">
+      <svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" aria-hidden="true">
+        <defs>
+          <linearGradient id="bg-progress" x1="58" y1="52" x2="454" y2="460" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#172033"/>
+            <stop offset="1" stop-color="#070d19"/>
+          </linearGradient>
+          <linearGradient id="route-progress" x1="170" y1="155" x2="350" y2="355" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#93c5fd"/>
+            <stop offset="1" stop-color="#2563eb"/>
+          </linearGradient>
+        </defs>
+        <rect x="48" y="48" width="416" height="416" rx="104" fill="url(#bg-progress)"/>
+        <rect class="logo-rim" x="48" y="48" width="416" height="416" rx="104" fill="none" stroke="rgba(191,219,254,0.28)" stroke-width="8"/>
+        <rect x="140" y="142" width="232" height="66" rx="24" fill="#eff6ff"/>
+        <rect x="140" y="223" width="232" height="66" rx="24" fill="#dbeafe"/>
+        <rect x="140" y="304" width="232" height="66" rx="24" fill="#bfdbfe"/>
+        <path d="M190 175H322" stroke="#2563eb" stroke-width="18" stroke-linecap="round"/>
+        <path d="M190 256H322" stroke="#2563eb" stroke-width="18" stroke-linecap="round"/>
+        <path d="M190 337H322" stroke="#2563eb" stroke-width="18" stroke-linecap="round"/>
+        <path d="M256 175C314 196 314 235 256 256C198 277 198 316 256 337" fill="none" stroke="url(#route-progress)" stroke-width="34" stroke-linecap="round"/>
+        <circle cx="256" cy="175" r="30" fill="#101827"/>
+        <circle cx="256" cy="256" r="30" fill="#101827"/>
+        <circle cx="256" cy="337" r="30" fill="#101827"/>
+        <circle cx="256" cy="175" r="12" fill="#60a5fa"/>
+        <circle cx="256" cy="256" r="12" fill="#60a5fa"/>
+        <circle cx="256" cy="337" r="12" fill="#60a5fa"/>
+      </svg>
+      <h1 class="brand-name">Heimdall</h1>
+      <p class="version" id="progress-heading">正在安装…</p>
+    </div>
+    <div class="progress-wrap">
+      <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+      <div class="progress-meta">
+        <span id="progress-phase">准备中</span>
+        <span id="progress-pct">0%</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Done / Failed -->
+  <div class="body hidden" id="view-done">
+    <div class="status-icon" id="status-icon">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <path id="status-path" d="M20 6L9 17l-5-5"/>
+      </svg>
+    </div>
+    <h2 class="done-title" id="done-title">安装完成</h2>
+    <div class="done-warn hidden" id="done-warn"></div>
+    <div class="btn-row">
+      <button type="button" class="cta-secondary hidden" id="btn-close-done" data-i18n="close">关闭</button>
+      <button type="button" class="cta" id="btn-done-primary">完成</button>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const i18n = {
+    zh: {
+      installDir: "程序目录",
+      dataDir: "数据目录",
+      change: "更改",
+      desktopShortcut: "创建桌面快捷方式",
+      launchAfter: "安装完成后启动",
+      installNow: "立即安装",
+      upgradeNow: "立即升级",
+      installing: "正在安装…",
+      upgrading: "正在升级…",
+      preparing: "准备中",
+      migrateHint: "将复制现有数据，原目录保留",
+      doneInstallTitle: "安装完成",
+      doneUpgradeTitle: "升级完成",
+      failTitle: "安装失败",
+      retry: "重试",
+      finish: "完成",
+      close: "关闭",
+    },
+    en: {
+      installDir: "Install to",
+      dataDir: "Data dir",
+      change: "Change",
+      desktopShortcut: "Desktop shortcut",
+      launchAfter: "Launch after install",
+      installNow: "Install",
+      upgradeNow: "Upgrade",
+      installing: "Installing…",
+      upgrading: "Upgrading…",
+      preparing: "Preparing",
+      migrateHint: "Existing data will be copied; original folder stays intact",
+      doneInstallTitle: "Installed",
+      doneUpgradeTitle: "Updated",
+      failTitle: "Install failed",
+      retry: "Retry",
+      finish: "Done",
+      close: "Close",
+    },
+  };
+
+  let lang = /^zh/i.test(navigator.language || "zh-CN") ? "zh" : "en";
+  let current = "ready";
+  let state = {
+    installDir: "",
+    dataDir: "",
+    defaultDataDir: "",
+    existingInstall: false,
+    version: "",
+    dataMigrates: false,
+  };
+  let errors = { install: "", data: "" };
+
+  const $ = (id) => document.getElementById(id);
+  const t = (key) => i18n[lang][key];
+
+  function send(message) {
+    if (window.ipc && typeof window.ipc.postMessage === "function") {
+      window.ipc.postMessage(JSON.stringify(message));
+    } else if (window.chrome && window.chrome.webview) {
+      window.chrome.webview.postMessage(message);
+    }
+  }
+
+  function showView(next) {
+    current = next;
+    $("view-ready").classList.toggle("hidden", next !== "ready");
+    $("view-progress").classList.toggle("hidden", next !== "progress");
+    $("view-done").classList.toggle("hidden", next !== "done");
+  }
+
+  function setNote(el, text, isError) {
+    el.textContent = text || "";
+    el.classList.toggle("hidden", !text);
+    el.classList.toggle("is-error", Boolean(text && isError));
+  }
+
+  function refreshFeedback() {
+    $("box-install").classList.toggle("has-error", Boolean(errors.install));
+    $("box-data").classList.toggle("has-error", Boolean(errors.data));
+    setNote($("note-install"), errors.install, true);
+    if (errors.data) {
+      setNote($("note-data"), errors.data, true);
+    } else if (state.dataDir && $("data-input").value.trim() !== state.dataDir) {
+      setNote($("note-data"), t("migrateHint"), false);
+    } else {
+      setNote($("note-data"), "", false);
+    }
+    $("btn-install").disabled = Boolean(errors.install || errors.data);
+  }
+
+  function applyTexts() {
+    document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+    document.querySelectorAll(".lang-switch [data-lang]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-lang") === lang);
+    });
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      el.textContent = t(el.getAttribute("data-i18n"));
+    });
+    $("version-text").textContent = state.version ? `v${state.version}` : "";
+    $("btn-install").textContent = state.existingInstall ? t("upgradeNow") : t("installNow");
+    $("progress-heading").textContent = state.existingInstall ? t("upgrading") : t("installing");
+    if (!$("progress-phase").dataset.custom) {
+      $("progress-phase").textContent = t("preparing");
+    }
+    refreshFeedback();
+  }
+
+  function validate(field, path) {
+    send({ command: "validate", field, path });
+  }
+
+  document.querySelectorAll(".lang-switch [data-lang]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      lang = btn.getAttribute("data-lang");
+      applyTexts();
+    });
+  });
+
+  $("install-input").addEventListener("input", (event) => {
+    errors.install = "";
+    refreshFeedback();
+    validate("install", event.target.value);
+  });
+  $("data-input").addEventListener("input", (event) => {
+    errors.data = "";
+    refreshFeedback();
+    validate("data", event.target.value);
+  });
+  $("browse-install").addEventListener("click", () => send({ command: "browse", field: "install" }));
+  $("browse-data").addEventListener("click", () => send({ command: "browse", field: "data" }));
+
+  $("btn-install").addEventListener("click", () => {
+    if (errors.install || errors.data) return;
+    $("progress-heading").textContent = state.existingInstall ? t("upgrading") : t("installing");
+    $("progress-phase").textContent = t("preparing");
+    delete $("progress-phase").dataset.custom;
+    $("progress-fill").style.width = "5%";
+    $("progress-pct").textContent = "5%";
+    showView("progress");
+    send({
+      command: "install",
+      installDir: $("install-input").value.trim(),
+      dataDir: $("data-input").value.trim(),
+      desktopShortcut: $("opt-shortcut").checked,
+      runApp: $("opt-launch").checked,
+    });
+  });
+
+  let doneMode = "ok";
+
+  $("btn-done-primary").addEventListener("click", () => {
+    if (doneMode === "fail") {
+      showView("ready");
+      return;
+    }
+    send({ command: "close" });
+  });
+  $("btn-close-done").addEventListener("click", () => send({ command: "close" }));
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && current !== "progress") {
+      send({ command: "cancel" });
+    }
+  });
+
+  function handleEvent(message) {
+    if (!message || typeof message !== "object") return;
+    switch (message.event) {
+      case "state":
+        state = {
+          installDir: message.installDir || "",
+          dataDir: message.dataDir || "",
+          defaultDataDir: message.defaultDataDir || "",
+          existingInstall: Boolean(message.existingInstall),
+          version: message.version || "",
+          dataMigrates: Boolean(message.dataMigrates),
+        };
+        errors = { install: "", data: "" };
+        $("install-input").value = state.installDir;
+        $("data-input").value = state.dataDir;
+        applyTexts();
+        showView("ready");
+        break;
+      case "validation":
+        if (message.field === "install") {
+          errors.install = message.ok ? "" : (message.error || "");
+        } else {
+          errors.data = message.ok ? "" : (message.error || "");
+        }
+        refreshFeedback();
+        break;
+      case "browsed":
+        if (message.field === "install") {
+          $("install-input").value = message.path;
+          errors.install = "";
+        } else {
+          $("data-input").value = message.path;
+          errors.data = "";
+        }
+        refreshFeedback();
+        validate(message.field, message.path);
+        break;
+      case "progress": {
+        const pct = Math.max(0, Math.min(100, Number(message.percent) || 0));
+        $("progress-fill").style.width = `${pct}%`;
+        $("progress-pct").textContent = `${pct}%`;
+        if (message.message || message.phase) {
+          $("progress-phase").textContent = message.message || message.phase;
+          $("progress-phase").dataset.custom = "1";
+        }
+        break;
+      }
+      case "installed": {
+        doneMode = "ok";
+        const hasWarnings = Boolean(message.warnings && message.warnings.length > 0);
+        $("status-icon").classList.remove("is-fail");
+        $("status-path").setAttribute("d", "M20 6L9 17l-5-5");
+        $("done-title").textContent = state.existingInstall ? t("doneUpgradeTitle") : t("doneInstallTitle");
+        $("done-title").classList.toggle("has-detail", hasWarnings);
+        if (hasWarnings) {
+          $("done-warn").textContent = message.warnings.join("\n");
+          $("done-warn").classList.remove("hidden");
+        } else {
+          $("done-warn").classList.add("hidden");
+        }
+        $("btn-close-done").classList.add("hidden");
+        $("btn-done-primary").textContent = t("finish");
+        showView("done");
+        break;
+      }
+      case "failed": {
+        doneMode = "fail";
+        const hasMessage = Boolean(message.message);
+        $("status-icon").classList.add("is-fail");
+        $("status-path").setAttribute("d", "M18 6L6 18M6 6l12 12");
+        $("done-title").textContent = t("failTitle");
+        $("done-title").classList.toggle("has-detail", hasMessage);
+        $("done-warn").textContent = message.message || "";
+        $("done-warn").classList.toggle("hidden", !hasMessage);
+        $("btn-close-done").classList.remove("hidden");
+        $("btn-done-primary").textContent = t("retry");
+        showView("done");
+        break;
+      }
+    }
+  }
+
+  window.__heimdallEvent = handleEvent;
+  if (window.chrome && window.chrome.webview) {
+    window.chrome.webview.addEventListener("message", (event) => handleEvent(event.data));
+  }
+  applyTexts();
+  send({ command: "state" });
+})();
+</script>
+</body>
+</html>

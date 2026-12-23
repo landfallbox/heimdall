@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer, get as httpGet, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { fetchWithProxy, isNoProxyHost, normalizeProxyUrl, resolveProxyUrl } from "../src/proxy.ts";
+import { fetchWithProxy, isNoProxyHost, normalizeProxyUrl, resolveProxyUrl } from "../src/shared/proxy.ts";
 
 // ---------- normalizeProxyUrl ----------
 assert.equal(normalizeProxyUrl("127.0.0.1:7890"), "http://127.0.0.1:7890/");

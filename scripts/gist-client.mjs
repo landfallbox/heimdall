@@ -1,8 +1,8 @@
 // Shared GitHub Gist API client used by refresh scripts to read and update
 // hosted JSON datasets (pricing.json, model-info.json) without committing
 // daily bot PRs to the main code repository.
-import { fetchWithProxy } from "../src/proxy.ts";
-import { isPlaceholderGistValue } from "../src/remote-sources.ts";
+import { fetchWithProxy } from "../src/shared/proxy.ts";
+import { isPlaceholderGistValue } from "../src/shared/remote-sources.ts";
 
 const DEFAULT_GITHUB_API_BASE = "https://api.github.com";
 const DEFAULT_USER_AGENT = "Heimdall-Gist-Sync";

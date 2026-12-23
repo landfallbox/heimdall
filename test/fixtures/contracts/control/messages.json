@@ -1,0 +1,93 @@
+{
+  "mainToRouter": [
+    {
+      "line": "{\"type\":\"reload-config\",\"requestId\":\"req-1\"}",
+      "value": { "type": "reload-config", "requestId": "req-1" }
+    },
+    {
+      "line": "{\"type\":\"shutdown\"}",
+      "value": { "type": "shutdown" }
+    }
+  ],
+  "routerToMain": [
+    {
+      "line": "{\"type\":\"router_ready\"}",
+      "value": { "type": "router_ready" }
+    },
+    {
+      "line": "{\"type\":\"config-reloaded\",\"requestId\":\"req-1\",\"ok\":true,\"applied\":true,\"configRevision\":\"abc123\",\"restartRequired\":false,\"restartFields\":[]}",
+      "value": {
+        "type": "config-reloaded",
+        "requestId": "req-1",
+        "ok": true,
+        "applied": true,
+        "configRevision": "abc123",
+        "restartRequired": false,
+        "restartFields": []
+      }
+    },
+    {
+      "line": "{\"type\":\"config-reload-failed\",\"requestId\":\"req-2\",\"ok\":false,\"error\":\"bad config\"}",
+      "value": {
+        "type": "config-reload-failed",
+        "requestId": "req-2",
+        "ok": false,
+        "error": "bad config"
+      }
+    }
+  ],
+  "nativeRequests": [
+    {
+      "line": "{\"id\":\"n1\",\"method\":\"hotkey.set\",\"params\":{\"id\":\"inbox\",\"enabled\":true,\"modifiers\":[\"ctrl\",\"shift\"],\"trigger\":\"release\"}}",
+      "value": {
+        "id": "n1",
+        "method": "hotkey.set",
+        "params": {
+          "id": "inbox",
+          "enabled": true,
+          "modifiers": ["ctrl", "shift"],
+          "trigger": "release"
+        }
+      }
+    },
+    {
+      "line": "{\"id\":\"n2\",\"method\":\"ping\",\"params\":{}}",
+      "value": { "id": "n2", "method": "ping", "params": {} }
+    }
+  ],
+  "health": {
+    "ok": true,
+    "instanceId": "instance-1",
+    "configRevision": "abc123",
+    "restartRequired": false,
+    "restartFields": [],
+    "vendorCount": 1,
+    "vendors": [
+      {
+        "name": "Demo",
+        "priority": 0,
+        "enabled": true,
+        "models": [
+          {
+            "id": "model-1",
+            "enabled": true,
+            "circuit": {
+              "state": "closed",
+              "consecutiveFailures": 0,
+              "ejectionCount": 0,
+              "retryAt": "",
+              "probeInFlight": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "routerPid": {
+    "pid": 12345,
+    "instanceId": "instance-1",
+    "managementToken": "token-1",
+    "configPath": "D:\\HeimdallData\\config.json",
+    "startedAt": "2026-12-19T10:00:00.000Z"
+  }
+}

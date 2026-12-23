@@ -4,22 +4,23 @@ import http from "node:http";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getModelInfo } from "../src/model-info.ts";
-import type { RemoteModelInfoData } from "../src/model-info.ts";
-import { closeProxyAgent } from "../src/proxy.ts";
+import { getModelInfo } from "../src/shared/model-info.ts";
+import type { RemoteModelInfoData } from "../src/shared/model-info.ts";
+import { closeProxyAgent } from "../src/shared/proxy.ts";
 import {
   MODEL_INFO_CACHE_FILENAME,
   MODEL_INFO_REMOTE_URL,
   fetchRemoteModelInfo,
   loadModelInfoCache,
   parseRemoteModelInfo,
-  refreshModelInfo,
   resolveModelInfoRemoteUrl,
   saveModelInfoCache,
-  startModelInfoRefresh,
-} from "../src/model-info-updater.ts";
+} from "../src/shared/model-info-updater.ts";
 
 const tempDir = mkdtempSync(join(tmpdir(), "heimdall-model-info-test-"));
+// Local mock servers must stay reachable even when the host has a system proxy.
+const savedNoProxyEnv = process.env.NO_PROXY;
+process.env.NO_PROXY = "127.0.0.1,localhost";
 
 // Far-future dates keep the newer/stale ordering stable no matter what date a
 // real refresh stamps into the bundled catalog.
@@ -81,55 +82,24 @@ try {
   assert.equal(loadModelInfoCache(cacheDir), null);
   saveModelInfoCache(cacheDir, remoteData(CACHE_DATE));
 
-  // --- refreshModelInfo against a mock server ---
+
+  // --- fetchRemoteModelInfo against a mock server ---
   const { server: newerServer, url: newerUrl } = await createMockModelInfoServer(remoteData(NEWER_DATE));
   try {
-    const refreshed = await refreshModelInfo({ dataDir: cacheDir, url: newerUrl });
-    if (refreshed.status !== "updated") {
-      throw new Error(`expected updated status, got ${refreshed.status}`);
-    }
-    assert.equal(refreshed.updatedAt, NEWER_DATE);
-    assert.equal(refreshed.models, 2);
-    assert.equal(loadModelInfoCache(cacheDir)!.updatedAt, NEWER_DATE);
-    assert.equal(getModelInfo("remote-only-model")?.contextWindow, 256000);
-
-    const unchanged = await refreshModelInfo({ dataDir: cacheDir, url: newerUrl });
-    assert.equal(unchanged.status, "unchanged");
+    const fetched = await fetchRemoteModelInfo(newerUrl);
+    assert.equal(fetched.updatedAt, NEWER_DATE);
+    assert.equal(Object.keys(fetched.models).length, 2);
   } finally {
     newerServer.close();
   }
 
-  const { server: staleServer, url: staleUrl } = await createMockModelInfoServer(remoteData(STALE_DATE));
-  try {
-    const stale = await refreshModelInfo({ dataDir: cacheDir, url: staleUrl });
-    assert.equal(stale.status, "unchanged");
-    assert.equal(loadModelInfoCache(cacheDir)!.updatedAt, NEWER_DATE);
-  } finally {
-    staleServer.close();
-  }
-
   const { server: errorServer, url: errorUrl } = await createMockModelInfoServer({ broken: true }, { status: 500 });
   try {
-    const failed = await refreshModelInfo({ dataDir: cacheDir, url: errorUrl });
-    if (failed.status !== "failed") {
-      throw new Error(`expected failed status, got ${failed.status}`);
-    }
-    assert.match(failed.error, /status 500/);
-    assert.equal(loadModelInfoCache(cacheDir)!.updatedAt, NEWER_DATE);
+    await assert.rejects(() => fetchRemoteModelInfo(errorUrl), /status 500/);
   } finally {
     errorServer.close();
   }
 
-  const downServer = http.createServer(() => {});
-  downServer.listen(0, "127.0.0.1");
-  await once(downServer, "listening");
-  const downUrl = `http://127.0.0.1:${(downServer.address() as import("net").AddressInfo).port}/model-info.json`;
-  downServer.close();
-  const refused = await refreshModelInfo({ dataDir: cacheDir, url: downUrl });
-  assert.equal(refused.status, "failed");
-  assert.equal(loadModelInfoCache(cacheDir)!.updatedAt, NEWER_DATE);
-
-  // --- fetchRemoteModelInfo timeout ---
   const { server: hangServer, url: hangUrl } = await createMockModelInfoServer(null, { hang: true });
   try {
     await assert.rejects(() => fetchRemoteModelInfo(hangUrl, 100), /aborted|abort|timeout/i);
@@ -151,14 +121,6 @@ try {
       process.env.HEIMDALL_MODEL_INFO_URL = savedEnvUrl;
     }
   }
-
-  // --- placeholder Gist URL skips fetch cleanly ---
-  const placeholderSkipped = await refreshModelInfo({
-    dataDir: cacheDir,
-    url: "https://gist.githubusercontent.com/landfallbox/REPLACE_WITH_MODEL_INFO_GIST_ID/raw/model-info.json",
-  });
-  assert.equal(placeholderSkipped.status, "unchanged");
-  assert.equal(placeholderSkipped.updatedAt, NEWER_DATE);
 
   // --- fetchRemoteModelInfo routes through HTTP_PROXY ---
   const proxyHits: string[] = [];
@@ -198,20 +160,10 @@ try {
     forwardProxy.close();
     proxiedTarget.close();
   }
-
-  // --- startModelInfoRefresh applies cache and refreshes immediately ---
-  const refreshDir = join(tempDir, "refresh");
-  const { server: refreshServer, url: refreshUrl } = await createMockModelInfoServer(remoteData(REFRESH_DATE));
-  try {
-    const stop = startModelInfoRefresh({ dataDir: refreshDir, url: refreshUrl, intervalMs: 60_000 });
-    await waitFor(() => existsSync(join(refreshDir, MODEL_INFO_CACHE_FILENAME)), "expected model info cache to be written");
-    assert.equal(loadModelInfoCache(refreshDir)!.updatedAt, REFRESH_DATE);
-    stop();
-  } finally {
-    refreshServer.close();
-  }
 } finally {
   rmSync(tempDir, { recursive: true, force: true });
+  if (savedNoProxyEnv === undefined) delete process.env.NO_PROXY;
+  else process.env.NO_PROXY = savedNoProxyEnv;
 }
 
 console.log("model-info-updater tests passed");

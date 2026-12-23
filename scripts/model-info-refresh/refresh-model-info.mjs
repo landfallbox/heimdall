@@ -27,7 +27,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { MODEL_INFO_GIST_FILENAME, MODEL_INFO_GIST_ID, isPlaceholderGistValue } from "../../src/remote-sources.ts";
+import { MODEL_INFO_GIST_FILENAME, MODEL_INFO_GIST_ID, isPlaceholderGistValue } from "../../src/shared/remote-sources.ts";
 import { fetchGistFile, updateGistFile } from "../gist-client.mjs";
 import {
   evaluateModelInfoRisk,
@@ -405,12 +405,7 @@ async function main() {
   }
 
   writeFileEnsured(dataFile, nextRaw);
-  if (dataFile === DATA_FILE) {
-    run("node", [GENERATOR]);
-    console.log(`wrote ${path.relative(ROOT, dataFile)} and regenerated src/model-info-data.ts`);
-  } else {
-    console.log(`wrote ${dataFile} (custom data file; src/model-info-data.ts not regenerated)`);
-  }
+    console.log(`wrote ${path.relative(ROOT, dataFile)}`);
   writeAlertFile();
 }
 

@@ -4,9 +4,9 @@
 // The merge only adds or modifies models: retired models are never deleted and
 // a vendor whose scrape lost most of its models is skipped entirely (circuit
 // breaker) so a page redesign never commits half-written data.
-import { fetchWithProxy } from "../../src/proxy.ts";
-import { validateRemotePricing } from "../../src/pricing-updater.ts";
-import { isValidModelId, NOISE_WORDS } from "../../src/model-info-schema.ts";
+import { fetchWithProxy } from "../../src/shared/proxy.ts";
+import { validateRemotePricing } from "../../src/shared/pricing-updater.ts";
+import { isValidModelId, NOISE_WORDS } from "../../src/shared/model-info-schema.ts";
 
 export { isValidModelId, NOISE_WORDS };
 

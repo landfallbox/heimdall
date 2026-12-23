@@ -28,7 +28,7 @@ import { getVendorModels, type Draft, type VendorDraft, type VendorModelDraft } 
 import { VENDOR_PRESETS, type VendorPreset } from "../data/vendor-presets.ts";
 import { formatCompactTokenCount, formatCosts } from "../lib/format.ts";
 import { cn } from "../lib/utils.ts";
-import { getCatalogPriceView, isPricingCatalogKey } from "../../../src/usage.ts";
+import { getCatalogPriceView, isPricingCatalogKey } from "../../../src/shared/usage.ts";
 import { Field } from "../components/field.tsx";
 import { SecretInput } from "../components/secret-input.tsx";
 import { EndpointRow } from "../components/endpoint-row.tsx";

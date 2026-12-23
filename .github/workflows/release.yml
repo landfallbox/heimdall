@@ -22,6 +22,14 @@ jobs:
           node-version: 24
           cache: npm
 
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+
       - name: Validate release version
         shell: pwsh
         run: |
@@ -53,34 +61,20 @@ jobs:
 
       - name: Build Windows installer
         shell: pwsh
-        run: npm run dist:windows
-
-      - name: Generate transitional latest.yml for legacy NSIS installs
-        shell: pwsh
+        env:
+          CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
         run: |
-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $exePath = "release/heimdall-Setup-$version.exe"
-          $sha512 = [System.Security.Cryptography.SHA512]::Create()
-          $stream = [System.IO.File]::OpenRead($exePath)
-          try {
-            $hashBytes = $sha512.ComputeHash($stream)
-          } finally {
-            $stream.Dispose()
+          foreach ($name in @("CSC_LINK", "CSC_KEY_PASSWORD")) {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
+              Remove-Item -Path "Env:$name" -ErrorAction SilentlyContinue
+            }
           }
-          $sha512Base64 = [Convert]::ToBase64String($hashBytes)
-          $size = (Get-Item $exePath).Length
-          $releaseDate = [DateTime]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'")
-          $yml = @(
-            "version: $version",
-            "files:",
-            "  - url: heimdall-Setup-$version.exe",
-            "    sha512: $sha512Base64",
-            "    size: $size",
-            "path: heimdall-Setup-$version.exe",
-            "sha512: $sha512Base64",
-            "releaseDate: '$releaseDate'"
-          ) -join "`n"
-          Set-Content -Path "release/latest.yml" -Value $yml -Encoding UTF8
+          if (-not (Test-Path Env:CSC_LINK)) {
+            Write-Output "Windows signing certificate is not configured; building unsigned installer."
+          }
+          npm run dist:windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Validate Windows release assets
         shell: pwsh
@@ -93,6 +87,32 @@ jobs:
           foreach ($asset in $assets) {
             if (-not (Test-Path $asset -PathType Leaf)) {
               throw "Missing release asset: $asset"
+            }
+          }
+          $nodeRuntime = Get-ChildItem -Path "release/win-unpacked" -Recurse -Filter "node.exe" -ErrorAction SilentlyContinue
+          if ($nodeRuntime) {
+            throw "Windows package must not bundle node.exe: $($nodeRuntime.FullName -join ', ')"
+          }
+          $exePath = "release/heimdall-Setup-$version.exe"
+          $sha512 = [System.Security.Cryptography.SHA512]::Create()
+          $stream = [System.IO.File]::OpenRead($exePath)
+          try {
+            $sha512Base64 = [Convert]::ToBase64String($sha512.ComputeHash($stream))
+          } finally {
+            $stream.Dispose()
+          }
+          $size = (Get-Item $exePath).Length
+          $yml = Get-Content "release/latest.yml" -Raw
+          foreach ($expected in @(
+            "version: $version",
+            "  - url: heimdall-Setup-$version.exe",
+            "    sha512: $sha512Base64",
+            "    size: $size",
+            "path: heimdall-Setup-$version.exe",
+            "sha512: $sha512Base64"
+          )) {
+            if ($yml -notmatch [regex]::Escape($expected)) {
+              throw "latest.yml is missing expected entry: $expected"
             }
           }
 
@@ -124,6 +144,17 @@ jobs:
         with:
           node-version: 24
           cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Add macOS Rust targets
+        run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
 
       - name: Validate release version
         shell: pwsh
@@ -176,6 +207,44 @@ jobs:
             Write-Output "Apple signing certificate is not configured; building unsigned macOS installers."
           }
           npm run dist:mac -- --publish never
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify macOS bundle layout and signatures
+        shell: pwsh
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+        run: |
+          $apps = Get-ChildItem -Path "release" -Recurse -Filter "Heimdall.app" -Directory |
+            Where-Object { $_.FullName -notmatch "-temp" }
+          if (-not $apps) { throw "Packaged Heimdall.app was not found under release." }
+          $appPath = $apps[0].FullName
+          $nodeRuntime = Get-ChildItem -Path $appPath -Filter "node.exe" -Recurse -ErrorAction SilentlyContinue
+          if ($nodeRuntime) { throw "macOS package must not bundle node.exe." }
+          foreach ($binName in @("heimdall-router", "heimdall-native")) {
+            $binPath = Join-Path $appPath "Contents/Resources/bin/$binName"
+            if (-not (Test-Path $binPath -PathType Leaf)) {
+              throw "macOS bundle is missing the bundled binary: $binPath"
+            }
+            $archs = (& lipo -archs $binPath) -join " "
+            Write-Output "Bundled $binName architectures: $archs"
+            if ($archs -notmatch "x86_64" -or $archs -notmatch "arm64") {
+              throw "Bundled $binName is not universal: $archs"
+            }
+          }
+          if (-not [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable("CSC_LINK"))) {
+            & codesign --verify --deep --strict --verbose=2 $appPath
+            if ($LASTEXITCODE -ne 0) { throw "codesign verification failed for $appPath" }
+            foreach ($binName in @("heimdall-router", "heimdall-native")) {
+              $binPath = Join-Path $appPath "Contents/Resources/bin/$binName"
+              $details = (& codesign --display --verbose=2 $binPath 2>&1) -join "`n"
+              if ($details -notmatch "runtime") {
+                throw "Bundled $binName is missing the hardened runtime flag."
+              }
+            }
+            Write-Output "codesign verification passed with hardened runtime."
+          } else {
+            Write-Output "Apple signing certificate is not configured; skipping codesign verification (unsigned build)."
+          }
 
       - name: Validate macOS release assets
         shell: pwsh

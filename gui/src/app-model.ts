@@ -1,6 +1,6 @@
 import { getVendorModels, type ConfigVendorInput, type Draft, type PricingMode, type VendorDraft, type VendorModelDraft, type VendorModelVsCodeDraft, type VendorModelVsCodeModelCache } from "./config-draft.ts";
-import { getCatalogPriceView, isPricingCatalogKey, PRICING_CATALOG_KEYS } from "../../src/usage.ts";
-import { getModelInfo, type ModelInfo } from "../../src/model-info.ts";
+import { getCatalogPriceView, isPricingCatalogKey, PRICING_CATALOG_KEYS } from "../../src/shared/usage.ts";
+import { getModelInfo, type ModelInfo } from "../../src/shared/model-info.ts";
 import type { HealthState, LogEntry, LogFilter, Tone, VendorHealth } from "./types.ts";
 
 export interface FieldIssue {

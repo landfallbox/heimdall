@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  WINDOWS_UPDATE_INSTALLER_ARGS,
   downloadWindowsAsset,
   formatGitHubRateLimitError,
   parseContentRangeHeader,
@@ -16,6 +17,12 @@ import {
   resolveWindowsLatestRelease,
   type ApiReleaseCacheEntry,
 } from "../gui/electron/updater.ts";
+
+// The installer owns relaunching the app (new build on success, previous
+// build after rollback), so the updater must not disable restarts.
+{
+  assert.deepEqual([...WINDOWS_UPDATE_INSTALLER_ARGS], ["--update", "--silent"]);
+}
 
 const moduleDirectory = dirname(fileURLToPath(import.meta.url));
 const scenarioPath = join(moduleDirectory, "updater-scenario.ts");

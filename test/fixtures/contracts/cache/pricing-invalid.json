@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-01T00:00:00.000Z",
+  "catalogs": {
+    "openai": {
+      "models": {
+        "bad!": {
+          "currency": "USD",
+          "inputPerMillion": -1,
+          "cachedInputPerMillion": null,
+          "outputPerMillion": 1
+        }
+      }
+    }
+  }
+}

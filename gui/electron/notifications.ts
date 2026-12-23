@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { z } from "zod";
-import type { Logger } from "../../src/logger.ts";
+import type { Logger } from "../../src/shared/logger.ts";
 import {
   isValidHttpsUrl,
   parseRemoteNotifications,
@@ -9,7 +9,7 @@ import {
   type RemoteNotificationAction,
   type RemoteNotificationItem,
   type RemoteNotificationsData,
-} from "../../src/notifications-schema.ts";
+} from "../../src/shared/notifications-schema.ts";
 import {
   GIST_OWNER,
   NOTIFICATIONS_GIST_FILENAME,
@@ -20,7 +20,7 @@ import {
   readJsonCache,
   resolveRemoteSourceUrl,
   writeJsonCacheAtomic,
-} from "../../src/remote-sources.ts";
+} from "../../src/shared/remote-sources.ts";
 
 export const NOTIFICATIONS_CACHE_FILENAME = "notifications-cache.json";
 export const NOTIFICATIONS_STATE_FILENAME = "notifications-state.json";
