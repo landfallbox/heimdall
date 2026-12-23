@@ -146,10 +146,19 @@ pub fn default_config() -> Value {
         ),
     );
 
+    let mut inbox = Map::new();
+    inbox.insert("enabled".into(), Value::Bool(true));
+    inbox.insert("hotkeyEnabled".into(), Value::Bool(true));
+    inbox.insert("capsuleEnabled".into(), Value::Bool(false));
+    inbox.insert("hotkey".into(), Value::String("Ctrl+Shift+Y".into()));
+    inbox.insert("agentsAutoInitialized".into(), Value::Bool(false));
+    inbox.insert("capsulePosition".into(), Value::Null);
+
     let mut root = Map::new();
     root.insert("app".into(), Value::Object(app));
     root.insert("router".into(), Value::Object(router));
     root.insert("vendors".into(), Value::Array(vec![]));
+    root.insert("inbox".into(), Value::Object(inbox));
     Value::Object(root)
 }
 
@@ -200,6 +209,7 @@ pub fn normalize_config(config: Option<&Value>) -> Value {
     let app = merged.get("app").and_then(Value::as_object);
     let router = merged.get("router").and_then(Value::as_object);
     let vendors = merged.get("vendors").and_then(Value::as_array);
+    let inbox = merged.get("inbox").and_then(Value::as_object);
 
     let mut app_out = Map::new();
     let close_behavior = match get(app, "closeBehavior").as_str() {
@@ -282,10 +292,49 @@ pub fn normalize_config(config: Option<&Value>) -> Value {
         None => Value::Array(vec![]),
     };
 
+    let inbox_enabled = !matches!(get(inbox, "enabled"), Value::Bool(false));
+    let mut hotkey_enabled = !matches!(get(inbox, "hotkeyEnabled"), Value::Bool(false));
+    let capsule_enabled = matches!(get(inbox, "capsuleEnabled"), Value::Bool(true));
+    if !hotkey_enabled && !capsule_enabled {
+        hotkey_enabled = true;
+    }
+    let hotkey = match get(inbox, "hotkey").as_str() {
+        Some(text) if !text.trim().is_empty() => text.trim().to_owned(),
+        _ => "Ctrl+Shift+Y".to_owned(),
+    };
+    let agents_auto_initialized = matches!(get(inbox, "agentsAutoInitialized"), Value::Bool(true));
+    let capsule_position = match get(inbox, "capsulePosition").as_object() {
+        Some(pos) => {
+            let x = pos.get("x").and_then(Value::as_f64);
+            let y = pos.get("y").and_then(Value::as_f64);
+            match (x, y) {
+                (Some(x), Some(y)) if x.is_finite() && y.is_finite() => {
+                    let mut out_pos = Map::new();
+                    out_pos.insert("x".into(), json_number(x.round()));
+                    out_pos.insert("y".into(), json_number(y.round()));
+                    Value::Object(out_pos)
+                }
+                _ => Value::Null,
+            }
+        }
+        None => Value::Null,
+    };
+    let mut inbox_out = Map::new();
+    inbox_out.insert("enabled".into(), Value::Bool(inbox_enabled));
+    inbox_out.insert("hotkeyEnabled".into(), Value::Bool(hotkey_enabled));
+    inbox_out.insert("capsuleEnabled".into(), Value::Bool(capsule_enabled));
+    inbox_out.insert("hotkey".into(), Value::String(hotkey));
+    inbox_out.insert(
+        "agentsAutoInitialized".into(),
+        Value::Bool(agents_auto_initialized),
+    );
+    inbox_out.insert("capsulePosition".into(), capsule_position);
+
     let mut out = Map::new();
     out.insert("app".into(), Value::Object(app_out));
     out.insert("router".into(), Value::Object(router_out));
     out.insert("vendors".into(), vendors_out);
+    out.insert("inbox".into(), Value::Object(inbox_out));
     Value::Object(out)
 }
 
@@ -647,6 +696,42 @@ pub fn validate_config(
         }
     }
 
+    if let Some(inbox) = root.get("inbox").and_then(Value::as_object) {
+        for key in [
+            "enabled",
+            "hotkeyEnabled",
+            "capsuleEnabled",
+            "agentsAutoInitialized",
+        ] {
+            if let Some(value) = inbox.get(key)
+                && !value.is_boolean()
+            {
+                errors.push(format!("inbox.{key}: Invalid input"));
+            }
+        }
+        if let Some(hotkey) = inbox.get("hotkey")
+            && !hotkey.as_str().is_some_and(|s| !s.trim().is_empty())
+        {
+            errors.push("inbox.hotkey: Invalid input".into());
+        }
+        if let Some(pos) = inbox.get("capsulePosition")
+            && !pos.is_null()
+        {
+            let valid = pos.as_object().is_some_and(|obj| {
+                obj.get("x")
+                    .and_then(Value::as_f64)
+                    .is_some_and(f64::is_finite)
+                    && obj
+                        .get("y")
+                        .and_then(Value::as_f64)
+                        .is_some_and(f64::is_finite)
+            });
+            if !valid {
+                errors.push("inbox.capsulePosition: Invalid input".into());
+            }
+        }
+    }
+
     if errors.is_empty() {
         Ok(())
     } else {
@@ -755,7 +840,7 @@ pub fn runtime_config_revision(config: &Value) -> Option<String> {
     Some(sha256_hex(text.as_bytes()))
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
+pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
     const K: [u32; 64] = [
         0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
         0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,

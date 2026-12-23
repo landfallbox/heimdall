@@ -38,6 +38,8 @@ pub enum RouterToMain {
         ok: bool,
         error: String,
     },
+    #[serde(rename = "inbox-updated")]
+    InboxUpdated,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

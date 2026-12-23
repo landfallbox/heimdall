@@ -1,5 +1,13 @@
 import { z } from "zod";
 import { UI_SCALE_MODES, normalizeUiScale, type UiScaleMode } from "./ui-scale.ts";
+import {
+  DEFAULT_INBOX_CONFIG,
+  normalizeInboxConfig,
+  type CapsulePosition,
+  type NormalizedInboxConfig,
+} from "./inbox.ts";
+
+export type { CapsulePosition, NormalizedInboxConfig };
 
 export type CloseBehavior = "tray" | "exit" | "ask";
 export type ThemeMode = "system" | "light" | "dark";
@@ -98,6 +106,7 @@ export type NormalizedConfig = {
   app: NormalizedAppConfig;
   router: NormalizedRouterConfig;
   vendors: NormalizedVendor[];
+  inbox: NormalizedInboxConfig;
 };
 
 export const DEFAULT_CONFIG: NormalizedConfig = {
@@ -117,6 +126,7 @@ export const DEFAULT_CONFIG: NormalizedConfig = {
     fallbackStatusCodes: [408, 409, 425, 429, 500, 502, 503, 504],
   },
   vendors: [],
+  inbox: { ...DEFAULT_INBOX_CONFIG },
 };
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
@@ -247,6 +257,17 @@ export const configSchema = z.object({
     fallbackStatusCodes: z.array(statusCodeSchema).min(1),
   }),
   vendors: z.array(vendorSchema),
+  inbox: z.object({
+    enabled: z.boolean().default(DEFAULT_INBOX_CONFIG.enabled),
+    hotkeyEnabled: z.boolean().default(DEFAULT_INBOX_CONFIG.hotkeyEnabled),
+    capsuleEnabled: z.boolean().default(DEFAULT_INBOX_CONFIG.capsuleEnabled),
+    hotkey: z.string().trim().min(1).default(DEFAULT_INBOX_CONFIG.hotkey),
+    agentsAutoInitialized: z.boolean().default(DEFAULT_INBOX_CONFIG.agentsAutoInitialized),
+    capsulePosition: z.object({
+      x: z.number().finite(),
+      y: z.number().finite(),
+    }).nullable().default(DEFAULT_INBOX_CONFIG.capsulePosition),
+  }).default(DEFAULT_INBOX_CONFIG),
 });
 
 export function deepMerge(base: any, override: any): any {
@@ -291,6 +312,7 @@ export function normalizeConfig(config: unknown): NormalizedConfig {
       fallbackStatusCodes: normalizeStatusCodes(router.fallbackStatusCodes),
     },
     vendors: Array.isArray(merged.vendors) ? merged.vendors.map((vendor: any) => normalizeVendor(vendor)) : [],
+    inbox: normalizeInboxConfig(merged.inbox),
   };
 }
 
