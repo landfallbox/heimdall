@@ -1457,6 +1457,13 @@ if (!hasSingleInstanceLock) {
         trayController.updateMenu();
       },
     });
+    if (isBackgroundStartup()) {
+      void startRouterForBackgroundStartup();
+    } else {
+      // Create mainWindow before initializing Agent Inbox so hidden popup/capsule
+      // windows never precede the primary window (e.g. Electron firstWindow() callers).
+      createWindow();
+    }
     try {
       const { config } = await loadConfig();
       currentInboxCapsuleEnabled = config.inbox.enabled && config.inbox.capsuleEnabled;
@@ -1466,12 +1473,6 @@ if (!hasSingleInstanceLock) {
     }
     await trayController.refreshStatus().catch(() => null);
     void checkForUpdates().catch(() => null);
-
-    if (isBackgroundStartup()) {
-      void startRouterForBackgroundStartup();
-    } else {
-      createWindow();
-    }
   });
 
   app.on("window-all-closed", () => {});
