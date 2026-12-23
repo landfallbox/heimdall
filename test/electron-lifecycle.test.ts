@@ -175,9 +175,9 @@ async function runTest() {
     });
     assert.equal(newTokenHealth.status, 200);
 
-    await electronApp.evaluate(({ BrowserWindow }: any) => BrowserWindow.getAllWindows()[0].close());
+    await electronApp.evaluate(({ BrowserWindow }: any) => BrowserWindow.getAllWindows().find((w: any) => !w.webContents.getURL().includes("#/inbox-")).close());
     await waitFor(
-      () => electronApp.evaluate(({ BrowserWindow }: any) => !BrowserWindow.getAllWindows()[0].isVisible()),
+      () => electronApp.evaluate(({ BrowserWindow }: any) => !BrowserWindow.getAllWindows().find((w: any) => !w.webContents.getURL().includes("#/inbox-")).isVisible()),
       "Closing the window did not hide it to the tray.",
     );
     assert.equal(isProcessRunning(routerPid), true, "Router stopped when the window was only hidden to the tray.");
@@ -185,7 +185,7 @@ async function runTest() {
     // Reopening from tray clears session snooze and displays the modal again without changing the active page.
     await electronApp.evaluate(({ app }: any) => app.emit("activate"));
     await waitFor(
-      () => electronApp.evaluate(({ BrowserWindow }: any) => BrowserWindow.getAllWindows()[0].isVisible()),
+      () => electronApp.evaluate(({ BrowserWindow }: any) => BrowserWindow.getAllWindows().find((w: any) => !w.webContents.getURL().includes("#/inbox-")).isVisible()),
       "Reopening from tray did not show the window.",
     );
     await dialog.getByText("E2E Remote Notice").waitFor({ state: "visible", timeout: 5000 });
@@ -209,7 +209,7 @@ async function runTest() {
     await window.waitForFunction(() => Boolean((window as any).heimdall));
 
     // UI scaling: relaxed minimum bounds, Settings selector, keyboard shortcuts & wheel step, narrow-window alignment.
-    const [minW, minH] = await electronApp.evaluate(({ BrowserWindow }: any) => BrowserWindow.getAllWindows()[0].getMinimumSize());
+    const [minW, minH] = await electronApp.evaluate(({ BrowserWindow }: any) => BrowserWindow.getAllWindows().find((w: any) => !w.webContents.getURL().includes("#/inbox-")).getMinimumSize());
     assert.equal(minW <= 800, true, `Expected minWidth <= 800, got ${minW}`);
     assert.equal(minH <= 540, true, `Expected minHeight <= 540, got ${minH}`);
 
@@ -222,7 +222,7 @@ async function runTest() {
     await window.getByRole("button", { name: "125%", exact: true }).click();
     await waitFor(
       async () => {
-        const zoom = await electronApp.evaluate(({ BrowserWindow }: any) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor());
+        const zoom = await electronApp.evaluate(({ BrowserWindow }: any) => BrowserWindow.getAllWindows().find((w: any) => !w.webContents.getURL().includes("#/inbox-")).webContents.getZoomFactor());
         const saved = JSON.parse(readFileSync(configPath, "utf8"));
         return Math.abs(zoom - 1.25) < 0.01 && saved.app?.uiScale === "125";
       },
@@ -241,7 +241,7 @@ async function runTest() {
     await window.waitForFunction(() => Boolean((window as any).heimdall));
     await waitFor(
       async () => {
-        const zoom = await electronApp.evaluate(({ BrowserWindow }: any) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor());
+        const zoom = await electronApp.evaluate(({ BrowserWindow }: any) => BrowserWindow.getAllWindows().find((w: any) => !w.webContents.getURL().includes("#/inbox-")).webContents.getZoomFactor());
         return Math.abs(zoom - 1.25) < 0.01;
       },
       "Persisted 125% UI scale did not remain active after reload.",
@@ -257,7 +257,7 @@ async function runTest() {
     await window.keyboard.press(`${primaryModifier}+Equal`);
     await waitFor(
       async () => {
-        const zoom = await electronApp.evaluate(({ BrowserWindow }: any) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor());
+        const zoom = await electronApp.evaluate(({ BrowserWindow }: any) => BrowserWindow.getAllWindows().find((w: any) => !w.webContents.getURL().includes("#/inbox-")).webContents.getZoomFactor());
         const saved = JSON.parse(readFileSync(configPath, "utf8"));
         return Math.abs(zoom - 1.5) < 0.01 && saved.app?.uiScale === "150";
       },
@@ -266,7 +266,7 @@ async function runTest() {
 
     // Resize to minimum 800x540 at 150% zoom and verify titlebar navigation & Settings button do not overlap or clip.
     await electronApp.evaluate(({ BrowserWindow }: any) => {
-      const win = BrowserWindow.getAllWindows()[0];
+      const win = BrowserWindow.getAllWindows().find((w: any) => !w.webContents.getURL().includes("#/inbox-"));
       win.setSize(800, 540);
     });
     await window.evaluate(() => new Promise((resolvePromise) => requestAnimationFrame(() => requestAnimationFrame(resolvePromise))));
@@ -289,7 +289,7 @@ async function runTest() {
     await window.keyboard.press(`${primaryModifier}+Minus`);
     await waitFor(
       async () => {
-        const zoom = await electronApp.evaluate(({ BrowserWindow }: any) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor());
+        const zoom = await electronApp.evaluate(({ BrowserWindow }: any) => BrowserWindow.getAllWindows().find((w: any) => !w.webContents.getURL().includes("#/inbox-")).webContents.getZoomFactor());
         return Math.abs(zoom - 1.25) < 0.01;
       },
       "Keyboard zoom out did not step back to 125%.",
