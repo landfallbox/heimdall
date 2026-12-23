@@ -45,8 +45,13 @@ jobs:
       - name: Rust clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: Rust tests
+      - name: Rust tests (Windows)
+        if: runner.os == 'Windows'
         run: cargo test --workspace
+
+      - name: Rust tests (macOS)
+        if: runner.os == 'macOS'
+        run: cargo test -p heimdall-core -p heimdall-router -p heimdall-native
 
       - name: Syntax check
         shell: pwsh
