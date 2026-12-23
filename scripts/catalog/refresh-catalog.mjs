@@ -87,6 +87,9 @@ const PRICING_VENDORS = {
   stepfun: "https://platform.stepfun.com/docs/zh/guides/pricing/details.md",
   qwen: "https://help.aliyun.com/zh/model-studio/model-pricing",
   sensenova: "https://www.sensecore.cn/help/docs/model-as-a-service/nova/pricing",
+  volcengine: "https://docs.volcengine.com/docs/ark/model-pricing",
+  meta: "https://openrouter.ai/meta/muse-spark-1.3",
+  xai: "https://docs.x.ai/developers/models",
 };
 
 function parseArgs(argv) {
