@@ -125,9 +125,24 @@ export interface NotificationFeedState {
   totalCount: number;
 }
 
+export type UsageRange = "day" | "7d" | "30d" | "week" | "month" | "year" | "all";
+export type UsageGranularity = "hour" | "day" | "month";
+
+export interface UsageQueryOptions {
+  range?: UsageRange;
+  vendor?: string;
+  model?: string;
+}
+
 export interface UsageCost {
   currency: string;
   amount: number;
+}
+
+export interface UsageUnpricedModel {
+  name: string;
+  requestCount: number;
+  cachedInputTokens: number;
 }
 
 export interface UsagePeriod {
@@ -143,6 +158,7 @@ export interface UsagePeriod {
   pricedRequestCount?: number;
   priceCoverage: number;
   costs: UsageCost[];
+  cacheSavings?: UsageCost[];
 }
 
 export interface UsageGroup extends UsagePeriod {
@@ -152,6 +168,7 @@ export interface UsageGroup extends UsagePeriod {
 export interface UsageDailyModel {
   name: string;
   totalTokens: number;
+  cachedInputTokens?: number;
 }
 
 export interface UsageDaily {
@@ -163,6 +180,7 @@ export interface UsageDaily {
   reasoningTokens?: number;
   requestCount?: number;
   costs: UsageCost[];
+  cacheSavings?: UsageCost[];
   models?: UsageDailyModel[];
 }
 
@@ -170,6 +188,8 @@ export interface UsageSummary {
   generatedAt?: string;
   timeZone?: string;
   ignoredLines?: number;
+  range?: UsageRange;
+  granularity?: UsageGranularity;
   filters: {
     vendor: string;
     model: string;
@@ -181,9 +201,12 @@ export interface UsageSummary {
     week: UsagePeriod;
     month: UsagePeriod;
   };
+  selected?: UsagePeriod;
   daily: UsageDaily[];
+  series?: UsageDaily[];
   vendors?: UsageGroup[];
   models?: UsageGroup[];
+  unpricedModels?: UsageUnpricedModel[];
 }
 
 export interface ChartSegment {

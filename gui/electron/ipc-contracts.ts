@@ -80,6 +80,8 @@ const routerResultSchema = z.object({
   error: z.string().optional(),
 }).loose();
 
+const usageRangeSchema = z.enum(["day", "7d", "30d", "week", "month", "year", "all"]);
+const usageGranularitySchema = z.enum(["hour", "day", "month"]);
 const usageCostSchema = z.object({
   currency: z.string().min(1),
   amount: z.number().nonnegative(),
@@ -97,12 +99,24 @@ const usageAggregateSchema = z.object({
   reasoningTokens: z.number().int().nonnegative(),
   totalTokens: z.number().int().nonnegative(),
   costs: z.array(usageCostSchema),
+  cacheSavings: z.array(usageCostSchema).default([]),
 });
 const namedUsageAggregateSchema = usageAggregateSchema.extend({ name: z.string() });
+const usageSeriesBucketSchema = usageAggregateSchema.extend({
+  date: z.string(),
+  models: z.array(namedUsageAggregateSchema),
+});
+const usageUnpricedModelSchema = z.object({
+  name: z.string(),
+  requestCount: z.number().int().nonnegative(),
+  cachedInputTokens: z.number().int().nonnegative(),
+});
 const usageSummarySchema = z.object({
   generatedAt: z.string(),
   timeZone: z.string(),
   ignoredLines: z.number().int().nonnegative(),
+  range: usageRangeSchema.optional(),
+  granularity: usageGranularitySchema.optional(),
   filters: z.object({
     vendor: z.string(),
     model: z.string(),
@@ -114,12 +128,12 @@ const usageSummarySchema = z.object({
     week: usageAggregateSchema,
     month: usageAggregateSchema,
   }),
-  daily: z.array(usageAggregateSchema.extend({
-    date: z.string(),
-    models: z.array(namedUsageAggregateSchema),
-  })),
+  selected: usageAggregateSchema.optional(),
+  daily: z.array(usageSeriesBucketSchema),
+  series: z.array(usageSeriesBucketSchema).optional(),
   vendors: z.array(namedUsageAggregateSchema),
   models: z.array(namedUsageAggregateSchema),
+  unpricedModels: z.array(usageUnpricedModelSchema).optional(),
 });
 
 const vscodeSyncResultSchema = z.object({
@@ -267,6 +281,7 @@ export const ipcContracts: Record<string, { request: z.ZodType; response: z.ZodT
   "usage:summary": contract(optionalOptionsRequest(z.object({
     vendor: z.string().optional(),
     model: z.string().optional(),
+    range: usageRangeSchema.optional(),
   })), usageSummarySchema),
   "pricing:loadCache": contract(emptyRequest, z.object({ ok: z.boolean(), data: remotePricingSchema.nullable() })),
   "model-info:loadCache": contract(emptyRequest, z.object({ ok: z.boolean(), data: remoteModelInfoSchema.nullable() })),

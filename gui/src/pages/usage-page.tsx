@@ -1,28 +1,65 @@
 import * as React from "react";
-import { Info, Layers, Loader2, RefreshCw, Server } from "lucide-react";
+import { ArrowDown, ArrowUp, Loader2, RefreshCw } from "lucide-react";
 
 import { SegmentedControl } from "../components/segmented-control.tsx";
-import { UsageChart } from "../components/usage-chart.tsx";
-import { formatCompactTokenCount, formatCosts, formatTokenCount } from "../lib/format.ts";
+import { UsageChart, type UsageChartMetric } from "../components/usage-chart.tsx";
+import { formatCacheHitPercent, formatCompactTokenCount, formatCosts, formatTokenCount } from "../lib/format.ts";
 import { cn } from "../lib/utils.ts";
 import { Button } from "../components/ui/button.tsx";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "../components/ui/card.tsx";
-import type { UsageGroup, UsagePeriod, UsageSummary } from "../types.ts";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.tsx";
+import type { UsageGroup, UsagePeriod, UsageRange, UsageSummary, UsageUnpricedModel } from "../types.ts";
 
-type ChartMetric = "tokens" | "cost";
+type BreakdownMode = "models" | "vendors";
+type SortColumn = "totalTokens" | "requestCount" | "cacheRate" | "cost";
+
+interface UsageQueryState {
+  range: UsageRange;
+  vendor: string;
+  model: string;
+}
 
 interface UsagePageProps {
   usage: UsageSummary | null;
-  onRefreshUsage: (options?: { vendor?: string; model?: string }) => void;
+  query: UsageQueryState;
+  onQueryChange: (next: UsageQueryState) => void;
+  onRefreshUsage: () => void;
   busy: string;
 }
 
-export function UsagePage({ usage, onRefreshUsage, busy }: UsagePageProps) {
-  const [chartMetric, setChartMetric] = React.useState<ChartMetric>("tokens");
+const RANGE_GROUPS: Array<Array<{ value: UsageRange; label: string; title: string }>> = [
+  [{ value: "day", label: "Today", title: "Today (00:00–now, hourly)" }],
+  [
+    { value: "7d", label: "7D", title: "Last 7 rolling days" },
+    { value: "30d", label: "30D", title: "Last 30 rolling days" },
+  ],
+  [
+    { value: "week", label: "Week", title: "Calendar week (since Monday)" },
+    { value: "month", label: "Month", title: "Calendar month (since the 1st)" },
+    { value: "year", label: "Year", title: "Calendar year (monthly buckets)" },
+  ],
+  [{ value: "all", label: "All", title: "All recorded usage (monthly buckets)" }],
+];
+
+const RANGE_TITLES: Record<UsageRange, string> = {
+  day: "Today (hourly)",
+  "7d": "Last 7 days",
+  "30d": "Last 30 days",
+  week: "This week",
+  month: "This month",
+  year: "This year (monthly)",
+  all: "All time (monthly)",
+};
+
+export function UsagePage({ usage, query, onQueryChange, onRefreshUsage, busy }: UsagePageProps) {
+  const [chartMetric, setChartMetric] = React.useState<UsageChartMetric>("tokens");
+  const [breakdownMode, setBreakdownMode] = React.useState<BreakdownMode>("models");
+  const [sortColumn, setSortColumn] = React.useState<SortColumn>("totalTokens");
+  const [sortDir, setSortDir] = React.useState<"asc" | "desc">("desc");
 
   if (!usage) {
     return (
-      <div className="mx-auto w-full max-w-[1360px] px-5 py-4">
+      <div className="mx-auto w-full max-w-[1440px] px-7 py-5">
         <div className="flex min-h-[260px] items-center justify-center gap-2.5 rounded-xl border border-border bg-card text-sm text-muted-foreground shadow-card">
           <Loader2 className={busy === "usage" ? "animate-spin" : ""} size={16} />
           <span>{busy === "usage" ? "Loading usage…" : "No usage data loaded."}</span>
@@ -31,285 +68,527 @@ export function UsagePage({ usage, onRefreshUsage, busy }: UsagePageProps) {
     );
   }
 
-  const periods: Array<[string, UsagePeriod]> = [
-    ["Today", usage.periods.day],
-    ["This week", usage.periods.week],
-    ["This month", usage.periods.month],
-  ];
+  const activeRange = query.range;
+  const selected: UsagePeriod = usage.selected || usage.periods.month;
+  const series = usage.series || usage.daily;
+  const granularity = usage.granularity || "day";
+  const unpricedModels: UsageUnpricedModel[] = usage.unpricedModels || [];
+  const vendorOptions = usage.filters?.vendors || [];
+  const modelOptions = usage.filters?.models || [];
+  const groups = breakdownMode === "models" ? usage.models || [] : usage.vendors || [];
 
-  const vendorBreakdown = usage.vendors || [];
-  const modelBreakdown = usage.models || [];
+  const boundedCached = Math.min(selected.cachedInputTokens || 0, selected.inputTokens || 0);
+  const uncachedInput = Math.max(0, (selected.inputTokens || 0) - boundedCached);
+  const avgTokensPerReq = selected.requestCount > 0 ? Math.round(selected.totalTokens / selected.requestCount) : 0;
+  const cacheHitLabel = formatCacheHitPercent(boundedCached, selected.inputTokens);
+  const cacheSavings = selected.cacheSavings || [];
+  const trackedPct = selected.requestCount > 0 && (selected.usageKnownCount ?? selected.requestCount) < selected.requestCount
+    ? Math.min(99, Math.round((selected.usageCoverage ?? 1) * 100))
+    : Math.round((selected.usageCoverage ?? 1) * 100);
+  const hasUnpriced = unpricedModels.length > 0 || (selected.usageKnownCount ?? selected.requestCount) > (selected.pricedRequestCount ?? selected.requestCount);
+  const pricedPct = hasUnpriced
+    ? Math.min(99, Math.round((selected.priceCoverage ?? 1) * 100))
+    : Math.round((selected.priceCoverage ?? 1) * 100);
+  const unpricedTooltip = unpricedModels.length > 0
+    ? `Unpriced: ${unpricedModels.map((item) => `${item.name} (${item.requestCount.toLocaleString()} reqs)`).join(", ")}`
+    : "All usage-known requests matched a price.";
+
+  function handleSort(column: SortColumn) {
+    if (sortColumn === column) {
+      setSortDir((current) => (current === "desc" ? "asc" : "desc"));
+    } else {
+      setSortColumn(column);
+      setSortDir("desc");
+    }
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 px-7 py-5">
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {periods.map(([label, period]) => (
-          <UsagePeriodCard key={label} label={label} period={period} />
-        ))}
+      {/* Global range & filter toolbar (aligned with Logs page control rhythm) */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="inline-flex h-8 items-center rounded-full border border-border bg-surface-recessed p-0.5"
+            role="group"
+            aria-label="Usage time range"
+          >
+            {RANGE_GROUPS.map((group, groupIdx) => (
+              <React.Fragment key={group.map((item) => item.value).join("-")}>
+                {groupIdx > 0 && <span className="mx-0.5 h-3.5 w-px bg-border/90" aria-hidden="true" />}
+                {group.map((item) => {
+                  const active = activeRange === item.value;
+                  return (
+                    <button
+                      key={item.value}
+                      type="button"
+                      title={item.title}
+                      aria-pressed={active}
+                      onClick={() => onQueryChange({ ...query, range: item.value })}
+                      className={cn(
+                        "h-full cursor-pointer rounded-full px-2.5 text-[12px] font-medium whitespace-nowrap transition-colors",
+                        active
+                          ? "bg-card text-foreground shadow-sm ring-1 ring-border/70"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </React.Fragment>
+            ))}
+          </div>
+
+          <Select
+            value={query.vendor || "all"}
+            onValueChange={(value) => onQueryChange({ ...query, vendor: value === "all" ? "" : value })}
+          >
+            <SelectTrigger size="sm" className="h-8 w-[140px] rounded-full text-xs" aria-label="Filter by vendor">
+              <SelectValue placeholder="All vendors" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" className="text-xs">All vendors</SelectItem>
+              {vendorOptions.map((vendor) => (
+                <SelectItem key={vendor} value={vendor} className="text-xs">
+                  {vendor}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Select
+            value={query.model || "all"}
+            onValueChange={(value) => onQueryChange({ ...query, model: value === "all" ? "" : value })}
+          >
+            <SelectTrigger size="sm" className="h-8 w-[164px] rounded-full font-mono text-xs" aria-label="Filter by model">
+              <SelectValue placeholder="All models" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" className="text-xs">All models</SelectItem>
+              {modelOptions.map((model) => (
+                <SelectItem key={model} value={model} className="font-mono text-xs">
+                  {model}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {usage.timeZone && (
+            <span className="hidden rounded-full border border-border/70 bg-surface-recessed px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground xl:inline-block">
+              {usage.timeZone}
+            </span>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onRefreshUsage}
+            disabled={busy === "usage"}
+            className="h-8 rounded-full px-3 text-xs"
+          >
+            <RefreshCw size={12.5} className={busy === "usage" ? "animate-spin" : undefined} />
+            <span>Refresh</span>
+          </Button>
+        </div>
       </div>
 
+      {/* 4 uniform single-metric KPI cards with CSS subgrid alignment */}
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4 lg:grid-rows-[auto_auto_auto]">
+        <KpiCard
+          title="Total tokens"
+          value={
+            <span className="truncate font-mono text-2xl leading-tight font-semibold tabular-nums text-foreground" title={formatTokenCount(selected.totalTokens)}>
+              {formatCompactTokenCount(selected.totalTokens)}
+            </span>
+          }
+          sub={`${formatCompactTokenCount(uncachedInput)} uncached · ${formatCompactTokenCount(selected.outputTokens)} out`}
+          subTitle={`Total input ${formatTokenCount(selected.inputTokens)} · Uncached ${formatTokenCount(uncachedInput)} · Cached ${formatTokenCount(boundedCached)} · Output ${formatTokenCount(selected.outputTokens)}`}
+          badge={
+            <span className="size-2 shrink-0 rounded-full bg-primary" aria-hidden="true" />
+          }
+        />
+
+        <KpiCard
+          title="Requests"
+          value={
+            <span className="truncate font-mono text-2xl leading-tight font-semibold tabular-nums text-foreground">
+              {selected.requestCount.toLocaleString()}
+            </span>
+          }
+          sub={selected.requestCount > 0 ? `${formatCompactTokenCount(avgTokensPerReq)} avg / req` : "No requests yet"}
+          badge={
+            <span
+              className={cn(
+                "rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums",
+                selected.requestCount > 0 && trackedPct < 100
+                  ? "bg-warning-soft text-warning"
+                  : "border border-border/70 bg-surface-recessed text-muted-foreground",
+              )}
+              title="Share of requests that reported token usage."
+            >
+              {trackedPct}% tracked
+            </span>
+          }
+        />
+
+        <KpiCard
+          title="Est. cost"
+          value={<EqualWeightCosts costs={selected.costs} />}
+          sub={
+            unpricedModels.length > 0
+              ? `${unpricedModels.length} ${unpricedModels.length === 1 ? "model" : "models"} unpriced`
+              : selected.costs.length > 0
+                ? "All models priced"
+                : "No pricing data"
+          }
+          subTitle={unpricedTooltip}
+          badge={
+            selected.requestCount > 0 && pricedPct < 100 ? (
+              <span
+                className="rounded-full bg-warning-soft px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-warning"
+                title={unpricedTooltip}
+              >
+                {pricedPct}% priced
+              </span>
+            ) : (
+              <span
+                className="rounded-full border border-border/70 bg-surface-recessed px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-muted-foreground"
+                title="Share of usage-known requests with a resolved price."
+              >
+                {pricedPct}% priced
+              </span>
+            )
+          }
+        />
+
+        <KpiCard
+          title="Cache hit rate"
+          value={
+            <span className="truncate font-mono text-2xl leading-tight font-semibold tabular-nums text-foreground">
+              {cacheHitLabel}
+            </span>
+          }
+          sub={
+            cacheSavings.length > 0
+              ? `Est. saved ${formatCosts(cacheSavings)}`
+              : boundedCached > 0
+                ? "No cached pricing delta"
+                : "No cache hits"
+          }
+          subTitle={
+            cacheSavings.length > 0
+              ? `Estimated savings vs standard input price: ${formatCosts(cacheSavings)}`
+              : undefined
+          }
+          badge={
+            <span
+              className={cn(
+                "rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums",
+                boundedCached > 0
+                  ? "bg-success-soft text-success"
+                  : "border border-border/70 bg-surface-recessed text-muted-foreground",
+              )}
+              title={`${formatTokenCount(boundedCached)} / ${formatTokenCount(selected.inputTokens)} input tokens cached`}
+            >
+              {formatCompactTokenCount(boundedCached)} hit
+            </span>
+          }
+        />
+      </div>
+
+      {/* Trend chart card */}
       <Card className="gap-3">
         <CardHeader className="pb-0">
-          <CardTitle className="text-[14.5px]">Last 30 days</CardTitle>
+          <CardTitle className="text-[14.5px]">Usage trend · {RANGE_TITLES[activeRange]}</CardTitle>
           <CardAction className="flex flex-wrap items-center justify-end gap-2">
-            {usage.timeZone && (
-              <span className="hidden rounded-full border border-border/70 bg-surface-recessed px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground sm:inline-block">
-                {usage.timeZone}
-              </span>
-            )}
             <SegmentedControl
               size="sm"
               options={[
                 { value: "tokens", label: "Tokens" },
                 { value: "cost", label: "Cost" },
+                { value: "cache", label: "Cache hit" },
               ]}
               value={chartMetric}
               onChange={setChartMetric}
               className="w-fit"
             />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => onRefreshUsage()}
-              disabled={busy === "usage"}
-              className="h-8 rounded-full px-3 text-xs"
-            >
-              <RefreshCw size={12.5} className={busy === "usage" ? "animate-spin" : undefined} />
-              <span>Refresh</span>
-            </Button>
           </CardAction>
         </CardHeader>
         <CardContent>
-          <UsageChart days={usage.daily} metric={chartMetric} />
+          <UsageChart days={series} granularity={granularity} metric={chartMetric} />
         </CardContent>
       </Card>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <BreakdownCard
-          title="By vendor · This month"
-          icon={<Server size={14} className="text-accent-ink" />}
-          groups={vendorBreakdown}
-          emptyLabel="No vendor usage recorded this month."
-        />
-        <BreakdownCard
-          title="By model · This month"
-          icon={<Layers size={14} className="text-accent-ink" />}
-          groups={modelBreakdown}
-          monoNames
-          emptyLabel="No model usage recorded this month."
-        />
+      {/* Aligned Breakdown table */}
+      <BreakdownTableCard
+        rangeLabel={RANGE_TITLES[activeRange]}
+        mode={breakdownMode}
+        onModeChange={setBreakdownMode}
+        models={usage.models || []}
+        vendors={usage.vendors || []}
+        groups={groups}
+        sortColumn={sortColumn}
+        sortDir={sortDir}
+        onSort={handleSort}
+      />
+    </div>
+  );
+}
+
+function KpiCard({
+  title,
+  value,
+  sub,
+  subTitle,
+  badge,
+}: {
+  title: string;
+  value: React.ReactNode;
+  sub: string;
+  subTitle?: string;
+  badge?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3.5 shadow-card lg:row-span-3 lg:grid lg:grid-rows-subgrid lg:gap-y-2">
+      <div className="flex min-h-[20px] items-center justify-between gap-2">
+        <span className="text-[10.5px] font-bold tracking-wider text-muted-foreground uppercase">{title}</span>
+        {badge}
+      </div>
+      <div className="flex min-w-0 items-center">{value}</div>
+      <div className="truncate font-mono text-[11px] text-muted-foreground tabular-nums" title={subTitle || sub}>
+        {sub}
       </div>
     </div>
   );
 }
 
-function UsagePeriodCard({ label, period }: { label: string; period: UsagePeriod }) {
-  const hasCosts = period.costs.length > 0;
-  const total = Math.max(1, period.inputTokens + period.outputTokens);
-  const uncachedInput = Math.max(0, period.inputTokens - period.cachedInputTokens);
-  const uncachedPct = (uncachedInput / total) * 100;
-  const cachedPct = (period.cachedInputTokens / total) * 100;
-  const outputPct = (period.outputTokens / total) * 100;
-  const cacheHitRate = period.inputTokens > 0 ? Math.round((period.cachedInputTokens / period.inputTokens) * 100) : 0;
-
-  return (
-    <Card className="gap-3">
-      <CardContent className="flex flex-col gap-3 pt-4">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">{label}</span>
-          <div className="flex items-center gap-1.5">
-            {period.inputTokens > 0 && (
-              <span className="rounded-full bg-success-soft px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-success">
-                {cacheHitRate}% cache
-              </span>
-            )}
-            <span className="rounded-full border border-border/70 bg-surface-recessed px-2 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums text-muted-foreground">
-              {period.requestCount.toLocaleString()} reqs
-            </span>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="flex items-center gap-1.5 text-[10.5px] font-semibold tracking-wide text-muted-foreground uppercase">
-              <i className="h-2.5 w-[3px] rounded-sm bg-primary" />
-              Tokens
-            </span>
-            <strong className="truncate font-mono text-xl leading-tight font-semibold tabular-nums">
-              {formatTokenCount(period.totalTokens)}
-            </strong>
-          </div>
-
-          <div className="flex min-w-0 flex-col gap-0.5 text-right">
-            <span className="flex items-center justify-end gap-1.5 text-[10.5px] font-semibold tracking-wide text-muted-foreground uppercase">
-              <i className="h-2.5 w-[3px] rounded-sm bg-success" />
-              Est. cost
-            </span>
-            {hasCosts ? (
-              <strong
-                className={cn(
-                  "truncate font-mono leading-tight font-semibold tabular-nums",
-                  period.costs.length > 1 ? "text-[14px]" : "text-xl",
-                )}
-              >
-                {formatCosts(period.costs)}
-              </strong>
-            ) : (
-              <span
-                className="flex items-center justify-end gap-1 font-mono text-xl leading-tight font-semibold text-muted-foreground/55"
-                title="Some models have no pricing configured, so their cost is not counted."
-              >
-                --
-                <Info size={13} className="shrink-0 text-muted-foreground/50" aria-hidden="true" />
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-surface-recessed" aria-hidden="true">
-          {period.totalTokens > 0 && (
-            <>
-              <span className="h-full bg-chart-1" style={{ width: `${uncachedPct}%` }} />
-              <span className="h-full bg-chart-2" style={{ width: `${cachedPct}%` }} />
-              <span className="h-full bg-chart-3" style={{ width: `${outputPct}%` }} />
-            </>
-          )}
-        </div>
-
-        <div className="grid grid-cols-3 gap-2 border-t border-border/70 pt-2.5">
-          <Metric label="Input" value={formatCompactTokenCount(period.inputTokens)} title={`${formatTokenCount(period.inputTokens)} input tokens`} dotClass="bg-chart-1" />
-          <Metric
-            label="Cached"
-            value={formatCompactTokenCount(period.cachedInputTokens)}
-            title={`${formatTokenCount(period.cachedInputTokens)} cached input tokens`}
-            dotClass="bg-chart-2"
-          />
-          <Metric label="Output" value={formatCompactTokenCount(period.outputTokens)} title={`${formatTokenCount(period.outputTokens)} output tokens`} dotClass="bg-chart-3" />
-        </div>
-
-        {(period.usageCoverage < 1 || period.priceCoverage < 1) && period.requestCount > 0 && (
-          <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-2">
-            <CoverageTag kind="tracked" coverage={period.usageCoverage} requestCount={period.requestCount} />
-            <CoverageTag kind="priced" coverage={period.priceCoverage} requestCount={period.requestCount} />
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-function CoverageTag({ kind, coverage, requestCount }: { kind: "tracked" | "priced"; coverage: number; requestCount: number }) {
-  if (requestCount === 0) {
-    return <span className="text-[10.5px] font-medium tabular-nums text-muted-foreground/60">-- {kind}</span>;
-  }
-  const percent = Math.round(coverage * 100);
-  const partial = coverage < 1;
-  return (
-    <span
-      className={cn("flex items-center gap-1 text-[10.5px] font-medium tabular-nums", partial ? "text-warning" : "text-muted-foreground")}
-      title={
-        kind === "tracked"
-          ? "Share of requests that reported token usage."
-          : "Share of usage-known requests with a resolved price."
-      }
-    >
-      {partial && <Info size={10.5} className="shrink-0" aria-hidden="true" />}
-      {percent}% {kind}
-    </span>
-  );
-}
-
-function Metric({ label, value, title, dotClass }: { label: string; value: string; title?: string; dotClass?: string }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-0.5" title={title}>
-      <span className="flex items-center gap-1 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
-        {dotClass && <i className={cn("size-1.5 shrink-0 rounded-full", dotClass)} />}
-        {label}
+function EqualWeightCosts({ costs }: { costs: Array<{ currency: string; amount: number }> }) {
+  if (!costs.length) {
+    return (
+      <span className="font-mono text-2xl leading-tight font-semibold text-muted-foreground/55">
+        --
       </span>
-      <strong className="truncate font-mono text-[12.5px] font-semibold tabular-nums">{value}</strong>
+    );
+  }
+  if (costs.length === 1) {
+    return (
+      <span className="whitespace-nowrap font-mono text-2xl leading-tight font-semibold tabular-nums text-foreground">
+        {formatCosts(costs)}
+      </span>
+    );
+  }
+  const visible = costs.slice(0, 2);
+  const hiddenCount = costs.length - visible.length;
+  const fullTitle = costs.map((cost) => formatCosts([cost])).join(" · ");
+  return (
+    <div
+      className="flex min-w-0 flex-col gap-0.5 font-mono text-[15px] leading-snug font-semibold tabular-nums text-foreground"
+      title={fullTitle}
+    >
+      {visible.map((cost) => (
+        <span key={cost.currency} className="whitespace-nowrap">
+          {formatCosts([cost])}
+        </span>
+      ))}
+      {hiddenCount > 0 && (
+        <span className="text-[11px] font-medium text-muted-foreground">+{hiddenCount} more</span>
+      )}
     </div>
   );
 }
 
-function BreakdownCard({
-  title,
-  icon,
+function sortGroups(groups: UsageGroup[], column: SortColumn, dir: "asc" | "desc"): UsageGroup[] {
+  const factor = dir === "asc" ? 1 : -1;
+  return [...groups].sort((left, right) => {
+    let diff = 0;
+    if (column === "totalTokens") {
+      diff = left.totalTokens - right.totalTokens;
+    } else if (column === "requestCount") {
+      diff = left.requestCount - right.requestCount;
+    } else if (column === "cacheRate") {
+      const leftRate = left.inputTokens > 0 ? Math.min(left.cachedInputTokens || 0, left.inputTokens) / left.inputTokens : 0;
+      const rightRate = right.inputTokens > 0 ? Math.min(right.cachedInputTokens || 0, right.inputTokens) / right.inputTokens : 0;
+      diff = leftRate - rightRate;
+    } else {
+      const leftCost = left.costs.reduce((sum, item) => sum + item.amount, 0);
+      const rightCost = right.costs.reduce((sum, item) => sum + item.amount, 0);
+      diff = leftCost - rightCost;
+    }
+    return diff !== 0 ? diff * factor : left.name.localeCompare(right.name);
+  });
+}
+
+function BreakdownTableCard({
+  rangeLabel,
+  mode,
+  onModeChange,
+  models,
+  vendors,
   groups,
-  monoNames = false,
-  emptyLabel,
+  sortColumn,
+  sortDir,
+  onSort,
 }: {
-  title: string;
-  icon: React.ReactNode;
+  rangeLabel: string;
+  mode: BreakdownMode;
+  onModeChange: (next: BreakdownMode) => void;
+  models: UsageGroup[];
+  vendors: UsageGroup[];
   groups: UsageGroup[];
-  monoNames?: boolean;
-  emptyLabel: string;
+  sortColumn: SortColumn;
+  sortDir: "asc" | "desc";
+  onSort: (column: SortColumn) => void;
 }) {
-  const [expanded, setExpanded] = React.useState(false);
-  const maxTokens = Math.max(1, ...groups.map((g) => g.totalTokens));
-  const totalTokensSum = Math.max(1, groups.reduce((sum, g) => sum + g.totalTokens, 0));
-  const visibleGroups = expanded ? groups : groups.slice(0, 8);
+  const totalTokensSum = Math.max(1, groups.reduce((sum, group) => sum + group.totalTokens, 0));
+  const sorted = React.useMemo(() => sortGroups(groups, sortColumn, sortDir), [groups, sortColumn, sortDir]);
+
+  const sortHeader = (column: SortColumn, label: string, alignRight = true) => {
+    const active = sortColumn === column;
+    return (
+      <button
+        type="button"
+        onClick={() => onSort(column)}
+        className={cn(
+          "inline-flex cursor-pointer items-center gap-1 text-[10.5px] font-semibold tracking-wider uppercase transition-colors hover:text-foreground",
+          alignRight && "justify-end",
+          active ? "text-foreground" : "text-muted-foreground",
+        )}
+      >
+        <span>{label}</span>
+        {active && (sortDir === "desc" ? <ArrowDown size={11} /> : <ArrowUp size={11} />)}
+      </button>
+    );
+  };
 
   return (
-    <Card className="gap-3">
-      <CardHeader className="pb-0">
-        <CardTitle className="flex items-center gap-2 text-[14px]">
-          <span className="flex size-6.5 items-center justify-center rounded-[8px] bg-accent">{icon}</span>
-          <span>{title}</span>
-        </CardTitle>
-        {groups.length > 8 && (
-          <CardAction>
-            <button
-              type="button"
-              onClick={() => setExpanded((v) => !v)}
-              className="cursor-pointer rounded-full px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-surface-recessed hover:text-foreground"
-            >
-              {expanded ? "Top 8" : `All ${groups.length}`}
-            </button>
-          </CardAction>
-        )}
-      </CardHeader>
-      <CardContent>
-        {groups.length === 0 ? (
-          <div className="rounded-[10px] border border-dashed border-border bg-surface-recessed/40 py-8 text-center text-xs text-muted-foreground">
-            {emptyLabel}
-          </div>
-        ) : (
-          <div className="flex flex-col gap-1.5">
-            {visibleGroups.map((group, idx) => {
-              const barPct = Math.max(2, Math.round((group.totalTokens / maxTokens) * 100));
-              const sharePct = Math.round((group.totalTokens / totalTokensSum) * 100);
-              const chartColor = `var(--chart-${(idx % 6) + 1})`;
-              return (
-                <div
-                  key={group.name}
-                  className="flex flex-col gap-1.5 rounded-[10px] border border-transparent bg-surface-recessed/55 px-3 py-2 text-left"
-                >
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="flex min-w-0 items-center gap-2">
-                      <i className="size-2 shrink-0 rounded-[2px]" style={{ background: chartColor }} />
-                      <span className={cn("truncate font-medium text-foreground", monoNames && "font-mono text-[11.5px]")}>
-                        {group.name}
+    <Card className="gap-0 overflow-hidden py-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-5 py-3">
+        <span className="text-[14px] font-semibold">Breakdown · {rangeLabel}</span>
+        <SegmentedControl
+          size="sm"
+          options={[
+            { value: "models", label: `By model (${models.length})` },
+            { value: "vendors", label: `By vendor (${vendors.length})` },
+          ]}
+          value={mode}
+          onChange={onModeChange}
+          className="w-fit"
+        />
+      </div>
+
+      {sorted.length === 0 ? (
+        <div className="py-10 text-center text-xs text-muted-foreground">
+          No usage recorded for this selection.
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-border/70 text-[10.5px] font-semibold tracking-wider text-muted-foreground uppercase">
+                <th className="min-w-[200px] px-5 py-2.5 text-left font-semibold">
+                  {mode === "models" ? "Model" : "Vendor"}
+                </th>
+                <th className="px-3 py-2.5 text-right">{sortHeader("requestCount", "Reqs")}</th>
+                <th className="px-3 py-2.5 text-right">{sortHeader("totalTokens", "Tokens")}</th>
+                <th className="w-[128px] px-3 py-2.5 text-right font-semibold">Share</th>
+                <th className="px-3 py-2.5 text-right">{sortHeader("cacheRate", "Cache hit")}</th>
+                <th className="px-3 py-2.5 text-right">{sortHeader("cost", "Est. cost")}</th>
+                <th className="px-5 py-2.5 text-right font-semibold">Saved</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.map((group, idx) => {
+                const chartColor = `var(--chart-${(idx % 6) + 1})`;
+                const shareRatio = group.totalTokens / totalTokensSum;
+                const shareLabel = shareRatio > 0 && shareRatio < 0.01 ? "<1%" : `${Math.round(shareRatio * 100)}%`;
+                const shareBarPct = group.totalTokens > 0 ? Math.max(2, Math.round(shareRatio * 100)) : 0;
+                const boundedCached = Math.min(group.cachedInputTokens || 0, group.inputTokens || 0);
+                const uncachedInput = Math.max(0, (group.inputTokens || 0) - boundedCached);
+                const cacheHitLabel = formatCacheHitPercent(boundedCached, group.inputTokens);
+                const cacheSavings = group.cacheSavings || [];
+                const isUnpriced = (group.usageKnownCount ?? group.requestCount) > 0 && group.costs.length === 0;
+                const rowTitle = [
+                  `Input ${formatTokenCount(group.inputTokens)}`,
+                  `Uncached ${formatTokenCount(uncachedInput)}`,
+                  `Cached ${formatTokenCount(boundedCached)} (${cacheHitLabel})`,
+                  `Output ${formatTokenCount(group.outputTokens)}`,
+                  cacheSavings.length > 0 ? `Est. saved ${formatCosts(cacheSavings)}` : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
+
+                return (
+                  <tr
+                    key={group.name}
+                    title={rowTitle}
+                    className="border-b border-border/50 transition-colors last:border-b-0 hover:bg-muted/45"
+                  >
+                    <td className="px-5 py-2.5">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <i className="size-2 shrink-0 rounded-[2px]" style={{ background: chartColor }} />
+                        <span className={cn("truncate font-medium text-foreground", mode === "models" && "font-mono text-[12px]")}>
+                          {group.name}
+                        </span>
                       </span>
-                    </span>
-                    <div className="flex shrink-0 items-center gap-2.5 font-mono text-[11px] tabular-nums">
-                      <span className="text-muted-foreground">{group.requestCount} reqs</span>
-                      <span className="font-semibold text-foreground">{formatCompactTokenCount(group.totalTokens)}</span>
-                      {group.costs.length > 0 && <span className="text-success">{formatCosts(group.costs)}</span>}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <div className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
-                      <div className="h-full rounded-full transition-all duration-300" style={{ width: `${barPct}%`, background: chartColor }} />
-                    </div>
-                    <span className="w-8 text-right font-mono text-[10px] tabular-nums text-muted-foreground">{sharePct}%</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </CardContent>
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-muted-foreground">
+                      {group.requestCount.toLocaleString()}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-mono font-semibold tabular-nums text-foreground">
+                      {formatCompactTokenCount(group.totalTokens)}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <div className="flex items-center justify-end gap-2">
+                        <div className="h-1.5 w-16 overflow-hidden rounded-full bg-surface-recessed">
+                          <div className="h-full rounded-full" style={{ width: `${shareBarPct}%`, background: chartColor }} />
+                        </div>
+                        <span className="w-8 text-right font-mono text-[11px] tabular-nums text-muted-foreground">
+                          {shareLabel}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-3 py-2.5 text-right">
+                      {group.inputTokens > 0 ? (
+                        <span
+                          className={cn(
+                            "inline-flex rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums",
+                            boundedCached > 0
+                              ? "bg-success-soft text-success"
+                              : "border border-border/70 bg-surface-recessed text-muted-foreground",
+                          )}
+                          title={`${formatTokenCount(boundedCached)} / ${formatTokenCount(group.inputTokens)} cached`}
+                        >
+                          {cacheHitLabel}
+                        </span>
+                      ) : (
+                        <span className="font-mono text-muted-foreground/60">--</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-mono tabular-nums">
+                      {isUnpriced ? (
+                        <span className="text-[11.5px] font-medium text-warning">Unpriced</span>
+                      ) : group.costs.length > 0 ? (
+                        <span className="whitespace-nowrap font-medium text-foreground">
+                          {group.costs.length > 1
+                            ? group.costs.map((cost) => formatCosts([cost])).join(" · ")
+                            : formatCosts(group.costs)}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground/60">--</span>
+                      )}
+                    </td>
+                    <td className="px-5 py-2.5 text-right font-mono tabular-nums text-muted-foreground">
+                      {cacheSavings.length > 0 ? formatCosts(cacheSavings) : "—"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </Card>
   );
 }

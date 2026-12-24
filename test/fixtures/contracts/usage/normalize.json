@@ -45,6 +45,85 @@
       }
     },
     {
+      "name": "chat-deepseek-prompt-cache-hit-tokens",
+      "format": "chat-completions",
+      "body": {
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 20,
+          "total_tokens": 120,
+          "prompt_cache_hit_tokens": 60
+        }
+      },
+      "expected": {
+        "inputTokens": 100,
+        "cachedInputTokens": 60,
+        "outputTokens": 20,
+        "reasoningTokens": 0,
+        "totalTokens": 120
+      }
+    },
+    {
+      "name": "chat-cache-priority-over-deepseek-fallback",
+      "format": "chat-completions",
+      "body": {
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 20,
+          "total_tokens": 120,
+          "prompt_tokens_details": {
+            "cached_tokens": 15
+          },
+          "prompt_cache_hit_tokens": 60
+        }
+      },
+      "expected": {
+        "inputTokens": 100,
+        "cachedInputTokens": 15,
+        "outputTokens": 20,
+        "reasoningTokens": 0,
+        "totalTokens": 120
+      }
+    },
+    {
+      "name": "chat-deepseek-prompt-cache-hit-clamped",
+      "format": "chat-completions",
+      "body": {
+        "usage": {
+          "prompt_tokens": 40,
+          "completion_tokens": 10,
+          "total_tokens": 50,
+          "prompt_cache_hit_tokens": 99
+        }
+      },
+      "expected": {
+        "inputTokens": 40,
+        "cachedInputTokens": 40,
+        "outputTokens": 10,
+        "reasoningTokens": 0,
+        "totalTokens": 50
+      }
+    },
+    {
+      "name": "responses-ignores-prompt-cache-hit-tokens",
+      "format": "responses",
+      "body": {
+        "usage": {
+          "input_tokens": 80,
+          "output_tokens": 20,
+          "total_tokens": 100,
+          "prompt_cache_hit_tokens": 50
+        }
+      },
+      "expected": {
+        "inputTokens": 80,
+        "cachedInputTokens": 0,
+        "outputTokens": 20,
+        "reasoningTokens": 0,
+        "totalTokens": 100
+      }
+    },
+    {
       "name": "missing-usage",
       "format": "chat-completions",
       "body": {},

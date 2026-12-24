@@ -11,6 +11,7 @@ import type {
   LogPage,
   NotificationFeedState,
   UpdateState,
+  UsageQueryOptions,
   UsageSummary,
 } from "./types.ts";
 
@@ -102,7 +103,7 @@ export interface HeimdallDesktopApi {
   restartRouter(): Promise<RouterActionResult>;
   checkHealth(options?: { includeProcessCount?: boolean }): Promise<HealthState>;
   readLogs(options?: { limit?: number; cursor?: string | null } & LogFilter): Promise<LogPage>;
-  readUsageSummary(options?: { vendor?: string; model?: string }): Promise<UsageSummary>;
+  readUsageSummary(options?: UsageQueryOptions): Promise<UsageSummary>;
   loadPricingCache(): Promise<PricingCacheResult>;
   loadModelInfoCache(): Promise<ModelInfoCacheResult>;
   openConfig(): Promise<OpenResult>;

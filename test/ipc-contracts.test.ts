@@ -62,9 +62,51 @@ assert.deepEqual(
   [{ cursor: null }],
 );
 assert.deepEqual(
-  parseIpcRequest("usage:summary", [{ vendor: "vendor-a", model: "gpt-5-mini" }]),
-  [{ vendor: "vendor-a", model: "gpt-5-mini" }],
+  parseIpcRequest("usage:summary", [{ vendor: "vendor-a", model: "gpt-5-mini", range: "30d" }]),
+  [{ vendor: "vendor-a", model: "gpt-5-mini", range: "30d" }],
 );
+assert.throws(
+  () => parseIpcRequest("usage:summary", [{ range: "century" }]),
+  /Invalid IPC request for usage:summary: 0\.range/,
+);
+const emptyUsageAgg = {
+  startsAt: "2026-12-01T00:00:00.000Z",
+  requestCount: 1,
+  usageKnownCount: 1,
+  usageCoverage: 1,
+  pricedRequestCount: 1,
+  priceCoverage: 1,
+  inputTokens: 100,
+  cachedInputTokens: 60,
+  outputTokens: 20,
+  reasoningTokens: 0,
+  totalTokens: 120,
+  costs: [{ currency: "CNY", amount: 0.1 }],
+  cacheSavings: [{ currency: "CNY", amount: 0.05 }],
+};
+const parsedUsageResponse = parseIpcResponse("usage:summary", {
+  generatedAt: "2026-12-19T00:00:00.000Z",
+  timeZone: "Asia/Shanghai",
+  ignoredLines: 0,
+  range: "day",
+  granularity: "hour",
+  filters: { vendor: "", model: "", vendors: ["v1"], models: ["m1"] },
+  periods: { day: emptyUsageAgg, week: emptyUsageAgg, month: emptyUsageAgg },
+  selected: emptyUsageAgg,
+  daily: [{ date: "2026-12-19", ...emptyUsageAgg, models: [] }],
+  series: [{ date: "2026-12-19 00:00", ...emptyUsageAgg, models: [] }],
+  vendors: [{ name: "v1", ...emptyUsageAgg }],
+  models: [{ name: "m1", ...emptyUsageAgg }],
+  unpricedModels: [{ name: "gpt-6.2-sol", requestCount: 3, cachedInputTokens: 90 }],
+}) as any;
+assert.deepEqual(parsedUsageResponse.periods.day.cacheSavings, [{ currency: "CNY", amount: 0.05 }]);
+assert.deepEqual(parsedUsageResponse.selected.cacheSavings, [{ currency: "CNY", amount: 0.05 }]);
+assert.deepEqual(parsedUsageResponse.series[0].cacheSavings, [{ currency: "CNY", amount: 0.05 }]);
+assert.deepEqual(parsedUsageResponse.vendors[0].cacheSavings, [{ currency: "CNY", amount: 0.05 }]);
+assert.deepEqual(parsedUsageResponse.models[0].cacheSavings, [{ currency: "CNY", amount: 0.05 }]);
+assert.equal(parsedUsageResponse.range, "day");
+assert.equal(parsedUsageResponse.granularity, "hour");
+assert.deepEqual(parsedUsageResponse.unpricedModels, [{ name: "gpt-6.2-sol", requestCount: 3, cachedInputTokens: 90 }]);
 assert.equal((parseIpcResponse("router:start", { started: true, via: "process", pid: 1234, health }) as any).health.ok, true);
 assert.deepEqual(parseIpcResponse("repo:openRepo", { ok: true }), { ok: true });
 

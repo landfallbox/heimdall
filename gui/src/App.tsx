@@ -38,7 +38,7 @@ import { applyUiScale, getEffectiveUiScalePercent, setKnownUiScaleFromMain } fro
 import { stepUiScale } from "../../src/shared/ui-scale.ts";
 import { useLogsController, useModelInfoCache, useNotificationsController, usePricingCache, useUpdateController, useUsageController } from "./app-controllers.ts";
 import { getDesktopApi, type DataDirState, type SaveConfigResult } from "./desktop-api.ts";
-import type { HealthState, InboxStateSnapshot } from "./types.ts";
+import type { HealthState, InboxStateSnapshot, UsageRange } from "./types.ts";
 import {
   SchemeBTopChrome,
   type PageId,
@@ -260,7 +260,12 @@ export default function App() {
     }
     return [...models].sort();
   }, [draft.vendors]);
-  const { usage, refreshUsage } = useUsageController();
+  const { usage, analyticsUsage, refreshUsage, refreshAnalyticsUsage } = useUsageController();
+  const [usageQuery, setUsageQuery] = useState<{ range: UsageRange; vendor: string; model: string }>({
+    range: "30d",
+    vendor: "",
+    model: "",
+  });
   useEffect(() => {
     const api = getDesktopApi();
     let mounted = true;
@@ -401,7 +406,9 @@ export default function App() {
       void run("logs", refreshLogs);
     }
     if (page === "analytics") {
-      void run("usage", refreshUsage);
+      void run("usage", async () => {
+        await Promise.all([refreshUsage(), refreshAnalyticsUsage(usageQuery)]);
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page]);
@@ -1678,7 +1685,18 @@ export default function App() {
               )}
 
               {page === "analytics" && (
-                <UsagePage usage={usage} onRefreshUsage={(options) => void run("usage", () => refreshUsage(options))} busy={busy} />
+                <UsagePage
+                  usage={analyticsUsage}
+                  query={usageQuery}
+                  onQueryChange={(next) => {
+                    setUsageQuery(next);
+                    void run("usage", () => refreshAnalyticsUsage(next));
+                  }}
+                  onRefreshUsage={() => void run("usage", async () => {
+                    await Promise.all([refreshUsage(), refreshAnalyticsUsage(usageQuery)]);
+                  })}
+                  busy={busy}
+                />
               )}
 
               {page === "inspector" && (

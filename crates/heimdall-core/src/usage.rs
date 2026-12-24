@@ -178,7 +178,16 @@ pub fn normalize_usage(body: &Value, format: &str) -> Option<Value> {
         .and_then(Value::as_object);
     let cached_raw = input_details
         .and_then(|details| details.get("cached_tokens"))
-        .map(token_count_or_zero)
+        .and_then(token_count_option)
+        .or_else(|| {
+            if responses_format {
+                None
+            } else {
+                usage
+                    .get("prompt_cache_hit_tokens")
+                    .and_then(token_count_option)
+            }
+        })
         .unwrap_or(0);
     let cached_input_tokens = cached_raw.min(input_tokens.unwrap_or(0));
     let resolved_input_tokens =

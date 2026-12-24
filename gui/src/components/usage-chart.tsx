@@ -1,19 +1,25 @@
 import * as React from "react";
 
-import { formatCompactTokenCount, formatCosts, formatTokenCount } from "../lib/format.ts";
+import { formatCacheHitPercent, formatCompactTokenCount, formatCosts, formatTokenCount } from "../lib/format.ts";
 import { cn } from "../lib/utils.ts";
-import type { ChartSegment, UsageCost, UsageDaily } from "../types.ts";
+import type { ChartSegment, UsageCost, UsageDaily, UsageGranularity } from "../types.ts";
 
-export type UsageChartMetric = "tokens" | "cost";
+export type UsageChartMetric = "tokens" | "cost" | "cache";
 
 function sumCostAmount(costs: UsageCost[] | undefined) {
   return (costs || []).reduce((sum, cost) => sum + cost.amount, 0);
 }
 
+function cacheHitPercentValue(day: UsageDaily) {
+  if (!day.inputTokens || day.inputTokens <= 0) {
+    return 0;
+  }
+  const boundedCached = Math.min(day.cachedInputTokens || 0, day.inputTokens);
+  return (boundedCached / day.inputTokens) * 100;
+}
+
 function formatCompactCost(value: number) {
   return new Intl.NumberFormat(undefined, {
-    style: "currency",
-    currency: "USD",
     notation: value >= 1000 ? "compact" : "standard",
     maximumFractionDigits: value >= 1000 ? 1 : 2,
   }).format(value);
@@ -71,17 +77,62 @@ function usageModelSegments(day: UsageDaily, activeModels: string[], otherBaseMo
   return segments;
 }
 
-export function UsageChart({ days, metric = "tokens" }: { days: UsageDaily[]; metric?: UsageChartMetric }) {
+function formatAxisLabel(dateKey: string, granularity: UsageGranularity) {
+  if (granularity === "hour") {
+    return dateKey.slice(11, 16) || dateKey;
+  }
+  if (granularity === "month") {
+    return dateKey;
+  }
+  return dateKey.slice(5);
+}
+
+function shouldShowAxisLabel(index: number, total: number, granularity: UsageGranularity) {
+  if (total <= 12) {
+    return true;
+  }
+  if (index === 0 || index === total - 1) {
+    return true;
+  }
+  const step = granularity === "hour" ? 6 : Math.max(2, Math.ceil(total / 5));
+  return index % step === 0 && index < total - Math.max(2, Math.floor(step / 2));
+}
+
+export function UsageChart({
+  days,
+  metric = "tokens",
+  granularity = "day",
+  emptyLabel,
+}: {
+  days: UsageDaily[];
+  metric?: UsageChartMetric;
+  granularity?: UsageGranularity;
+  emptyLabel?: string;
+}) {
   const [hiddenModels, setHiddenModels] = React.useState<Set<string>>(() => new Set());
   const [hoveredModel, setHoveredModel] = React.useState<string | null>(null);
 
-  const rawDailyValues = days.map((day) => (metric === "cost" ? sumCostAmount(day.costs) : day.totalTokens));
-  const hasRawData = rawDailyValues.some((value) => value > 0);
+  const rawDailyValues = days.map((day) => (
+    metric === "cost"
+      ? sumCostAmount(day.costs)
+      : metric === "cache"
+        ? cacheHitPercentValue(day)
+        : day.totalTokens
+  ));
+  const hasRawData = metric === "cache"
+    ? days.some((day) => day.inputTokens > 0)
+    : rawDailyValues.some((value) => value > 0);
 
-  if (!hasRawData) {
+  if (!hasRawData || days.length === 0) {
     return (
       <div className="flex h-[200px] items-center justify-center rounded-lg border border-dashed border-border bg-surface-recessed/40 text-xs text-muted-foreground">
-        {metric === "cost" ? "No cost recorded in the last 30 days." : "No usage recorded in the last 30 days."}
+        {emptyLabel || (
+          metric === "cost"
+            ? "No cost recorded for this range."
+            : metric === "cache"
+              ? "No input tokens recorded for this range."
+              : "No usage recorded for this range."
+        )}
       </div>
     );
   }
@@ -101,6 +152,7 @@ export function UsageChart({ days, metric = "tokens" }: { days: UsageDaily[]; me
   const modelColors = new Map(legendModels.map((name, index) => [name, usageModelColor(index, name)]));
 
   const isTokens = metric === "tokens";
+  const isCache = metric === "cache";
   const hoverDimModel = hoveredModel && !hiddenModels.has(hoveredModel) ? hoveredModel : null;
   const activeModels = isTokens ? visibleModels.filter((name) => !hiddenModels.has(name)) : [];
   const activeModelSet = new Set(activeModels);
@@ -110,6 +162,9 @@ export function UsageChart({ days, metric = "tokens" }: { days: UsageDaily[]; me
     if (metric === "cost") {
       return sumCostAmount(day.costs);
     }
+    if (isCache) {
+      return cacheHitPercentValue(day);
+    }
     const models = day.models || [];
     let sum = models.reduce((acc, model) => acc + (activeModelSet.has(model.name) ? model.totalTokens : 0), 0);
     if (otherVisible) {
@@ -117,10 +172,16 @@ export function UsageChart({ days, metric = "tokens" }: { days: UsageDaily[]; me
     }
     return sum;
   });
-  const chartMaximum = niceChartMaximum(Math.max(1, ...dailyValues));
 
-  const formatTick = metric === "cost" ? formatCompactCost : formatCompactTokenCount;
+  const hasMultipleCurrencies = new Set(days.flatMap((day) => (day.costs || []).map((cost) => cost.currency))).size > 1;
+  const chartMaximum = isCache ? 100 : niceChartMaximum(Math.max(metric === "cost" ? 0.01 : 1, ...dailyValues));
+  const formatTick = metric === "cost"
+    ? formatCompactCost
+    : isCache
+      ? (value: number) => `${Math.round(value)}%`
+      : formatCompactTokenCount;
   const ticks = [chartMaximum, chartMaximum * 0.75, chartMaximum * 0.5, chartMaximum * 0.25, 0];
+  const gridColumnsStyle = { gridTemplateColumns: `repeat(${days.length}, minmax(4px, 1fr))` };
 
   function toggleModel(model: string) {
     setHiddenModels((current) => {
@@ -140,7 +201,7 @@ export function UsageChart({ days, metric = "tokens" }: { days: UsageDaily[]; me
 
   return (
     <div className="flex flex-col gap-3">
-      {metric === "tokens" ? (
+      {isTokens ? (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-1.5" aria-label="Chart legend">
           {legendModels.map((model) => {
             const hidden = hiddenModels.has(model);
@@ -174,9 +235,14 @@ export function UsageChart({ days, metric = "tokens" }: { days: UsageDaily[]; me
           })}
         </div>
       ) : (
-        <div className="flex min-w-0 items-center gap-1.5 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground" aria-label="Chart legend">
-          <i className="size-2 shrink-0 rounded-[3px]" style={{ background: "var(--chart-1)" }} />
-          <span>Estimated cost (sum by day)</span>
+        <div className="flex min-w-0 items-center justify-between gap-2 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground" aria-label="Chart legend">
+          <span className="flex items-center gap-1.5">
+            <i className="size-2 shrink-0 rounded-[3px]" style={{ background: isCache ? "var(--chart-2)" : "var(--chart-1)" }} />
+            <span>{isCache ? "Cache hit rate (% of input tokens)" : "Estimated cost (hover for currency breakdown)"}</span>
+          </span>
+          {metric === "cost" && hasMultipleCurrencies && (
+            <span className="text-[10.5px] text-warning">Mixed currencies summed nominally</span>
+          )}
         </div>
       )}
 
@@ -187,7 +253,16 @@ export function UsageChart({ days, metric = "tokens" }: { days: UsageDaily[]; me
           ))}
         </div>
 
-        <div className="relative min-w-0" aria-label={metric === "cost" ? "Estimated cost for the last 30 days" : "Token usage for the last 30 days"}>
+        <div
+          className="relative min-w-0"
+          aria-label={
+            metric === "cost"
+              ? "Estimated cost trend"
+              : isCache
+                ? "Cache hit rate trend"
+                : "Token usage trend"
+          }
+        >
           <div className="pointer-events-none absolute inset-0 flex flex-col justify-between" aria-hidden="true">
             {ticks.map((tick, idx) => (
               <span
@@ -199,23 +274,35 @@ export function UsageChart({ days, metric = "tokens" }: { days: UsageDaily[]; me
               />
             ))}
           </div>
-          <div className="absolute inset-0 z-[1] grid grid-cols-[repeat(30,minmax(4px,1fr))] gap-1">
+          <div className="absolute inset-0 z-[1] grid gap-1" style={gridColumnsStyle}>
             {days.map((day, index) => {
-              const segments =
-                metric === "cost"
-                  ? [{ name: "Estimated cost", totalTokens: sumCostAmount(day.costs), color: "var(--chart-1)" }]
+              const segments = metric === "cost"
+                ? [{ name: "Estimated cost", totalTokens: sumCostAmount(day.costs), color: "var(--chart-1)" }]
+                : isCache
+                  ? [{ name: "Cache hit rate", totalTokens: cacheHitPercentValue(day), color: "var(--chart-2)" }]
                   : usageModelSegments(day, activeModels, visibleModels, otherVisible, modelColors);
               const drawnSegments = isTokens
                 ? allocateSegmentHeights(segments, chartMaximum)
-                : segments.map((segment) => ({ ...segment, heightPercent: (segment.totalTokens / chartMaximum) * 100 }));
+                : segments.map((segment) => ({
+                  ...segment,
+                  heightPercent: segment.totalTokens > 0 ? Math.max(1.5, (segment.totalTokens / chartMaximum) * 100) : 0,
+                }));
               const barHeightPercent = Math.min(100, drawnSegments.reduce((sum, segment) => sum + segment.heightPercent, 0));
+              const edge = index < Math.min(4, Math.ceil(days.length * 0.2))
+                ? "start"
+                : index > days.length - Math.min(5, Math.ceil(days.length * 0.25))
+                  ? "end"
+                  : "";
               return (
                 <div
                   className="group relative flex min-w-0 items-end rounded-t transition-colors hover:bg-muted/35"
                   key={day.date}
                 >
                   <div
-                    className="flex w-full flex-col-reverse overflow-hidden rounded-t-[3px] transition-[filter] group-hover:brightness-110"
+                    className={cn(
+                      "flex w-full flex-col-reverse overflow-hidden rounded-t-[3px] transition-[filter] group-hover:brightness-110",
+                      days.length <= 7 && "mx-auto max-w-[72px]",
+                    )}
                     style={{ height: `${barHeightPercent}%` }}
                   >
                     {drawnSegments.map((segment) => (
@@ -230,7 +317,7 @@ export function UsageChart({ days, metric = "tokens" }: { days: UsageDaily[]; me
                       />
                     ))}
                   </div>
-                  <UsageChartTooltip day={day} segments={segments} metric={metric} edge={index < 4 ? "start" : index > days.length - 5 ? "end" : ""} />
+                  <UsageChartTooltip day={day} segments={segments} metric={metric} edge={edge} />
                 </div>
               );
             })}
@@ -238,13 +325,13 @@ export function UsageChart({ days, metric = "tokens" }: { days: UsageDaily[]; me
         </div>
 
         <div aria-hidden="true" />
-        <div className="grid grid-cols-[repeat(30,minmax(4px,1fr))] gap-1 font-mono text-[10px] text-muted-foreground" aria-hidden="true">
+        <div className="grid gap-1 font-mono text-[10px] text-muted-foreground" style={gridColumnsStyle} aria-hidden="true">
           {days.map((day, index) => {
             const isLast = index === days.length - 1;
-            const showLabel = index === 0 || isLast || (index % 7 === 0 && index < days.length - 4);
+            const showLabel = shouldShowAxisLabel(index, days.length, granularity);
             return (
-              <span key={day.date} className={cn("whitespace-nowrap", isLast && "text-right")}>
-                {showLabel ? day.date.slice(5) : ""}
+              <span key={day.date} className={cn("whitespace-nowrap", isLast && days.length > 1 && "text-right", days.length <= 12 && "text-center")}>
+                {showLabel ? formatAxisLabel(day.date, granularity) : ""}
               </span>
             );
           })}
@@ -265,6 +352,11 @@ function UsageChartTooltip({
   metric?: UsageChartMetric;
   edge: string;
 }) {
+  const boundedCached = Math.min(day.cachedInputTokens || 0, day.inputTokens || 0);
+  const cacheHitLabel = formatCacheHitPercent(boundedCached, day.inputTokens);
+  const cacheSavings = day.cacheSavings || [];
+  const hasSavings = cacheSavings.length > 0;
+
   return (
     <div
       className={cn(
@@ -281,10 +373,43 @@ function UsageChartTooltip({
       </div>
       <dl className="grid gap-1">
         {metric === "cost" ? (
-          <div className="grid grid-cols-[minmax(0,1fr)_max-content] items-center gap-2.5">
-            <dt className="text-[11px] text-muted-foreground">Est. cost</dt>
-            <dd className="font-mono text-[11px] font-medium tabular-nums">{formatCosts(day.costs)}</dd>
-          </div>
+          <>
+            <div className="grid grid-cols-[minmax(0,1fr)_max-content] items-start gap-2.5">
+              <dt className="text-[11px] text-muted-foreground">Est. cost</dt>
+              <dd className="flex flex-col items-end font-mono text-[11px] font-medium tabular-nums">
+                {day.costs.length > 0
+                  ? day.costs.map((cost) => <span key={cost.currency}>{formatCosts([cost])}</span>)
+                  : <span className="text-muted-foreground">--</span>}
+              </dd>
+            </div>
+            {hasSavings && (
+              <div className="grid grid-cols-[minmax(0,1fr)_max-content] items-center gap-2.5">
+                <dt className="text-[11px] text-muted-foreground">Est. saved</dt>
+                <dd className="font-mono text-[11px] font-medium tabular-nums text-muted-foreground">{formatCosts(cacheSavings)}</dd>
+              </div>
+            )}
+          </>
+        ) : metric === "cache" ? (
+          <>
+            <div className="grid grid-cols-[minmax(0,1fr)_max-content] items-center gap-2.5">
+              <dt className="text-[11px] text-muted-foreground">Cache hit</dt>
+              <dd className="font-mono text-[11px] font-semibold tabular-nums">{cacheHitLabel}</dd>
+            </div>
+            <div className="grid grid-cols-[minmax(0,1fr)_max-content] items-center gap-2.5">
+              <dt className="text-[11px] text-muted-foreground">Cached</dt>
+              <dd className="font-mono text-[11px] tabular-nums">{formatTokenCount(boundedCached)}</dd>
+            </div>
+            <div className="grid grid-cols-[minmax(0,1fr)_max-content] items-center gap-2.5">
+              <dt className="text-[11px] text-muted-foreground">Input</dt>
+              <dd className="font-mono text-[11px] tabular-nums">{formatTokenCount(day.inputTokens)}</dd>
+            </div>
+            {hasSavings && (
+              <div className="grid grid-cols-[minmax(0,1fr)_max-content] items-center gap-2.5">
+                <dt className="text-[11px] text-muted-foreground">Est. saved</dt>
+                <dd className="font-mono text-[11px] tabular-nums text-muted-foreground">{formatCosts(cacheSavings)}</dd>
+              </div>
+            )}
+          </>
         ) : (
           <>
             <div className="grid grid-cols-[minmax(0,1fr)_max-content] items-center gap-2.5">
@@ -296,13 +421,32 @@ function UsageChartTooltip({
               <dd className="font-mono text-[11px] tabular-nums">{formatTokenCount(day.inputTokens)}</dd>
             </div>
             <div className="grid grid-cols-[minmax(0,1fr)_max-content] items-center gap-2.5">
+              <dt className="text-[11px] text-muted-foreground">Cached</dt>
+              <dd className="font-mono text-[11px] tabular-nums">
+                {formatTokenCount(boundedCached)}
+                {day.inputTokens > 0 && (
+                  <span className="ml-1 text-[10px] text-muted-foreground">({cacheHitLabel})</span>
+                )}
+              </dd>
+            </div>
+            <div className="grid grid-cols-[minmax(0,1fr)_max-content] items-center gap-2.5">
               <dt className="text-[11px] text-muted-foreground">Output</dt>
               <dd className="font-mono text-[11px] tabular-nums">{formatTokenCount(day.outputTokens)}</dd>
             </div>
-            <div className="grid grid-cols-[minmax(0,1fr)_max-content] items-center gap-2.5">
+            <div className="grid grid-cols-[minmax(0,1fr)_max-content] items-start gap-2.5">
               <dt className="text-[11px] text-muted-foreground">Est. cost</dt>
-              <dd className="font-mono text-[11px] tabular-nums">{formatCosts(day.costs)}</dd>
+              <dd className="flex flex-col items-end font-mono text-[11px] tabular-nums">
+                {day.costs.length > 0
+                  ? day.costs.map((cost) => <span key={cost.currency}>{formatCosts([cost])}</span>)
+                  : <span className="text-muted-foreground">--</span>}
+              </dd>
             </div>
+            {hasSavings && (
+              <div className="grid grid-cols-[minmax(0,1fr)_max-content] items-center gap-2.5">
+                <dt className="text-[11px] text-muted-foreground">Est. saved</dt>
+                <dd className="font-mono text-[11px] tabular-nums text-muted-foreground">{formatCosts(cacheSavings)}</dd>
+              </div>
+            )}
           </>
         )}
       </dl>
