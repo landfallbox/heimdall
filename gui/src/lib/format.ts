@@ -13,6 +13,26 @@ export function formatPercent(value: number) {
   return `${Math.round(Number(value || 0) * 100)}%`;
 }
 
+export function formatCacheHitPercent(cachedInputTokens: number, inputTokens: number) {
+  const input = Number(inputTokens || 0);
+  if (input <= 0) {
+    return "0%";
+  }
+  const boundedCached = Math.min(Math.max(0, Number(cachedInputTokens || 0)), input);
+  if (boundedCached <= 0) {
+    return "0%";
+  }
+  const pct = (boundedCached / input) * 100;
+  if (pct < 1) {
+    return "<1%";
+  }
+  return `${Math.round(pct)}%`;
+}
+
+export function formatCostEntry(currency: string, amount: number) {
+  return formatCostAmount(currency, amount);
+}
+
 function formatPlainAmount(amount: number) {
   return new Intl.NumberFormat(undefined, {
     maximumFractionDigits: amount < 0.01 ? 6 : 2,

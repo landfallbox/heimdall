@@ -3,7 +3,7 @@ import { applyModelInfo } from "../../src/shared/model-info.ts";
 import { applyRemotePricing } from "../../src/shared/usage.ts";
 import { DEFAULT_LOGS_FILTER, logLineMatchesFilter, toLogFilter, type LogsFilterState } from "./app-model.ts";
 import { getDesktopApi } from "./desktop-api.ts";
-import type { LogPage, NotificationFeedState, UpdateState, UsageSummary } from "./types.ts";
+import type { LogPage, NotificationFeedState, UpdateState, UsageQueryOptions, UsageSummary } from "./types.ts";
 
 const PRICING_CACHE_POLL_MS = 5 * 60 * 1000;
 
@@ -105,13 +105,19 @@ export function useLogsController({ busy, run, active }: { busy: string; run: (n
 
 export function useUsageController() {
   const [usage, setUsage] = useState<UsageSummary | null>(null);
+  const [analyticsUsage, setAnalyticsUsage] = useState<UsageSummary | null>(null);
 
-  async function refreshUsage(options?: { vendor?: string; model?: string }) {
-    const result = await getDesktopApi().readUsageSummary(options);
+  async function refreshUsage() {
+    const result = await getDesktopApi().readUsageSummary();
     setUsage(result);
   }
 
-  return { usage, refreshUsage };
+  async function refreshAnalyticsUsage(options: UsageQueryOptions = { range: "30d" }) {
+    const result = await getDesktopApi().readUsageSummary(options);
+    setAnalyticsUsage(result);
+  }
+
+  return { usage, analyticsUsage, refreshUsage, refreshAnalyticsUsage };
 }
 
 export function usePricingCache() {

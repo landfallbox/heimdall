@@ -152,7 +152,12 @@ export function normalizeUsage(body: any, format: unknown): Usage | null {
 
   const inputDetails = responsesFormat ? usage.input_tokens_details : usage.prompt_tokens_details;
   const outputDetails = responsesFormat ? usage.output_tokens_details : usage.completion_tokens_details;
-  const cachedInputTokens = Math.min(tokenCount(inputDetails?.cached_tokens) ?? 0, inputTokens ?? 0);
+  const cachedInputTokens = Math.min(
+    tokenCount(inputDetails?.cached_tokens)
+      ?? (responsesFormat ? null : tokenCount(usage.prompt_cache_hit_tokens))
+      ?? 0,
+    inputTokens ?? 0,
+  );
 
   return {
     inputTokens: inputTokens ?? Math.max(0, totalTokens - (outputTokens ?? 0)),

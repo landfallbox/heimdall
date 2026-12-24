@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { formatCacheHitPercent } from "../gui/src/lib/format.ts";
 import { readUsageSummary, usageFileForEvent } from "../src/shared/usage-store.ts";
 import { normalizeUsageEvent } from "../src/shared/usage.ts";
 import { estimateUsageCost, getCatalogPriceView, getPricingCatalogSummary, isPricingCatalogKey, normalizeUsage, resolveModelPricing } from "../src/shared/usage.ts";
@@ -314,8 +315,169 @@ try {
   assert.equal(intersectionSummary.periods.month.requestCount, 2);
   assert.equal(intersectionSummary.periods.month.totalTokens, 550);
   assert.deepEqual(intersectionSummary.models.map((item) => item.name), ["gpt-5-mini"]);
+
+  const dayRangeSummary = await readUsageSummary(tempDirectory, {
+    now: new Date(2026, 7, 15, 12),
+    range: "day",
+  });
+  assert.equal(dayRangeSummary.range, "day");
+  assert.equal(dayRangeSummary.granularity, "hour");
+  assert.equal(dayRangeSummary.series.length, 24);
+  assert.equal(dayRangeSummary.series[8].totalTokens, 150);
+  assert.equal(dayRangeSummary.selected.requestCount, 2);
+  assert.deepEqual(dayRangeSummary.unpricedModels, []);
+
+  const sevenDaySummary = await readUsageSummary(tempDirectory, {
+    now: new Date(2026, 7, 15, 12),
+    range: "7d",
+  });
+  assert.equal(sevenDaySummary.range, "7d");
+  assert.equal(sevenDaySummary.granularity, "day");
+  assert.equal(sevenDaySummary.series.length, 7);
+  assert.equal(sevenDaySummary.selected.totalTokens, 450);
+
+  const yearSummary = await readUsageSummary(tempDirectory, {
+    now: new Date(2026, 7, 15, 12),
+    range: "year",
+  });
+  assert.equal(yearSummary.range, "year");
+  assert.equal(yearSummary.granularity, "month");
+  assert.equal(yearSummary.series.length, 8);
+  assert.equal(yearSummary.selected.totalTokens, 1350);
+
+  const allRangeSummary = await readUsageSummary(tempDirectory, {
+    now: new Date(2026, 7, 15, 12),
+    range: "all",
+  });
+  assert.equal(allRangeSummary.range, "all");
+  assert.equal(allRangeSummary.granularity, "month");
+  assert.equal(allRangeSummary.selected.requestCount, 5);
+  assert.equal(allRangeSummary.selected.totalTokens, 1350);
 } finally {
   rmSync(tempDirectory, { recursive: true, force: true });
 }
+
+// DeepSeek prompt_cache_hit_tokens fallback, priority (never sum), clamp, and responses exclusion.
+assert.deepEqual(normalizeUsage({
+  usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120, prompt_cache_hit_tokens: 60 },
+}, "chat-completions"), {
+  inputTokens: 100,
+  cachedInputTokens: 60,
+  outputTokens: 20,
+  reasoningTokens: 0,
+  totalTokens: 120,
+});
+assert.deepEqual(normalizeUsage({
+  usage: {
+    prompt_tokens: 100,
+    completion_tokens: 20,
+    total_tokens: 120,
+    prompt_tokens_details: { cached_tokens: 15 },
+    prompt_cache_hit_tokens: 60,
+  },
+}, "chat-completions"), {
+  inputTokens: 100,
+  cachedInputTokens: 15,
+  outputTokens: 20,
+  reasoningTokens: 0,
+  totalTokens: 120,
+});
+assert.deepEqual(normalizeUsage({
+  usage: { prompt_tokens: 40, completion_tokens: 10, total_tokens: 50, prompt_cache_hit_tokens: 99 },
+}, "chat-completions"), {
+  inputTokens: 40,
+  cachedInputTokens: 40,
+  outputTokens: 10,
+  reasoningTokens: 0,
+  totalTokens: 50,
+});
+assert.deepEqual(normalizeUsage({
+  usage: { input_tokens: 80, output_tokens: 20, total_tokens: 100, prompt_cache_hit_tokens: 50 },
+}, "responses"), {
+  inputTokens: 80,
+  cachedInputTokens: 0,
+  outputTokens: 20,
+  reasoningTokens: 0,
+  totalTokens: 100,
+});
+
+// cacheSavings aggregation & unpricedModels tests.
+const savingsTempDir = mkdtempSync(join(tmpdir(), "local-router-usage-savings-"));
+try {
+  await fs.mkdir(join(savingsTempDir, "usage"), { recursive: true });
+  const now = new Date(2026, 11, 19, 12);
+  const rows = [
+    // Normal CNY savings: 500_000 * (2 - 0.5) / 1e6 = 0.75 CNY
+    {
+      time: new Date(2026, 11, 19, 9),
+      vendor: "mrouter",
+      model: "deepseek-flash",
+      usage: { inputTokens: 1_000_000, cachedInputTokens: 500_000, outputTokens: 100, totalTokens: 1_000_100 },
+      cost: { amount: 1.25, currency: "CNY", pricing: { inputPerMillion: 2, cachedInputPerMillion: 0.5, outputPerMillion: 4 } },
+    },
+    // Dirty cachedInputTokens > inputTokens clamped to inputTokens: 100_000 * (1 - 0.2) / 1e6 = 0.08 USD
+    {
+      time: new Date(2026, 11, 19, 10),
+      vendor: "openai-proxy",
+      model: "gpt-5",
+      usage: { inputTokens: 100_000, cachedInputTokens: 250_000, outputTokens: 0, totalTokens: 100_000 },
+      cost: { amount: 0.02, currency: "USD", pricing: { inputPerMillion: 1, cachedInputPerMillion: 0.2, outputPerMillion: 2 } },
+    },
+    // Unpriced model -> counted in unpricedModels, no savings
+    {
+      time: new Date(2026, 11, 19, 11),
+      vendor: "tokenshop",
+      model: "gpt-6.2-sol",
+      usage: { inputTokens: 200_000, cachedInputTokens: 150_000, outputTokens: 500, totalTokens: 200_500 },
+      cost: null,
+    },
+    // cachedInputPerMillion is null -> ignored
+    {
+      time: new Date(2026, 11, 19, 11, 10),
+      vendor: "qwen",
+      model: "qwen-no-cache-price",
+      usage: { inputTokens: 100_000, cachedInputTokens: 50_000, outputTokens: 100, totalTokens: 100_100 },
+      cost: { amount: 0.5, currency: "CNY", pricing: { inputPerMillion: 5, cachedInputPerMillion: null, outputPerMillion: 10 } },
+    },
+    // cachedInputPerMillion >= inputPerMillion -> ignored (no negative savings)
+    {
+      time: new Date(2026, 11, 19, 11, 20),
+      vendor: "custom",
+      model: "inverted-price",
+      usage: { inputTokens: 100_000, cachedInputTokens: 50_000, outputTokens: 100, totalTokens: 100_100 },
+      cost: { amount: 0.6, currency: "USD", pricing: { inputPerMillion: 1, cachedInputPerMillion: 2, outputPerMillion: 2 } },
+    },
+  ];
+  for (const [index, row] of rows.entries()) {
+    const entry = normalizeUsageEvent({ requestId: `savings-${index}`, ...row });
+    await fs.appendFile(usageFileForEvent(savingsTempDir, entry.time), `${JSON.stringify(entry)}\n`, "utf8");
+  }
+
+  const savingsSummary = await readUsageSummary(savingsTempDir, { now, range: "day" });
+  const expectedSavings = [
+    { currency: "CNY", amount: 0.75 },
+    { currency: "USD", amount: 0.08 },
+  ];
+  assert.deepEqual(savingsSummary.periods.day.cacheSavings, expectedSavings);
+  assert.deepEqual(savingsSummary.selected.cacheSavings, expectedSavings);
+  assert.deepEqual(savingsSummary.daily.at(-1)!.cacheSavings, expectedSavings);
+  assert.deepEqual(savingsSummary.vendors.find((v) => v.name === "mrouter")!.cacheSavings, [{ currency: "CNY", amount: 0.75 }]);
+  assert.deepEqual(savingsSummary.models.find((m) => m.name === "gpt-5")!.cacheSavings, [{ currency: "USD", amount: 0.08 }]);
+  assert.deepEqual(savingsSummary.models.find((m) => m.name === "inverted-price")!.cacheSavings, []);
+  assert.deepEqual(savingsSummary.models.find((m) => m.name === "qwen-no-cache-price")!.cacheSavings, []);
+  assert.deepEqual(savingsSummary.unpricedModels, [
+    { name: "gpt-6.2-sol", requestCount: 1, cachedInputTokens: 150_000 },
+  ]);
+} finally {
+  rmSync(savingsTempDir, { recursive: true, force: true });
+}
+
+assert.equal(formatCacheHitPercent(0, 0), "0%");
+assert.equal(formatCacheHitPercent(0, 1000), "0%");
+assert.equal(formatCacheHitPercent(1, 10000), "<1%");
+assert.equal(formatCacheHitPercent(99, 10000), "<1%");
+assert.equal(formatCacheHitPercent(100, 10000), "1%");
+assert.equal(formatCacheHitPercent(845, 1000), "85%");
+assert.equal(formatCacheHitPercent(1500, 1000), "100%");
 
 console.log("usage tests passed");

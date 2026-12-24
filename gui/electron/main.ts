@@ -16,7 +16,7 @@ import {
 import { getChatCompletionsUrl, getRouterBaseUrl } from "../../src/shared/router-urls.ts";
 import { loadModelInfoCache } from "../../src/shared/model-info-updater.ts";
 import { loadPricingCache } from "../../src/shared/pricing-updater.ts";
-import { readUsageSummary } from "../../src/shared/usage-store.ts";
+import { readUsageSummary, type UsageRange } from "../../src/shared/usage-store.ts";
 import { readConfigStore, revisionFor, writeConfigStore } from "./config-store.ts";
 import {
   ensureDataDirUsable,
@@ -524,11 +524,12 @@ async function flushLogFollow(): Promise<void> {
   }
 }
 
-async function readUsage(_event: IpcMainInvokeEvent, options: { vendor?: string; model?: string } = {}) {
+async function readUsage(_event: IpcMainInvokeEvent, options: { vendor?: string; model?: string; range?: UsageRange } = {}) {
   const { paths } = await loadConfig();
   return readUsageSummary(paths.dataDir, {
     vendor: options.vendor,
     model: options.model,
+    range: options.range,
   });
 }
 

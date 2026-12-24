@@ -202,39 +202,93 @@ const vscodeSync = () => ({
   removedCount: 0,
 });
 
-const buildMockUsageSummary = (options?: { vendor?: string; model?: string }): UsageSummary => {
+const buildMockUsageSummary = (options?: { vendor?: string; model?: string; range?: "day" | "7d" | "30d" | "week" | "month" | "year" | "all" }): UsageSummary => {
   const vendorFilter = String(options?.vendor || "").trim();
   const modelFilter = String(options?.model || "").trim();
+  const range = options?.range || "30d";
   const vendors = ["DeepSeek Official", "Qwen DashScope", "Demo (Pricing Demo)"];
-  const models = ["deepseek-chat", "qwen3.8-max-0902", "deepseek-reasoner", "gpt-5-mini"];
-
+  const models = ["deepseek-chat", "qwen3.8-max-0902", "deepseek-reasoner", "gpt-6.2-sol"];
   const now = new Date();
-  const daily = Array.from({ length: 30 }, (_, i) => {
-    const date = new Date(now);
-    date.setDate(now.getDate() - (29 - i));
-    const dateKey = date.toISOString().slice(0, 10);
-    const wave = 0.65 + ((i * 7) % 10) * 0.08;
+  const buildBucket = (dateKey: string, scale: number, seed: number) => {
+    const wave = (0.65 + ((seed * 7) % 10) * 0.08) * scale;
     const byModel = [
-      { name: "deepseek-chat", vendor: "DeepSeek Official", tokens: Math.round(180000 * wave), cost: 0.08 * wave },
-      { name: "qwen3.8-max-0902", vendor: "Qwen DashScope", tokens: Math.round(62000 * wave), cost: 0.24 * wave },
-      { name: "deepseek-reasoner", vendor: "DeepSeek Official", tokens: Math.round(28000 * wave), cost: 0.06 * wave },
-      { name: "gpt-5-mini", vendor: "Demo (Pricing Demo)", tokens: Math.round(11000 * wave), cost: 0.02 * wave },
+      { name: "deepseek-chat", vendor: "DeepSeek Official", tokens: Math.round(180000 * wave), cachedRatio: 0.62, usd: 0.08 * wave, cny: 0, savingUsd: 0.035 * wave, savingCny: 0 },
+      { name: "qwen3.8-max-0902", vendor: "Qwen DashScope", tokens: Math.round(62000 * wave), cachedRatio: 0, usd: 0, cny: 1.65 * wave, savingUsd: 0, savingCny: 0 },
+      { name: "deepseek-reasoner", vendor: "DeepSeek Official", tokens: Math.round(28000 * wave), cachedRatio: 0.41, usd: 0, cny: 0.18 * wave, savingUsd: 0, savingCny: 0.09 * wave },
+      { name: "gpt-6.2-sol", vendor: "Demo (Pricing Demo)", tokens: Math.round(18000 * wave), cachedRatio: 0.85, usd: 0, cny: 0, savingUsd: 0, savingCny: 0 },
     ].filter((m) => (!vendorFilter || m.vendor === vendorFilter) && (!modelFilter || m.name === modelFilter));
     const totalTokens = byModel.reduce((s, m) => s + m.tokens, 0);
     const inputTokens = Math.round(totalTokens * 0.76);
     const outputTokens = totalTokens - inputTokens;
-    const costAmount = Number(byModel.reduce((s, m) => s + m.cost, 0).toFixed(4));
+    const cachedInputTokens = byModel.reduce((s, m) => s + Math.round(m.tokens * 0.76 * m.cachedRatio), 0);
+    const usd = Number(byModel.reduce((s, m) => s + m.usd, 0).toFixed(4));
+    const cny = Number(byModel.reduce((s, m) => s + m.cny, 0).toFixed(4));
+    const savingUsd = Number(byModel.reduce((s, m) => s + m.savingUsd, 0).toFixed(4));
+    const savingCny = Number(byModel.reduce((s, m) => s + m.savingCny, 0).toFixed(4));
+    const costs = [
+      ...(cny > 0 ? [{ currency: "CNY", amount: cny }] : []),
+      ...(usd > 0 ? [{ currency: "USD", amount: usd }] : []),
+    ];
+    const cacheSavings = [
+      ...(savingCny > 0 ? [{ currency: "CNY", amount: savingCny }] : []),
+      ...(savingUsd > 0 ? [{ currency: "USD", amount: savingUsd }] : []),
+    ];
     return {
       date: dateKey,
       totalTokens,
       inputTokens,
-      cachedInputTokens: Math.round(inputTokens * 0.35),
+      cachedInputTokens,
       outputTokens,
-      requestCount: Math.max(1, byModel.length * 4),
-      costs: costAmount > 0 ? [{ currency: "USD", amount: costAmount }] : [],
-      models: byModel.map((m) => ({ name: m.name, totalTokens: m.tokens })),
+      requestCount: byModel.length * 4,
+      costs,
+      cacheSavings,
+      models: byModel.map((m) => ({
+        name: m.name,
+        totalTokens: m.tokens,
+        cachedInputTokens: Math.round(m.tokens * 0.76 * m.cachedRatio),
+      })),
     };
+  };
+
+  const daily = Array.from({ length: 30 }, (_, i) => {
+    const date = new Date(now);
+    date.setDate(now.getDate() - (29 - i));
+    const dateKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    return buildBucket(dateKey, 1, i);
   });
+
+  const granularity: "hour" | "day" | "month" = range === "day"
+    ? "hour"
+    : range === "year" || range === "all"
+      ? "month"
+      : "day";
+
+  const series = (() => {
+    if (range === "day") {
+      const todayKey = daily.at(-1)!.date;
+      return Array.from({ length: 24 }, (_, hour) => (
+        buildBucket(`${todayKey} ${String(hour).padStart(2, "0")}:00`, hour >= 8 && hour <= 22 ? 0.08 : 0.015, hour)
+      ));
+    }
+    if (range === "7d") return daily.slice(-7);
+    if (range === "week") {
+      const dow = (now.getDay() + 6) % 7;
+      return daily.slice(-(dow + 1));
+    }
+    if (range === "month") return daily.slice(-Math.min(30, now.getDate()));
+    if (range === "year") {
+      return Array.from({ length: now.getMonth() + 1 }, (_, month) => (
+        buildBucket(`${now.getFullYear()}-${String(month + 1).padStart(2, "0")}`, 18, month)
+      ));
+    }
+    if (range === "all") {
+      return Array.from({ length: 14 }, (_, idx) => {
+        const d = new Date(now.getFullYear(), now.getMonth() - (13 - idx), 1);
+        return buildBucket(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`, 20, idx);
+      });
+    }
+    return daily;
+  })();
 
   const sumSlice = (slice: typeof daily) => {
     const totalTokens = slice.reduce((s, d) => s + d.totalTokens, 0);
@@ -242,71 +296,121 @@ const buildMockUsageSummary = (options?: { vendor?: string; model?: string }): U
     const cachedInputTokens = slice.reduce((s, d) => s + (d.cachedInputTokens || 0), 0);
     const outputTokens = slice.reduce((s, d) => s + d.outputTokens, 0);
     const requestCount = slice.reduce((s, d) => s + (d.requestCount || 0), 0);
-    const amount = Number(slice.reduce((s, d) => s + (d.costs[0]?.amount || 0), 0).toFixed(4));
+    const mergeCurrency = (pick: (d: (typeof daily)[number]) => Array<{ currency: string; amount: number }>) => {
+      const map = new Map<string, number>();
+      for (const d of slice) {
+        for (const item of pick(d)) {
+          map.set(item.currency, (map.get(item.currency) || 0) + item.amount);
+        }
+      }
+      return [...map.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([currency, amount]) => ({ currency, amount: Number(amount.toFixed(4)) }));
+    };
+    const pricedRatio = modelFilter === "gpt-6.2-sol" || vendorFilter === "Demo (Pricing Demo)" ? 0 : 0.75;
     return {
       totalTokens,
       inputTokens,
       cachedInputTokens,
       outputTokens,
       requestCount,
+      usageKnownCount: requestCount,
       usageCoverage: totalTokens > 0 ? 1 : 0,
-      priceCoverage: amount > 0 ? 1 : 0,
-      costs: amount > 0 ? [{ currency: "USD", amount }] : [],
+      pricedRequestCount: Math.round(requestCount * pricedRatio),
+      priceCoverage: requestCount > 0 ? pricedRatio : 1,
+      costs: mergeCurrency((d) => d.costs),
+      cacheSavings: mergeCurrency((d) => d.cacheSavings || []),
     };
   };
 
-  const month = sumSlice(daily);
-  const vendorGroups = [
-    { name: "DeepSeek Official", totalTokens: Math.round(month.totalTokens * 0.64), cost: 0.68, reqs: 192 },
-    { name: "Qwen DashScope", totalTokens: Math.round(month.totalTokens * 0.28), cost: 1.44, reqs: 84 },
-    { name: "Demo (Pricing Demo)", totalTokens: Math.round(month.totalTokens * 0.08), cost: 0.14, reqs: 36 },
-  ]
-    .filter((v) => !vendorFilter || v.name === vendorFilter)
-    .map((v) => ({
-      name: v.name,
-      totalTokens: v.totalTokens,
-      inputTokens: Math.round(v.totalTokens * 0.76),
-      cachedInputTokens: Math.round(v.totalTokens * 0.24),
-      outputTokens: Math.round(v.totalTokens * 0.24),
-      requestCount: v.reqs,
-      usageCoverage: 1,
-      priceCoverage: 1,
-      costs: v.totalTokens > 0 ? [{ currency: "USD", amount: v.cost }] : [],
-    }));
+  const selected = sumSlice(series);
+  const scaleFactor = range === "all" ? 14 : range === "year" ? now.getMonth() + 1 : series.length / 30;
+  const monthScale = Math.max(0.15, scaleFactor);
 
   const modelGroups = [
-    { name: "deepseek-chat", vendor: "DeepSeek Official", share: 0.54, cost: 0.51, reqs: 150 },
-    { name: "qwen3.8-max-0902", vendor: "Qwen DashScope", share: 0.28, cost: 1.44, reqs: 84 },
-    { name: "deepseek-reasoner", vendor: "DeepSeek Official", share: 0.1, cost: 0.17, reqs: 42 },
-    { name: "gpt-5-mini", vendor: "Demo (Pricing Demo)", share: 0.08, cost: 0.14, reqs: 36 },
+    { name: "deepseek-chat", vendor: "DeepSeek Official", tokens: 180000, cachedRatio: 0.62, currency: "USD", cost: 0.08, saving: 0.035, reqs: 150 },
+    { name: "qwen3.8-max-0902", vendor: "Qwen DashScope", tokens: 62000, cachedRatio: 0, currency: "CNY", cost: 1.65, saving: 0, reqs: 84 },
+    { name: "deepseek-reasoner", vendor: "DeepSeek Official", tokens: 28000, cachedRatio: 0.41, currency: "CNY", cost: 0.18, saving: 0.09, reqs: 42 },
+    { name: "gpt-6.2-sol", vendor: "Demo (Pricing Demo)", tokens: 18000, cachedRatio: 0.85, currency: "", cost: 0, saving: 0, reqs: 36 },
   ]
     .filter((m) => (!vendorFilter || m.vendor === vendorFilter) && (!modelFilter || m.name === modelFilter))
     .map((m) => {
-      const total = Math.round(month.totalTokens * m.share);
+      const total = Math.round(m.tokens * 25 * monthScale);
+      const inputTokens = Math.round(total * 0.76);
+      const cachedInputTokens = Math.round(inputTokens * m.cachedRatio);
+      const priced = Boolean(m.currency);
       return {
         name: m.name,
         totalTokens: total,
-        inputTokens: Math.round(total * 0.76),
-        cachedInputTokens: Math.round(total * 0.24),
-        outputTokens: Math.round(total * 0.24),
-        requestCount: m.reqs,
+        inputTokens,
+        cachedInputTokens,
+        outputTokens: total - inputTokens,
+        requestCount: Math.max(1, Math.round(m.reqs * monthScale)),
         usageCoverage: 1,
-        priceCoverage: 1,
-        costs: total > 0 ? [{ currency: "USD", amount: m.cost }] : [],
+        priceCoverage: priced ? 1 : 0,
+        costs: priced ? [{ currency: m.currency, amount: Number((m.cost * 25 * monthScale).toFixed(4)) }] : [],
+        cacheSavings: priced && m.saving > 0 ? [{ currency: m.currency, amount: Number((m.saving * 25 * monthScale).toFixed(4)) }] : [],
       };
     });
 
+  const vendorGroups = vendors
+    .filter((v) => !vendorFilter || v === vendorFilter)
+    .map((v) => {
+      const members = modelGroups.filter((m) => (
+        (v === "DeepSeek Official" && (m.name === "deepseek-chat" || m.name === "deepseek-reasoner"))
+        || (v === "Qwen DashScope" && m.name === "qwen3.8-max-0902")
+        || (v === "Demo (Pricing Demo)" && m.name === "gpt-6.2-sol")
+      ));
+      const totalTokens = members.reduce((s, m) => s + m.totalTokens, 0);
+      const inputTokens = members.reduce((s, m) => s + m.inputTokens, 0);
+      const cachedInputTokens = members.reduce((s, m) => s + m.cachedInputTokens, 0);
+      const outputTokens = members.reduce((s, m) => s + m.outputTokens, 0);
+      const requestCount = members.reduce((s, m) => s + m.requestCount, 0);
+      const mergeCurrency = (key: "costs" | "cacheSavings") => {
+        const map = new Map<string, number>();
+        for (const m of members) {
+          for (const c of m[key] || []) {
+            map.set(c.currency, (map.get(c.currency) || 0) + c.amount);
+          }
+        }
+        return [...map.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([currency, amount]) => ({ currency, amount: Number(amount.toFixed(4)) }));
+      };
+      return {
+        name: v,
+        totalTokens,
+        inputTokens,
+        cachedInputTokens,
+        outputTokens,
+        requestCount,
+        usageCoverage: totalTokens > 0 ? 1 : 0,
+        priceCoverage: members.some((m) => m.priceCoverage > 0) ? 1 : 0,
+        costs: mergeCurrency("costs"),
+        cacheSavings: mergeCurrency("cacheSavings"),
+      };
+    })
+    .filter((v) => v.requestCount > 0)
+    .sort((a, b) => b.totalTokens - a.totalTokens);
+
+  const unpricedModels = modelGroups
+    .filter((m) => m.priceCoverage === 0 && m.requestCount > 0)
+    .map((m) => ({ name: m.name, requestCount: m.requestCount, cachedInputTokens: m.cachedInputTokens }));
+
   return {
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "local",
+    range,
+    granularity,
     filters: { vendor: vendorFilter, model: modelFilter, vendors, models },
     periods: {
       day: sumSlice(daily.slice(-1)),
       week: sumSlice(daily.slice(-7)),
-      month,
+      month: sumSlice(daily),
     },
+    selected,
     daily,
+    series,
     vendors: vendorGroups,
     models: modelGroups,
+    unpricedModels,
   };
 };
 

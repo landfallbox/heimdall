@@ -26,7 +26,7 @@ import {
 } from "../app-model.ts";
 import { getVendorModels, type Draft, type VendorDraft, type VendorModelDraft } from "../config-draft.ts";
 import { VENDOR_PRESETS, type VendorPreset } from "../data/vendor-presets.ts";
-import { formatCompactTokenCount, formatCosts } from "../lib/format.ts";
+import { formatCacheHitPercent, formatCompactTokenCount, formatCosts, formatTokenCount } from "../lib/format.ts";
 import { cn } from "../lib/utils.ts";
 import { getCatalogPriceView, isPricingCatalogKey } from "../../../src/shared/usage.ts";
 import { Field } from "../components/field.tsx";
@@ -139,11 +139,22 @@ export function FlowPage({
 
   const today = usage?.periods.day;
   const todayTokenSplitTotal = today ? Math.max(1, today.inputTokens + today.outputTokens) : 1;
-  const todayUncachedInput = today ? Math.max(0, today.inputTokens - today.cachedInputTokens) : 0;
+  const todayBoundedCached = today ? Math.min(today.cachedInputTokens, today.inputTokens) : 0;
+  const todayUncachedInput = today ? Math.max(0, today.inputTokens - todayBoundedCached) : 0;
   const todayUncachedPct = (todayUncachedInput / todayTokenSplitTotal) * 100;
-  const todayCachedPct = today ? (today.cachedInputTokens / todayTokenSplitTotal) * 100 : 0;
+  const todayCachedPct = today ? (todayBoundedCached / todayTokenSplitTotal) * 100 : 0;
   const todayOutputPct = today ? (today.outputTokens / todayTokenSplitTotal) * 100 : 0;
-  const todayCacheRate = today && today.inputTokens > 0 ? Math.round((today.cachedInputTokens / today.inputTokens) * 100) : 0;
+  const todayCacheRateLabel = today ? formatCacheHitPercent(todayBoundedCached, today.inputTokens) : "0%";
+  const todayCacheSavings = today?.cacheSavings || [];
+  const todayHasCacheSavings = todayCacheSavings.length > 0;
+  const todayCacheTitle = today
+    ? [
+        `${formatTokenCount(todayBoundedCached)} / ${formatTokenCount(today.inputTokens)} input tokens cached (${todayCacheRateLabel})`,
+        todayHasCacheSavings ? `Est. saved ${formatCosts(todayCacheSavings)}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
 
   const baseUrl = useMemo(
     () => endpoints.chatCompletions.replace(/\/chat\/completions$/, ""),
@@ -356,8 +367,16 @@ export function FlowPage({
                   </span>
                 )}
                 {today && today.inputTokens > 0 && (
-                  <span className="rounded-full bg-success-soft px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-success">
-                    {todayCacheRate}% cache
+                  <span
+                    className={cn(
+                      "rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums",
+                      todayBoundedCached > 0
+                        ? "bg-success-soft text-success"
+                        : "border border-border/70 bg-surface-recessed text-muted-foreground",
+                    )}
+                    title={todayCacheTitle}
+                  >
+                    {todayCacheRateLabel} cache
                   </span>
                 )}
               </div>
@@ -395,15 +414,24 @@ export function FlowPage({
               )}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-muted-foreground">
-              <span className="inline-flex items-center gap-1.5">
+              <span
+                className="inline-flex items-center gap-1.5"
+                title={today ? `${formatTokenCount(todayUncachedInput)} uncached input tokens (${formatTokenCount(today.inputTokens)} total input)` : undefined}
+              >
                 <i className="size-1.5 rounded-full bg-chart-1" />
-                <span>In {today ? formatCompactTokenCount(today.inputTokens) : "0"}</span>
+                <span>Uncached {today ? formatCompactTokenCount(todayUncachedInput) : "0"}</span>
               </span>
-              <span className="inline-flex items-center gap-1.5">
+              <span
+                className="inline-flex items-center gap-1.5"
+                title={todayCacheTitle || undefined}
+              >
                 <i className="size-1.5 rounded-full bg-chart-2" />
-                <span>Cached {today ? formatCompactTokenCount(today.cachedInputTokens) : "0"}</span>
+                <span>Cached {today ? formatCompactTokenCount(todayBoundedCached) : "0"}</span>
               </span>
-              <span className="inline-flex items-center gap-1.5">
+              <span
+                className="inline-flex items-center gap-1.5"
+                title={today ? `${formatTokenCount(today.outputTokens)} output tokens` : undefined}
+              >
                 <i className="size-1.5 rounded-full bg-chart-3" />
                 <span>Out {today ? formatCompactTokenCount(today.outputTokens) : "0"}</span>
               </span>
