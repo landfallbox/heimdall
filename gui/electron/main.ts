@@ -1113,6 +1113,11 @@ function createWindow({ showWhenReady = true }: { showWhenReady?: boolean } = {}
   mainWindow.webContents.on("dom-ready", () => {
     applyZoomFactorToWindow(createdWindow, effectiveUiScalePercent);
   });
+  createdWindow.webContents.once("did-finish-load", () => {
+    // Pre-warm the hidden Agent Inbox popup only after mainWindow finishes loading
+    // so startup isn't slowed and window-ready ordering stays deterministic.
+    inboxController?.warmPopup();
+  });
 
   // 首帧主题与缩放注入：把可靠的 shellTheme / osDark / uiScale 传给渲染进程，
   // 规避首启竞态与首次缩放跳变。
@@ -1468,6 +1473,9 @@ if (!hasSingleInstanceLock) {
       const { config } = await loadConfig();
       currentInboxCapsuleEnabled = config.inbox.enabled && config.inbox.capsuleEnabled;
       await inboxController.initialize(config);
+      if (isBackgroundStartup() || (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isLoadingMainFrame())) {
+        inboxController.warmPopup();
+      }
     } catch (error) {
       console.error("[Inbox] failed to initialize:", error);
     }

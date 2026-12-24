@@ -69,6 +69,7 @@ export interface InboxController {
   toggleCapsule(): Promise<InboxStateSnapshot>;
   moveCapsule(x: number, y: number): void;
   setTheme(theme: "system" | "light" | "dark"): void;
+  warmPopup(): void;
   handleRouterInboxUpdated(): void;
   isTrustedSender(sender: Electron.WebContents): boolean;
   dispose(): Promise<void>;
@@ -247,15 +248,11 @@ export function createInboxController(deps: InboxControllerDeps): InboxControlle
         }
       }
       emitChanged();
-      // Pre-warm the hidden popup window so the very first hotkey press is instantaneous.
-      windows.warmPopup();
     },
 
     async syncConfig(config) {
       await applyConfigState(config.inbox);
       emitChanged();
-      // Pre-warm the hidden popup window so the very first hotkey press is instantaneous.
-      windows.warmPopup();
     },
 
     async getState() {
@@ -381,6 +378,10 @@ export function createInboxController(deps: InboxControllerDeps): InboxControlle
 
     setTheme(theme) {
       windows.setTheme(theme);
+    },
+
+    warmPopup() {
+      windows.warmPopup();
     },
 
     handleRouterInboxUpdated() {

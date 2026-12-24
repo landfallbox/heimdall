@@ -126,7 +126,21 @@ async function runTest() {
       },
     });
 
-    const window = await electronApp.firstWindow();
+    const window = await (async () => {
+      const deadline = Date.now() + 15000;
+      while (Date.now() < deadline) {
+        const candidate = electronApp!.windows().find((p: any) => {
+          const url = p.url();
+          return Boolean(url) && url !== "about:blank" && !url.includes("#/inbox-");
+        });
+        if (candidate) {
+          return candidate;
+        }
+        await new Promise((resolvePromise) => setTimeout(resolvePromise, 100));
+      }
+      const urls = electronApp!.windows().map((p: any) => p.url() || "(empty)").join(", ") || "(none)";
+      throw new Error(`Did not find main Electron window. Open windows: ${urls}`);
+    })();
     await window.waitForFunction(() => Boolean((window as any).heimdall));
 
     const dialog = window.locator('[role="dialog"]');
