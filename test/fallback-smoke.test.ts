@@ -1126,7 +1126,9 @@ async function testUpstreamErrorLogRedaction() {
     ]);
     await withRouter("log-redaction", config, async ({ port: routerPort }) => {
       const response = await requestChat(routerPort);
-      assert.equal(response.status, 502);
+      assert.equal(response.status, 429);
+      const data = await response.json();
+      assert.equal(data.error.type, "rate_limit");
     });
 
     await waitFor(
