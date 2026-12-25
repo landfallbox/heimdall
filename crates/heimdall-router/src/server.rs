@@ -363,6 +363,70 @@ fn copy_upstream_headers(upstream: &reqwest::Response) -> HeaderMap {
     headers
 }
 
+fn aggregate_failure_status(failures: &[Value]) -> Option<u16> {
+    if failures.is_empty() {
+        return None;
+    }
+    let mut status: Option<u16> = None;
+    for failure in failures {
+        let Some(code) = failure
+            .get("statusCode")
+            .and_then(Value::as_u64)
+            .and_then(|code| u16::try_from(code).ok())
+        else {
+            return None;
+        };
+        match status {
+            None => status = Some(code),
+            Some(existing) if existing == code => {}
+            Some(_) => return None,
+        }
+    }
+    status
+}
+
+fn all_failures_timed_out(failures: &[Value]) -> bool {
+    !failures.is_empty()
+        && failures.iter().all(|failure| {
+            failure.get("errorName").and_then(Value::as_str) == Some("AbortError")
+                || failure.get("errorType").and_then(Value::as_str) == Some("timeout")
+        })
+}
+
+fn all_vendors_error_response(request_id: String, failures: Vec<Value>) -> axum::response::Response {
+    let (status, message, error_type) = if all_failures_timed_out(&failures) {
+        (
+            StatusCode::GATEWAY_TIMEOUT,
+            "All configured vendors timed out before a response could be returned.",
+            "router_error",
+        )
+    } else if let Some(code) = aggregate_failure_status(&failures) {
+        let status = StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_GATEWAY);
+        let error_type = failures[0]
+            .get("errorType")
+            .and_then(Value::as_str)
+            .unwrap_or("router_error");
+        (
+            status,
+            "All configured vendors failed with the same upstream status code.",
+            error_type,
+        )
+    } else {
+        (
+            StatusCode::BAD_GATEWAY,
+            "All configured vendors failed before a response could be returned.",
+            "router_error",
+        )
+    };
+    let error = json_map(vec![
+        ("message", Value::String(message.into())),
+        ("type", Value::String(error_type.into())),
+        ("request_id", Value::String(request_id)),
+        ("failures", Value::Array(failures)),
+    ]);
+    json_response(status, &json_object(vec![("error", Value::Object(error))]))
+}
+
 fn summarize_upstream_error(body: &str) -> (String, usize) {
     let text = body.trim();
     let mut error_type = "upstream_error".to_owned();
@@ -1306,21 +1370,7 @@ async fn handle_generation(
         );
     }
 
-    let error = json_map(vec![
-        (
-            "message",
-            Value::String(
-                "All configured vendors failed before a response could be returned.".into(),
-            ),
-        ),
-        ("type", Value::String("router_error".into())),
-        ("request_id", Value::String(request_id)),
-        ("failures", Value::Array(failures)),
-    ]);
-    json_response(
-        StatusCode::BAD_GATEWAY,
-        &json_object(vec![("error", Value::Object(error))]),
-    )
+    all_vendors_error_response(request_id, failures)
 }
 
 const MAX_INBOX_EVENT_BYTES: usize = 256 * 1024;
@@ -1714,6 +1764,30 @@ mod tests {
             .await
             .unwrap();
         serde_json::from_slice(&bytes).unwrap()
+    }
+
+    #[test]
+    fn test_aggregate_failure_status() {
+        // All 429
+        let f1 = vec![json!({"statusCode": 429}), json!({"statusCode": 429})];
+        assert_eq!(aggregate_failure_status(&f1), Some(429));
+
+        // Mixed
+        let f2 = vec![json!({"statusCode": 429}), json!({"statusCode": 500})];
+        assert_eq!(aggregate_failure_status(&f2), None);
+
+        // Empty
+        let f3 = vec![];
+        assert_eq!(aggregate_failure_status(&f3), None);
+    }
+
+    #[test]
+    fn test_all_failures_timed_out() {
+        let f1 = vec![json!({"errorName": "AbortError"}), json!({"errorType": "timeout"})];
+        assert!(all_failures_timed_out(&f1));
+
+        let f2 = vec![json!({"errorName": "AbortError"}), json!({"statusCode": 500})];
+        assert!(!all_failures_timed_out(&f2));
     }
 
     #[tokio::test]
