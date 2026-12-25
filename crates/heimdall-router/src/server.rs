@@ -393,7 +393,10 @@ fn all_failures_timed_out(failures: &[Value]) -> bool {
         })
 }
 
-fn all_vendors_error_response(request_id: String, failures: Vec<Value>) -> axum::response::Response {
+fn all_vendors_error_response(
+    request_id: String,
+    failures: Vec<Value>,
+) -> axum::response::Response {
     let (status, message, error_type) = if all_failures_timed_out(&failures) {
         (
             StatusCode::GATEWAY_TIMEOUT,
@@ -1783,10 +1786,16 @@ mod tests {
 
     #[test]
     fn test_all_failures_timed_out() {
-        let f1 = vec![json!({"errorName": "AbortError"}), json!({"errorType": "timeout"})];
+        let f1 = vec![
+            json!({"errorName": "AbortError"}),
+            json!({"errorType": "timeout"}),
+        ];
         assert!(all_failures_timed_out(&f1));
 
-        let f2 = vec![json!({"errorName": "AbortError"}), json!({"statusCode": 500})];
+        let f2 = vec![
+            json!({"errorName": "AbortError"}),
+            json!({"statusCode": 500}),
+        ];
         assert!(!all_failures_timed_out(&f2));
     }
 
