@@ -369,13 +369,10 @@ fn aggregate_failure_status(failures: &[Value]) -> Option<u16> {
     }
     let mut status: Option<u16> = None;
     for failure in failures {
-        let Some(code) = failure
+        let code = failure
             .get("statusCode")
             .and_then(Value::as_u64)
-            .and_then(|code| u16::try_from(code).ok())
-        else {
-            return None;
-        };
+            .and_then(|code| u16::try_from(code).ok())?;
         match status {
             None => status = Some(code),
             Some(existing) if existing == code => {}
