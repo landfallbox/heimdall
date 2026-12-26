@@ -1,4 +1,5 @@
 /config.json
+/.dev-data/
 logs/
 /usage/
 tmp/

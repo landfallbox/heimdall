@@ -116,7 +116,6 @@ async function runTest() {
         ...process.env,
         HEIMDALL_APP_DIR: projectRoot,
         HEIMDALL_DATA_DIR: routerDataDir,
-        HEIMDALL_DEV_MODE: "1",
         HEIMDALL_ROUTER_BIN: routerBinary,
         HEIMDALL_NOTIFICATIONS_URL: notificationsUrl,
         HEIMDALL_USER_DATA_DIR: userDataDir,

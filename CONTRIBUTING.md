@@ -2,6 +2,12 @@
 
 Thanks for helping maintain Heimdall.
 
+See [AGENTS.md](./AGENTS.md) for the shared project conventions used by both human contributors and AI coding agents.
+
+## Design & Engineering Principles
+
+- **Reference mature products and open-source standards first.** Before designing new architecture, UI/UX, or developer workflows, check how established products (e.g., VS Code, Apple HIG / Google Material Design, Electron best practices, or well-maintained OSS repos) solve the same problem. Adapt proven patterns to Heimdall instead of inventing custom designs from scratch.
+
 ## Development Setup
 
 ```powershell
@@ -14,7 +20,7 @@ npm run test:electron
 npm run gui:build
 ```
 
-Use `npm run gui` for the desktop development app.
+Use `npm run gui` for the desktop development app. Development data is isolated inside `<repo>/.dev-data/` (gitignored) so it never conflicts with an installed production build; pass `--fresh` to wipe and reset it, or `--seed` / `--no-seed` to control demo seed data.
 
 ## Architecture Rules
 

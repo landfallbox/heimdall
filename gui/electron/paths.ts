@@ -2,6 +2,7 @@ import electron from "electron";
 import { existsSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolveRuntimeProfile } from "./runtime-profile.ts";
 
 const { app } = electron;
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -124,8 +125,16 @@ export function getPaths(): Paths {
   const appDir = resolveAppDir();
   // For packaged builds the data directory is Electron's userData folder, which
   // configureRuntimeIdentity() redirects to the location stored in the pointer file.
-  const dataDir = process.env.HEIMDALL_DATA_DIR || (app.isPackaged ? app.getPath("userData") : appDir);
-  const configPath = process.env.ROUTER_CONFIG || join(dataDir, "config.json");
+  // For unpackaged dev runs, resolveRuntimeProfile() isolates data under <repo>/.dev-data/data.
+  const profile = resolveRuntimeProfile({
+    isPackaged: app.isPackaged,
+    projectRoot: appDir,
+    platformDefaultUserDataDir: app.getPath("userData"),
+    env: process.env,
+    argv: process.argv,
+  });
+  const dataDir = profile.dataDir;
+  const configPath = profile.configPath;
   const pidPath = join(dataDir, "router.pid");
   const packageRoot = app.isPackaged ? process.resourcesPath : dirname(appDir);
   const routerPath = resolveRouterPath(packageRoot);

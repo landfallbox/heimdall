@@ -29,7 +29,8 @@ export const COPILOT_HOOK_FILE = "heimdall-inbox.json";
 export function isIsolatedInboxMode(isPackaged: boolean, env: NodeJS.ProcessEnv = process.env): boolean {
   return !isPackaged
     || Boolean(env.ROUTER_CONFIG)
-    || Boolean(env.HEIMDALL_USER_DATA_DIR);
+    || Boolean(env.HEIMDALL_USER_DATA_DIR)
+    || Boolean(env.HEIMDALL_DATA_DIR);
 }
 
 export function defaultHookEnv(dataDir: string, configPath: string): AgentHookEnv {
