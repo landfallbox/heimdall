@@ -29,7 +29,7 @@ import {
 import { readEvidenceStore, recordEvidence, emptyEvidenceStore } from "./evidence-store.mjs";
 import { extractWithAgent } from "./agent-research.mjs";
 import { catalogAgentFromEnv } from "./agent-provider.mjs";
-import { canonicalModelId, VENDOR_PREFIXES, baselineIdsFor } from "./aliases.mjs";
+import { canonicalModelId, VENDOR_PREFIXES } from "./aliases.mjs";
 import { evaluateCommunityClaims } from "./community-radar.mjs";
 import {
   buildPageContexts,
@@ -320,14 +320,16 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const now = new Date().toISOString();
   const fetcher = args.fromFile ? fixtureFetcher(args.fromFile) : (url) => fetchText(url);
-  const warnings = [];
-  const warn = (message) => warnings.push(message);
+  const infoWarnings = [];
+  const pricingWarnings = [];
+  const warnInfo = (message) => infoWarnings.push(message);
+  const warnPricing = (message) => pricingWarnings.push(message);
   const evidencePath = path.join(ROOT, "data", "catalog-evidence.json");
   const evidence = args.fromFile ? emptyEvidenceStore() : readEvidenceStore(fs.existsSync(evidencePath) ? fs.readFileSync(evidencePath, "utf8") : null);
 
   const useAgent = args.agent !== "off";
   const agent = useAgent ? catalogAgentFromEnv() : null;
-  if (useAgent && !agent) warn("agent: CATALOG_AGENT_API_KEY/BASE_URL not set; agent research skipped");
+  if (useAgent && !agent) warnInfo("agent: CATALOG_AGENT_API_KEY/BASE_URL not set; agent research skipped");
 
   let infoVendors = filterVendors(MODEL_INFO_VENDORS, args.only);
   let pricingVendors = filterVendors(PRICING_VENDORS, args.only);
@@ -352,20 +354,20 @@ async function main() {
   let infoScrapes = [];
   const fetchErrors = [];
   if (!args.fromFile) {
-    infoScrapes.push(...await collectModelInfoVendors(infoVendors, existingModelInfo, fetcher, agent, warn, evidence, now, fetchErrors, args.fromFile));
+    infoScrapes.push(...await collectModelInfoVendors(infoVendors, existingModelInfo, fetcher, agent, warnInfo, evidence, now, fetchErrors, args.fromFile));
     const aggregates = await fetchAggregateSources({
       fetchText: fetcher,
       existing: existingModelInfo,
-      warn,
+      warn: warnInfo,
       only: args.only,
     });
     infoScrapes.push(...aggregates.vendorScrapes);
-    warnings.push(...aggregates.warnings);
+    infoWarnings.push(...aggregates.warnings);
     for (const line of aggregates.info) console.log(`  info: ${line}`);
 
     // Community radar (Tier 3): adoptable corroboration fills remaining gaps.
     const { collectCommunityClaims } = await import("./community-sources.mjs");
-    const adopted = await collectCommunityClaims({ fetchText: fetcher, warn, evidence });
+    const adopted = await collectCommunityClaims({ fetchText: fetcher, warn: warnInfo, evidence });
     if (adopted.length > 0) {
       console.log(`  community radar: ${adopted.length} model(s) corroborated`);
     }
@@ -375,7 +377,7 @@ async function main() {
     infoScrapes = targetModel(infoScrapes, args.modelId);
   }
   const infoMerged = mergeModelInfo(existingModelInfo, infoScrapes);
-  warnings.push(...infoMerged.warnings);
+  infoWarnings.push(...infoMerged.warnings);
 
   // --- pricing collection (parsers live in pricing-refresh) ---
   let pricingScrapes = [];
@@ -387,7 +389,7 @@ async function main() {
     try {
       content = await pricingFetcher(url);
     } catch (error) {
-      warn(`pricing ${vendor}: fetch failed (${error.message})`);
+      warnPricing(`pricing ${vendor}: fetch failed (${error.message})`);
       continue;
     }
     const parser = await import(`../pricing-refresh/parsers/${vendor}.mjs`).catch(() => null);
@@ -395,9 +397,9 @@ async function main() {
     try {
       const models = await parser.parse(content);
       const baseline = Object.keys(existingPricing.catalogs?.[vendor]?.models ?? {});
-      pricingScrapes.push({ vendor, models, baselineIds: baseline, activeBaselineIds: baseline });
+      pricingScrapes.push({ vendor, models, baselineIds: baseline, activeBaselineIds: baseline, sourceText: content });
     } catch (error) {
-      warn(`pricing ${vendor}: parse failed (${error.message})`);
+      warnPricing(`pricing ${vendor}: parse failed (${error.message})`);
       fetchErrors.push(`pricing ${vendor}: parse failed (${error.message})`);
     }
   }
@@ -405,18 +407,23 @@ async function main() {
     pricingScrapes = targetModel(pricingScrapes, args.modelId);
   }
   const pricingMerged = mergePricing(existingPricing, pricingScrapes);
+  pricingWarnings.push(...(pricingMerged.warnings ?? []));
 
   // --- anomaly arbitration (spec decision #5) ---
   // The deterministic thresholds (batch <=3, flood >5, price delta >50%) are
   // triggers only: when one fires, the agent judges real-world change vs
   // extraction error. Approved anomalies are removed from the alert path;
   // suspicious/unavailable ones keep the hard warnings (fail-safe).
-  const pageContexts = buildPageContexts(infoScrapes, infoVendors);
+  const pageContexts = [
+    ...buildPageContexts(infoScrapes, infoVendors),
+    ...buildPageContexts(pricingScrapes, pricingVendors),
+  ];
   const batchTriggers =
     infoMerged.added.length > 3 ||
     pricingMerged.added.length > 3 ||
-    [...warnings, ...(pricingMerged.warnings ?? [])].some((w) => /flood risk/.test(w));
-  let visibleWarnings = warnings;
+    [...infoWarnings, ...pricingWarnings].some((w) => /flood risk/.test(w));
+  let visibleInfoWarnings = infoWarnings;
+  let visiblePricingWarnings = pricingWarnings;
   let arbitratedInfoIds = new Set();
   let arbitratedPricingKeys = new Set();
   let arbitratedApprovedVendors = [];
@@ -425,14 +432,17 @@ async function main() {
   if (batchTriggers || arbitratedDeltaAnomalies.length > 0) {
     const batchGroups = [];
     if (batchTriggers) {
+      const existingModelInfoIds = new Set(Object.keys(existingModelInfo.models ?? {}));
       for (const scrape of infoScrapes) {
-        const baseline = new Set(baselineIdsFor(existingModelInfo, scrape.vendor));
-        const newIds = Object.keys(scrape.models ?? {}).filter((id) => !baseline.has(id));
+        // Only treat ids absent from the entire model-info catalog as new;
+        // checking only VENDOR_PREFIXES misclassified existing non-prefix
+        // models (e.g. genie-4, lyria-*, chat-latest) as batch additions.
+        const newIds = Object.keys(scrape.models ?? {}).filter((id) => !existingModelInfoIds.has(id));
         if (newIds.length > 0) batchGroups.push({ vendor: scrape.vendor, modelIds: newIds.sort() });
       }
       for (const id of pricingMerged.added) {
         const vendor = String(id).split("/")[0];
-        if (!batchGroups.some((g) => g.vendor === vendor)) {
+        if (!batchGroups.some((g) => g.vendor === vendor && g.domain === "pricing")) {
           const vendorIds = pricingMerged.added.filter((key) => key.startsWith(`${vendor}/`));
           batchGroups.push({ vendor, modelIds: vendorIds, domain: "pricing" });
         }
@@ -465,14 +475,15 @@ async function main() {
         arbitratedBatch.filter((g) => g.decision === "approved" && g.domain === "pricing").flatMap((g) => g.confirmed ?? []),
       );
       for (const key of approvedDeltaKeys(arbitrationRecordData)) approvedPricingKeys.add(key);
-      visibleWarnings = removeApprovedWarnings(warnings, arbitration);
+      visibleInfoWarnings = removeApprovedWarnings(infoWarnings, arbitration);
+      visiblePricingWarnings = removeApprovedWarnings(pricingWarnings, arbitration);
       arbitratedInfoIds = approvedModelInfoIds;
       arbitratedPricingKeys = approvedPricingKeys;
       arbitratedApprovedVendors = arbitratedBatch.filter((g) => g.decision === "approved").map((g) => g.vendor);
       arbitratedDeltaAnomalies = filterPriceDeltaAnomalies(arbitratedDeltaAnomalies, arbitration);
       console.log(`  arbitration: ${arbitratedBatch.length} batch group(s), ${deltaGroups.length} delta group(s)`);
       for (const g of arbitratedBatch) {
-        console.log(`    batch ${g.vendor}: ${g.decision}${g.reason ? ` — ${String(g.reason).replace(/\s+/g, " ").slice(0, 140)}` : ""}`);
+        console.log(`    batch ${g.vendor}${g.domain ? ` (${g.domain})` : ""}: ${g.decision}${g.reason ? ` — ${String(g.reason).replace(/\s+/g, " ").slice(0, 140)}` : ""}`);
       }
       for (const g of deltaGroups) {
         console.log(`    delta ${g.vendor}: ${g.decision}${g.reason ? ` — ${String(g.reason).replace(/\s+/g, " ").slice(0, 140)}` : ""}`);
@@ -481,8 +492,7 @@ async function main() {
       console.log("  arbitration: triggers present but no agent configured; deterministic rules apply as-is");
     }
   }
-  warnings.length = 0;
-  warnings.push(...visibleWarnings);
+  const combinedWarnings = [...new Set([...visibleInfoWarnings, ...visiblePricingWarnings])];
   // Catalog drift: models present in one file but absent in the other (the 97/63
   // gap from the handoff). Reported per run so drift shrinks as fills land.
   const infoIds = new Set(Object.keys(infoMerged.data.models ?? {}));
@@ -506,10 +516,10 @@ async function main() {
   console.log(`  vendors requested: ${args.only.length > 0 ? args.only.join(", ") : "all"}`);
   console.log(`  model-info: added ${infoMerged.added.length}, modified ${infoMerged.modified.length}`);
   console.log(`  pricing: added ${pricingMerged.added.length}, modified ${pricingMerged.modified.length}`);
-  for (const warning of warnings) console.log(`  warning: ${warning}`);
+  for (const warning of combinedWarnings) console.log(`  warning: ${warning}`);
 
   const infoAssessment = evaluateModelInfoRisk({
-    warnings,
+    warnings: visibleInfoWarnings,
     fetchErrors,
     added: infoMerged.added,
     modified: infoMerged.modified,
@@ -519,7 +529,7 @@ async function main() {
     },
   });
   const pricingAssessment = evaluatePricingRisk({
-    warnings,
+    warnings: visiblePricingWarnings,
     fetchErrors,
     added: pricingMerged.added,
     modified: pricingMerged.modified,
@@ -530,6 +540,10 @@ async function main() {
       approvedDeltaKeys: [...arbitratedPricingKeys],
     },
   });
+  const combinedReasons = [
+    ...infoAssessment.reasons.map((r) => `[model-info] ${r}`),
+    ...pricingAssessment.reasons.map((r) => `[pricing] ${r}`),
+  ];
   console.log(`  model-info gatekeeper: ${infoAssessment.riskLevel.toUpperCase()}`);
   console.log(`  pricing gatekeeper: ${pricingAssessment.riskLevel.toUpperCase()}`);
 
@@ -548,21 +562,29 @@ async function main() {
       hasErrors: worst !== "green",
       publishMode: args.publishGist ? "gist" : "local",
       fetchErrors,
-      warnings,
+      warnings: combinedWarnings,
       priceDeltaAnomalies: arbitratedDeltaAnomalies,
       arbitration,
       added: [...infoMerged.added, ...pricingMerged.added],
       modified: [...infoMerged.modified, ...pricingMerged.modified],
+      addedByDomain: {
+        modelInfo: infoMerged.added,
+        pricing: pricingMerged.added,
+      },
+      modifiedByDomain: {
+        modelInfo: infoMerged.modified,
+        pricing: pricingMerged.modified,
+      },
       keptRetired: [...infoMerged.keptRetired, ...pricingMerged.keptRetired],
-      reasons: [...infoAssessment.reasons, ...pricingAssessment.reasons],
+      reasons: combinedReasons,
       drift: {
         missingPricing,
         missingInfo,
       },
       conflictSummary: worst === "green" ? "" : buildConflictSummary({
-        warnings,
+        warnings: combinedWarnings,
         fetchErrors,
-        reasons: [...infoAssessment.reasons, ...pricingAssessment.reasons],
+        reasons: combinedReasons,
         added: [...infoMerged.added, ...pricingMerged.added],
         modified: [...infoMerged.modified, ...pricingMerged.modified],
       }),
@@ -589,7 +611,7 @@ async function main() {
   } catch (error) {
     // Invalid data (e.g. an agent-extracted field failing zod) is held for
     // human review — never crash the run, never publish invalid payloads.
-    warn(`validation failed (${error.message}); holding all changes for review`);
+    warnInfo(`validation failed (${error.message}); holding all changes for review`);
     if (args.proposalDir) {
       fs.writeFileSync(path.join(args.proposalDir, "model-info-proposal.json"), JSON.stringify(infoMerged.data, null, 2), "utf8");
       fs.writeFileSync(path.join(args.proposalDir, "pricing-proposal.json"), JSON.stringify(pricingMerged.data, null, 2), "utf8");

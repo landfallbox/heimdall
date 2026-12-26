@@ -25,6 +25,13 @@ export const EXTRACTABLE_FIELDS = [
   "capabilities.thinking",
   "supportsReasoningEffort",
 ];
+const EXTRACTABLE_TOP_LEVEL_FIELDS = new Set([
+  "displayName",
+  "contextWindow",
+  "maxOutputTokens",
+  "capabilities",
+  "supportsReasoningEffort",
+]);
 
 function normalizeWhitespace(text) {
   return String(text || "").replace(/\s+/g, " ").trim();
@@ -143,6 +150,7 @@ export async function extractWithAgent({ text, vendor, agent, warn, timeoutMs = 
     for (const [key, value] of Object.entries(fields)) {
       const field = toCamelCase(key);
       if (field === "quotes") continue;
+      if (!EXTRACTABLE_TOP_LEVEL_FIELDS.has(field)) continue;
       const quotePath = `models.${stripModelsPrefix(rawId)}.${key}`;
       const quote = topQuotes[quotePath] ?? topQuotes[`models.${id}.${field}`] ?? fields.quotes?.[key] ?? fields.quotes?.[field];
       if (!quote) {
