@@ -841,10 +841,10 @@
   },
   "allFailed": [
     {
-      "status": 502,
+      "status": 503,
       "error": {
-        "type": "router_error",
-        "message": "All configured vendors failed before a response could be returned."
+        "type": "overloaded",
+        "message": "All configured vendors failed with the same upstream status code."
       },
       "failures": [
         {
@@ -856,10 +856,10 @@
       ]
     },
     {
-      "status": 502,
+      "status": 503,
       "error": {
-        "type": "router_error",
-        "message": "All configured vendors failed before a response could be returned."
+        "type": "overloaded",
+        "message": "All configured vendors failed with the same upstream status code."
       },
       "failures": [
         {
@@ -871,10 +871,10 @@
       ]
     },
     {
-      "status": 502,
+      "status": 503,
       "error": {
-        "type": "router_error",
-        "message": "All configured vendors failed before a response could be returned."
+        "type": "overloaded",
+        "message": "All configured vendors failed with the same upstream status code."
       },
       "failures": [
         {
