@@ -124,3 +124,75 @@ const output = execFileSync(
 assert.match(output, /catalog refresh report/);
 console.log("arbitration pipeline import path passed");
 }
+
+// --- regression tests for issue #149 fixes ---
+{
+  const { htmlToReadableText, extractRelevantExcerpt } = await import("../scripts/catalog/arbitration.mjs");
+
+  // 1) HTML boilerplate is stripped, while <noscript><pre> markdown is preserved.
+  const nextJsShell =
+    `<!doctype html><html><head><title>Models</title><style>.a{color:red}</style>` +
+    `<script>window.__DATA__ = "${"x".repeat(15000)}";</script></head>` +
+    `<body><script>self.__next_f.push([])</script><noscript><pre># Gemini Models\n\n` +
+    `Model code &lt;gemini-4-carbon&gt;</pre></noscript>` +
+    `<main><div>claude-opus-5-6 — 1M context</div></main></body></html>`;
+  const readable = htmlToReadableText(nextJsShell);
+  assert.ok(!readable.includes("__next_f"), "script boilerplate must be stripped");
+  assert.ok(!readable.includes("color:red"), "style tags must be stripped");
+  assert.ok(readable.includes("gemini-4-carbon"), "noscript payload must be preserved");
+  assert.ok(readable.includes("claude-opus-5-6"), "body model docs must be preserved");
+
+  // 2) Excerpt selection finds model mentions past the 12,000-char prefix.
+  const paddedDoc = `${"intro filler ".repeat(1200)}\nclaude-opus-5-6 — Claude Opus 5.6 release.\n${"tail ".repeat(500)}`;
+  const excerpt = extractRelevantExcerpt(paddedDoc, ["anthropic/claude-opus-5-6"], 1000);
+  assert.ok(excerpt.includes("claude-opus-5-6"), "excerpt must include deep model mention");
+  assert.ok(excerpt.length <= 1000);
+
+  // 3) arbitrateBatchAddition cross-checks vendor-prefixed pricing ids against fullText.
+  const deepContexts = buildPageContexts(
+    [{ vendor: "anthropic", models: { "claude-opus-5-6": {} }, sourceText: paddedDoc }],
+    { anthropic: "https://platform.claude.com/docs/en/models/overview" },
+  );
+  let seenExcerpt = "";
+  const deepAgent = mockCatalogAgent({
+    arbitrateAnomaly: async ({ pageContexts }: { pageContexts: Array<{ text: string }> }) => {
+      seenExcerpt = pageContexts[0]?.text ?? "";
+      return { decision: "approved", reason: "present in doc" };
+    },
+  });
+  const prefixedVerdict = await arbitrateBatchAddition({
+    vendor: "anthropic",
+    modelIds: ["anthropic/claude-opus-5-6"],
+    pageContexts: deepContexts,
+    agent: deepAgent,
+  });
+  assert.equal(prefixedVerdict.decision, "approved");
+  assert.ok(seenExcerpt.includes("claude-opus-5-6"), "agent must receive excerpt containing the model id");
+  assert.deepEqual(prefixedVerdict.confirmed, ["anthropic/claude-opus-5-6"]);
+
+  // 4) Non-extractable fields (e.g. pricing) emitted by the LLM are silently ignored.
+  const warnList: string[] = [];
+  const extraFieldAgent = mockCatalogAgent({
+    extractModelInfo: async () => ({
+      models: {
+        "deepseek-flash": {
+          displayName: "DeepSeek Flash",
+          pricing: { inputPerMillion: 0.1 },
+        },
+      },
+      quotes: {
+        "models.deepseek-flash.displayName": "DeepSeek Flash",
+      },
+    }),
+  });
+  const extracted = await extractWithAgent({
+    text: "deepseek-flash — DeepSeek Flash",
+    vendor: "deepseek",
+    agent: extraFieldAgent,
+    warn: (m: string) => warnList.push(m),
+  });
+  assert.deepEqual(extracted, { "deepseek-flash": { displayName: "DeepSeek Flash" } });
+  assert.equal(warnList.length, 0, "non-extractable pricing field must not emit missing-quote warning");
+
+  console.log("issue #149 regression tests passed");
+}

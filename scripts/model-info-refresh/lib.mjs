@@ -57,8 +57,20 @@ export async function fetchText(url, { timeoutMs = 30000, retries = 2 } = {}) {
       return await fetchTextOnce(url, timeoutMs);
     } catch (error) {
       lastError = error;
-      // HTTP errors (4xx/5xx) are deterministic; do not retry them.
-      if (/HTTP \d{3}/.test(error.message)) throw error;
+      // 4xx and other non-transient HTTP errors are deterministic; retry
+      // transient 5xx / Cloudflare handshake errors (e.g. DeepSeek HTTP 525).
+      const statusMatch = /HTTP (\d{3})/.exec(error.message);
+      if (statusMatch) {
+        const status = Number(statusMatch[1]);
+        const isTransient =
+          status === 429 ||
+          status === 500 ||
+          status === 502 ||
+          status === 503 ||
+          status === 504 ||
+          (status >= 520 && status <= 526);
+        if (!isTransient) throw error;
+      }
     }
   }
   throw lastError;

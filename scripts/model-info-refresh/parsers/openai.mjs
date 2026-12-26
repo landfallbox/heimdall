@@ -14,6 +14,7 @@ import { parseTokenValue } from "../lib.mjs";
 const LIST_URL = "https://developers.openai.com/api/docs/models/all";
 
 const REASONING_EFFORT_LEVELS = ["none", "low", "medium", "high", "xhigh", "max"];
+const NON_MODEL_SLUGS = new Set(["all", "compare", "overview", "pricing"]);
 
 export async function parse(content, ctx) {
   let entries = extractListEntries(content);
@@ -73,6 +74,7 @@ export function extractListEntries(html) {
   let match;
   while ((match = re.exec(live)) !== null) {
     const id = match[1];
+    if (NON_MODEL_SLUGS.has(id.toLowerCase())) continue;
     const block = match[0];
     if (block.includes(">Deprecated<")) continue;
     if (entries.some((entry) => entry.id === id)) continue;

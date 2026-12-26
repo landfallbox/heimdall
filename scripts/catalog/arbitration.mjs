@@ -17,8 +17,93 @@ import { canonicalModelId } from "./aliases.mjs";
 const DEFAULT_TIMEOUT_MS = 90000;
 export const ARBITRATION_PAGE_SNIPPET_CHARS = 12000;
 
+/** Converts raw HTML documentation pages (e.g. Next.js / AI Studio shells)
+ * into readable text so arbitration sees model documentation instead of
+ * `<script>` / `<style>` boilerplate. `<noscript><pre>` payloads are preserved
+ * and entity-decoded because AI Studio serves its markdown list there.
+ * Plain text / markdown inputs pass through unchanged.
+ * @param {string} raw
+ * @returns {string}
+ */
+export function htmlToReadableText(raw) {
+  const input = String(raw ?? "");
+  if (!/<(?:html|head|body|script|style|table|div|section|main|noscript)\b/i.test(input)) {
+    return input;
+  }
+  const noscriptChunks = [];
+  const withoutNoise = input
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<noscript\b[^>]*>([\s\S]*?)<\/noscript>/gi, (_, inner) => {
+      noscriptChunks.push(inner);
+      return " ";
+    })
+    .replace(/<(?:head|script|style|svg)\b[^>]*>[\s\S]*?<\/(?:head|script|style|svg)>/gi, " ");
+  const combined = noscriptChunks.length > 0
+    ? `${noscriptChunks.join("\n\n")}\n\n${withoutNoise}`
+    : withoutNoise;
+  return combined
+    .replace(/<(?:br|\/p|\/div|\/tr|\/li|\/h[1-6]|\/pre)\b[^>]*>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n[ \t]+/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** Extracts compact windows centered on matching needle strings so large docs
+ * still surface the candidate model mentions inside the arbitration budget.
+ * Falls back to the leading prefix when no needle matches.
+ * @param {string} text
+ * @param {string[]} needles
+ * @param {number} [maxChars]
+ * @returns {string}
+ */
+export function extractRelevantExcerpt(text, needles = [], maxChars = ARBITRATION_PAGE_SNIPPET_CHARS) {
+  const content = String(text ?? "");
+  if (content.length <= maxChars) return content;
+  const lower = content.toLowerCase();
+  const radius = 400;
+  const ranges = [];
+  for (const raw of needles ?? []) {
+    const bare = String(raw ?? "").replace(/^[^/]+\//, "").trim().toLowerCase();
+    if (!bare) continue;
+    const idx = lower.indexOf(bare);
+    if (idx === -1) continue;
+    ranges.push([Math.max(0, idx - radius), Math.min(content.length, idx + bare.length + radius)]);
+  }
+  if (ranges.length === 0) return content.slice(0, maxChars);
+  ranges.sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const [start, end] of ranges) {
+    const prev = merged[merged.length - 1];
+    if (prev && start <= prev[1]) prev[1] = Math.max(prev[1], end);
+    else merged.push([start, end]);
+  }
+  const chunks = [];
+  let total = 0;
+  for (const [start, end] of merged) {
+    const slice = content.slice(start, end).trim();
+    if (!slice) continue;
+    const sep = chunks.length > 0 ? "\n...\n" : "";
+    if (total + sep.length + slice.length > maxChars) {
+      const remaining = maxChars - total - sep.length;
+      if (remaining > 80) chunks.push(sep + slice.slice(0, remaining));
+      break;
+    }
+    chunks.push(sep + slice);
+    total += sep.length + slice.length;
+  }
+  return chunks.length > 0 ? chunks.join("") : content.slice(0, maxChars);
+}
+
 /**
- * @typedef {{ vendor: string, url: string | null, text: string }} PageContext
+ * @typedef {{ vendor: string, url: string | null, text: string, fullText?: string }} PageContext
  * @typedef {PageContext & { vendor: string, url: string | null, text: string }} RawPageContext
  */
 
@@ -33,10 +118,12 @@ export function buildPageContexts(scrapes, vendorMap) {
     const models = scrape?.models ?? {};
     if (Object.keys(models).length === 0) continue;
     if (typeof scrape?.sourceText !== "string") continue;
+    const readable = htmlToReadableText(scrape.sourceText);
     contexts.push({
       vendor: scrape.vendor,
       url: vendorMap?.[scrape.vendor] ?? null,
-      text: scrape.sourceText.slice(0, ARBITRATION_PAGE_SNIPPET_CHARS),
+      text: readable.slice(0, ARBITRATION_PAGE_SNIPPET_CHARS),
+      fullText: readable,
     });
   }
   return contexts;
@@ -120,8 +207,12 @@ export function deltaArbitrationRecord(arbitration) {
  * @returns {boolean}
  */
 function idOnPages(modelId, pageContexts) {
-  const needle = String(modelId).replace(/\s+/g, "").toLowerCase();
-  return (pageContexts ?? []).some((c) => c.text.replace(/\s+/g, "").toLowerCase().includes(needle));
+  const bare = String(modelId).replace(/^[^/]+\//, "");
+  const needle = bare.replace(/\s+/g, "").toLowerCase();
+  return (pageContexts ?? []).some((c) => {
+    const source = c.fullText ?? c.text ?? "";
+    return source.replace(/\s+/g, "").toLowerCase().includes(needle);
+  });
 }
 
 function normalizeVerdict(raw) {
@@ -180,7 +271,13 @@ export async function arbitrateAnomaly({ kind, payload, pageContexts, agent, tim
  * @returns {Promise<{ vendor: string, decision: string, reason: string, durationMs?: number, confirmed?: string[], suspicious?: string[] }>}
  */
 export async function arbitrateBatchAddition({ vendor, modelIds, pageContexts, agent, timeoutMs }) {
-  const vendorPages = (pageContexts ?? []).filter((c) => c.vendor === vendor);
+  const vendorPages = (pageContexts ?? [])
+    .filter((c) => c.vendor === vendor)
+    .map((c) => ({
+      vendor: c.vendor,
+      url: c.url,
+      text: extractRelevantExcerpt(c.fullText ?? c.text, modelIds, ARBITRATION_PAGE_SNIPPET_CHARS),
+    }));
   const verdict = await arbitrateAnomaly({
     kind: "batch_addition",
     payload: { vendor, modelIds },
@@ -248,6 +345,7 @@ export function arbitrationRecord({ batch, deltas, pageContexts }) {
   return {
     batch: (batch ?? []).map((g) => ({
       vendor: g.vendor,
+      ...(g.domain ? { domain: g.domain } : {}),
       decision: g.decision,
       reason: g.reason,
       // Suspicious groups keep their full id list so a human reviewer can

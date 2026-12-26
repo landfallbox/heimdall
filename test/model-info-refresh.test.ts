@@ -1090,3 +1090,41 @@ type ScrapedModels = Record<string, ScrapedModel>;
   // Dry run must not touch the data file.
   assert.equal(readFileSync(dataFile, "utf8"), before);
 }
+
+// --- OpenAI list parser skips non-model navigation routes (compare/all) ---
+{
+  const html = `
+    <a href="/api/docs/models/all"><div class="font-semibold">All models</div></a>
+    <a href="/api/docs/models/compare"><div class="font-semibold">Compare</div></a>
+    <a href="/api/docs/models/gpt-6-astra"><div class="font-semibold">GPT-6 Astra</div></a>
+  `;
+  const entries = openai.extractListEntries(html);
+  assert.deepEqual(entries.map((e) => e.id), ["gpt-6-astra"]);
+}
+
+// --- fetchText retries transient HTTP 525 (Cloudflare SSL handshake error) ---
+{
+  const http = await import("node:http");
+  const { fetchText } = await import("../scripts/model-info-refresh/lib.mjs");
+  let attempts = 0;
+  const server = http.createServer((_req, res) => {
+    attempts += 1;
+    if (attempts === 1) {
+      res.writeHead(525, { "content-type": "text/plain" });
+      res.end("SSL Handshake Failed");
+      return;
+    }
+    res.writeHead(200, { "content-type": "text/plain" });
+    res.end("ok after retry");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const addr = server.address();
+  const port = typeof addr === "object" && addr ? addr.port : 0;
+  try {
+    const body = await fetchText(`http://127.0.0.1:${port}/`, { retries: 1 });
+    assert.equal(body, "ok after retry");
+    assert.equal(attempts, 2);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}

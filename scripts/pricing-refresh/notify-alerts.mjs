@@ -94,11 +94,23 @@ async function main() {
   const runId = process.env.GITHUB_RUN_ID || data.runId;
   const runUrl = runId ? `https://github.com/${repo}/actions/runs/${runId}` : null;
 
+  const INFORMATIONAL =
+    /: keeping retired models:|rejected invalid or noisy model id|skipped \d+ entries|aggregate sources proposed/i;
   const fetchErrors = data.fetchErrors ?? [];
   const severeWarnings = (data.warnings ?? []).filter((w) => /skipped vendor entirely/i.test(w));
   const sanityWarnings = (data.warnings ?? []).filter((w) => /rejected price sanity violation/i.test(w));
   const priceDeltaAnomalies = data.priceDeltaAnomalies ?? [];
   const floodWarnings = (data.warnings ?? []).filter((w) => /flood risk/i.test(w));
+  const otherBlockingWarnings = [...new Set(
+    (data.warnings ?? []).filter(
+      (w) =>
+        !INFORMATIONAL.test(w) &&
+        !/skipped vendor entirely/i.test(w) &&
+        !/rejected price sanity violation/i.test(w) &&
+        !/flood risk/i.test(w) &&
+        !/price delta on/i.test(w),
+    ),
+  )];
   const arbitration = data.arbitration ?? null;
   const arbitrationSuspicious = [
     ...(arbitration?.batch ?? []).filter((g) => g.decision === "suspicious").map((g) => ({ kind: "batch", ...g })),
@@ -190,6 +202,13 @@ async function main() {
     if (sanityWarnings.length > 0) {
       for (const s of sanityWarnings) bodyLines.push(`- ⚠️ 价格校验拒绝: \`${s}\``);
     }
+    if (otherBlockingWarnings.length > 0) {
+      const limit = 20;
+      for (const w of otherBlockingWarnings.slice(0, limit)) bodyLines.push(`- ⚠️ 告警: \`${w}\``);
+      if (otherBlockingWarnings.length > limit) {
+        bodyLines.push(`- _…另有 ${otherBlockingWarnings.length - limit} 条告警，详见 Actions Artifact_`);
+      }
+    }
     if (priceDeltaAnomalies.length > 0) {
       bodyLines.push("");
       bodyLines.push("#### ⚠️ 价格突变告警 (变动幅度超过 50%)");
@@ -204,9 +223,10 @@ async function main() {
       bodyLines.push("#### 🤔 Agent 仲裁判定可疑（等待人工确认）");
       for (const g of arbitrationSuspicious) {
         const ids = g.modelIds ?? [];
+        const domainTag = g.domain ? ` [${g.domain}]` : "";
         const subject = g.kind === "delta"
           ? `${g.vendor} 价格突变`
-          : `${g.vendor} 批量新增 (${ids.length} 个: ${ids.slice(0, 12).join(", ")}${ids.length > 12 ? " 等" : ""})`;
+          : `${g.vendor}${domainTag} 批量新增 (${ids.length} 个: ${ids.slice(0, 12).join(", ")}${ids.length > 12 ? " 等" : ""})`;
         bodyLines.push(`- ${subject}: ${g.reason || "agent 未给出理由"}`);
       }
     }
@@ -217,9 +237,10 @@ async function main() {
         const ids = g.confirmed ?? [];
         const demoted = (g.suspicious ?? []).length;
         const demotedNote = demoted > 0 ? `；另有 ${demoted} 个 id 因未出现在页面上被降级为可疑` : "";
+        const domainTag = g.domain ? ` [${g.domain}]` : "";
         const subject = g.kind === "delta"
           ? `${g.vendor} 价格突变 (${(g.anomalyKeys ?? []).length} 处)`
-          : `${g.vendor} 批量新增 (${ids.length} 个: ${ids.slice(0, 12).join(", ")}${ids.length > 12 ? " 等" : ""})`;
+          : `${g.vendor}${domainTag} 批量新增 (${ids.length} 个: ${ids.slice(0, 12).join(", ")}${ids.length > 12 ? " 等" : ""})`;
         bodyLines.push(`- ${subject}: ${g.reason || "agent 判定为真实厂商变动"}${demotedNote}`);
       }
     }
@@ -233,8 +254,19 @@ async function main() {
 
     bodyLines.push("");
     bodyLines.push("#### 正常变动情况");
-    bodyLines.push(`- 新增模型: ${data.added?.length ? data.added.join(", ") : "无"}`);
-    bodyLines.push(`- 修改价格: ${data.modified?.length ? data.modified.join(", ") : "无"}`);
+    if (data.addedByDomain || data.modifiedByDomain) {
+      const miAdded = data.addedByDomain?.modelInfo ?? [];
+      const miModified = data.modifiedByDomain?.modelInfo ?? [];
+      const prAdded = data.addedByDomain?.pricing ?? [];
+      const prModified = data.modifiedByDomain?.pricing ?? [];
+      bodyLines.push(`- 模型信息新增: ${miAdded.length ? miAdded.join(", ") : "无"}`);
+      bodyLines.push(`- 模型信息修改: ${miModified.length ? miModified.join(", ") : "无"}`);
+      bodyLines.push(`- 价格新增: ${prAdded.length ? prAdded.join(", ") : "无"}`);
+      bodyLines.push(`- 价格修改: ${prModified.length ? prModified.join(", ") : "无"}`);
+    } else {
+      bodyLines.push(`- 新增模型: ${data.added?.length ? data.added.join(", ") : "无"}`);
+      bodyLines.push(`- 修改价格: ${data.modified?.length ? data.modified.join(", ") : "无"}`);
+    }
 
     if (runUrl) {
       bodyLines.push("");

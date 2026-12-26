@@ -50,11 +50,17 @@ async function openAiCompatibleExtract({ baseUrl, apiKey, model, text, vendor })
         role: "system",
         content:
           "You extract structured model metadata from vendor documentation pages. " +
-          "For every field you report you MUST quote the exact substring of the page that " +
-          "supports it (the `quotes` object, keyed by the same field path). Never invent " +
-          "values; if the page does not state a field, omit it. Normalize display names to " +
-          "human-friendly brand form (e.g. claude-opus-5-5 -> 'Claude Opus 5.5'). Keys of " +
-          "`models` are the model ids as spelled on the page.",
+          "Only extract these fields (omit everything else, do NOT extract pricing): " +
+          "displayName, contextWindow, maxOutputTokens, " +
+          "capabilities ({ toolCalling, vision, thinking } as booleans), and " +
+          "supportsReasoningEffort (array of none|low|medium|high|xhigh|max). " +
+          "For every field you report you MUST quote the exact verbatim substring of the page " +
+          "that supports it in a top-level `quotes` object keyed by `models.<modelId>.<field>`. " +
+          "Never invent values or omit quotes; if the page does not explicitly state a field, omit it. " +
+          "Normalize display names to human-friendly brand form (e.g. claude-opus-5-5 -> 'Claude Opus 5.5'). " +
+          "Example output: " +
+          '{"models":{"claude-opus-5-5":{"displayName":"Claude Opus 5.5","contextWindow":200000}},' +
+          '"quotes":{"models.claude-opus-5-5.displayName":"Claude Opus 5.5","models.claude-opus-5-5.contextWindow":"200K context"}}.',
       },
       {
         role: "user",
