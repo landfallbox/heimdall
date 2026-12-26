@@ -332,6 +332,7 @@ export function AppSettingsPage({
               <FolderOpen size={15.5} />
             </span>
             <span className="whitespace-nowrap text-[13.5px] font-medium text-foreground">Data directory</span>
+            {dataDirState?.editable === false && <Badge variant="secondary">Dev</Badge>}
             {dataDirState?.editable && dataDirState?.isCustom && <Badge variant="secondary">Custom</Badge>}
           </div>
 
@@ -349,23 +350,19 @@ export function AppSettingsPage({
               <ExternalLink size={11.5} />
               <span>Open</span>
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={onChangeDataDir}
-              disabled={busy !== "" || dataDirState?.editable !== true}
-              title={
-                dataDirState?.editable === true
-                  ? dataDirState?.isCustom
-                    ? "Change folder or restore default"
-                    : "Move data folder"
-                  : "Available in installed builds only"
-              }
-              className="h-[26px] shrink-0 rounded-[7px] px-2.5"
-            >
-              <span>{busy === "pickDataDir" ? "Choosing…" : busy === "changeDataDir" ? "Moving…" : "Change…"}</span>
-            </Button>
+            {dataDirState?.editable === true && (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={onChangeDataDir}
+                disabled={busy !== ""}
+                title={dataDirState?.isCustom ? "Change folder or restore default" : "Move data folder"}
+                className="h-[26px] shrink-0 rounded-[7px] px-2.5"
+              >
+                <span>{busy === "pickDataDir" ? "Choosing…" : busy === "changeDataDir" ? "Moving…" : "Change…"}</span>
+              </Button>
+            )}
           </div>
         </div>
 

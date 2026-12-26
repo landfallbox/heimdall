@@ -34,14 +34,26 @@ copy config.example.json config.json
 npm run gui
 ```
 
-`npm run gui` starts the development GUI with an isolated config directory under the system temp folder. This keeps development runs separate from the project `config.json` and uses a development default port when it creates a new config.
+`npm run gui` starts the isolated development GUI (VS Code-style separate identity: `Heimdall Dev` / `local.heimdall.dev`, default port `4100`) using an in-repo workspace at `.dev-data/` (gitignored):
 
-To point the development GUI at the project config instead, set `ROUTER_CONFIG` before starting it:
-
-```powershell
-$env:ROUTER_CONFIG = (Resolve-Path .\config.json)
-npm run gui
+```text
+.dev-data/
+├── electron/   # Electron userData (window state, cache, single-instance lock)
+└── data/       # Router data (config.json, logs/, usage/, inbox/, catalog caches)
 ```
+
+Development runtime rules (single source of truth: `gui/electron/runtime-profile.ts`):
+
+- **Lifecycle**: `.dev-data/` is **persistent** across launches and automatically **seeded with demo data** (config, 30-day usage history, structured logs, inbox items) on first empty run.
+  - `npm run gui:fresh` (or `npm run gui -- --fresh`): wipe `.dev-data/` and restart clean with fresh seed data.
+  - `npm run gui -- --seed`: overwrite existing demo target files with fresh seed data.
+  - `npm run gui -- --no-seed`: start without automatic first-run seeding.
+- **Isolation from production**: unpackaged runs never read or write `data-location.ini`, never register login startup, never run real auto-updates (use `--mock-update` / `--mock-update-error` to preview), never touch real agent hooks, never write VS Code's `chatLanguageModels.json` (unless `HEIMDALL_VSCODE_MODELS_FILE` is set), and disable the global inbox hotkey by default (set `HEIMDALL_DEV_ALLOW_GLOBAL_HOTKEY=1` to opt in).
+- **Path precedence**:
+  1. `--data-dir <path>` CLI flag
+  2. `HEIMDALL_USER_DATA_DIR` / `HEIMDALL_DATA_DIR` environment variables
+  3. Dev default: `<repo>/.dev-data/{electron,data}`; Packaged default: `data-location.ini` pointer → OS default `userData`
+- `ROUTER_CONFIG` overrides only the `config.json` path (it does not move `logs/`, `usage/`, or `inbox/`). For normal development, edit `.dev-data/data/config.json` directly so config and data stay together.
 
 In the GUI, set:
 

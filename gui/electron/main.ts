@@ -36,7 +36,15 @@ import { cleanupOldLogs, DATED_LOG_FILE, listLogFiles, readLogPage, resolveLogDi
 import { createNotificationManager, type NotificationFeedState } from "./notifications.ts";
 import { createTrayController, healthDetail } from "./tray-controller.ts";
 import { createInboxController, type InboxController } from "./inbox-controller.ts";
-import { getPaths, type Paths } from "./paths.ts";
+import { getPaths, resolveAppDir, type Paths } from "./paths.ts";
+import {
+  DEV_APP_DISPLAY_NAME,
+  DEV_APP_USER_MODEL_ID,
+  PROD_APP_DISPLAY_NAME,
+  PROD_APP_USER_MODEL_ID,
+  resolveRuntimeProfile,
+  type RuntimeProfile,
+} from "./runtime-profile.ts";
 import { createRouterController } from "./router-process.ts";
 import {
   checkForUpdates,
@@ -58,9 +66,23 @@ type NormalizedConfig = ReturnType<typeof normalizeConfig>;
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const HIDDEN_START_ARGS = new Set(["--hidden", "--background", "--minimized", "--tray"]);
-const isDevelopmentRuntime = process.env.HEIMDALL_DEV_MODE === "1";
-const APP_DISPLAY_NAME = isDevelopmentRuntime ? "Heimdall Dev" : "Heimdall";
-const APP_USER_MODEL_ID = isDevelopmentRuntime ? "local.heimdall.dev" : "local.heimdall";
+const isDevelopmentRuntime = !app.isPackaged;
+const APP_DISPLAY_NAME = isDevelopmentRuntime ? DEV_APP_DISPLAY_NAME : PROD_APP_DISPLAY_NAME;
+const APP_USER_MODEL_ID = isDevelopmentRuntime ? DEV_APP_USER_MODEL_ID : PROD_APP_USER_MODEL_ID;
+let runtimeProfile: RuntimeProfile | null = null;
+
+function getRuntimeProfile(): RuntimeProfile {
+  if (!runtimeProfile) {
+    runtimeProfile = resolveRuntimeProfile({
+      isPackaged: app.isPackaged,
+      projectRoot: resolveAppDir(),
+      platformDefaultUserDataDir: app.getPath("userData"),
+      env: process.env,
+      argv: process.argv,
+    });
+  }
+  return runtimeProfile;
+}
 
 let mainWindow: BrowserWindow | null = null;
 let isQuitting = false;
@@ -151,7 +173,7 @@ function ensureConfigFile(paths: Paths = getPaths()) {
   }
 
   mkdirSync(dirname(paths.configPath), { recursive: true });
-  const defaultPort = clampNumber(process.env.HEIMDALL_DEFAULT_PORT, DEFAULT_CONFIG.router.port, 1, 65535);
+  const defaultPort = clampNumber(process.env.HEIMDALL_DEFAULT_PORT, getRuntimeProfile().defaultPort, 1, 65535);
   const config = normalizeConfig({
     ...DEFAULT_CONFIG,
     router: {
@@ -163,36 +185,33 @@ function ensureConfigFile(paths: Paths = getPaths()) {
   writeFileSync(paths.configPath, `${JSON.stringify(config, null, 2)}\n`, "utf8");
 }
 
-function explicitDataDirArg(args: string[] = process.argv): string {
-  for (let index = 0; index < args.length; index += 1) {
-    const arg = args[index];
-    if (arg === "--data-dir") {
-      return String(args[index + 1] || "").trim();
-    }
-    if (arg.startsWith("--data-dir=")) {
-      return arg.slice("--data-dir=".length).trim();
-    }
-  }
-  return "";
-}
-
 function configureRuntimeIdentity() {
-  const envUserDataDir = process.env.HEIMDALL_USER_DATA_DIR || "";
-  const cliDataDir = explicitDataDirArg();
-  // The pointer lives in the per-user default folder, and the env override moves
-  // that whole identity so dev runs and tests never touch a real user profile.
-  defaultUserDataDir = envUserDataDir || app.getPath("userData");
+  const platformDefaultUserDataDir = app.getPath("userData");
+  const profile = resolveRuntimeProfile({
+    isPackaged: app.isPackaged,
+    projectRoot: resolveAppDir(),
+    platformDefaultUserDataDir,
+    env: process.env,
+    argv: process.argv,
+  });
+  runtimeProfile = profile;
+  defaultUserDataDir = profile.isPackaged
+    ? (profile.hasExplicitUserDataDir ? profile.userDataDir : platformDefaultUserDataDir)
+    : profile.userDataDir;
 
-  // Resolution priority: explicit --data-dir / HEIMDALL_USER_DATA_DIR > pointer
-  // file (packaged builds) > platform default (Electron userData).
-  const userDataDir = cliDataDir || envUserDataDir || (app.isPackaged ? resolvePointerDataDir() : "");
+  // Resolution priority (single source of truth in runtime-profile.ts):
+  //   --data-dir > HEIMDALL_USER_DATA_DIR/HEIMDALL_DATA_DIR > dev (.dev-data/)
+  //   or packaged pointer file (data-location.ini) > OS default userData.
+  const userDataDir = profile.usePointerFile
+    ? resolvePointerDataDir()
+    : profile.userDataDir;
   if (userDataDir) {
     mkdirSync(userDataDir, { recursive: true });
     app.setPath("userData", userDataDir);
   }
 
-  if (isDevelopmentRuntime) {
-    app.setName(APP_DISPLAY_NAME);
+  if (profile.isDevelopment) {
+    app.setName(profile.appName);
   }
 }
 
@@ -394,13 +413,23 @@ async function saveConfig(_event: IpcMainInvokeEvent, payload: unknown) {
  * are reported in the result but never fail the save itself.
  */
 async function maybeSyncVsCodeModels(config: NormalizedConfig): Promise<VsCodeSyncResult | undefined> {
-  if (config.app.syncVsCodeModels !== true) {
+  if (config.app.syncVsCodeModels !== true || !getRuntimeProfile().capabilities.vsCodeSync) {
     return undefined;
   }
   return syncVsCodeModels(config);
 }
 
 async function syncVsCodeModelsNow(): Promise<VsCodeSyncResult> {
+  if (!getRuntimeProfile().capabilities.vsCodeSync) {
+    return {
+      ok: false,
+      filePath: "",
+      modelCount: 0,
+      createdProvider: false,
+      removedCount: 0,
+      error: "VS Code model sync is disabled in dev mode to protect your real editor settings. Set HEIMDALL_VSCODE_MODELS_FILE to test against a separate file.",
+    };
+  }
   const { config } = await loadConfig();
   return syncVsCodeModels(config);
 }
@@ -581,14 +610,16 @@ async function openDataDir(): Promise<{ ok: boolean }> {
 
 async function getDataDirState() {
   const dataDir = getPaths().dataDir;
+  const profile = getRuntimeProfile();
+  const editable = profile.capabilities.dataDirMigration;
   return {
     dataDir,
     defaultDataDir: defaultUserDataDir,
-    pointerPath: pointerFilePath(defaultUserDataDir),
-    editable: app.isPackaged,
+    pointerPath: profile.isPackaged ? pointerFilePath(defaultUserDataDir) : "",
+    editable,
     // Computed here because the comparison is platform-aware (case-insensitive
     // on Windows only); the renderer must not re-implement it.
-    isCustom: !sameDirectoryPath(dataDir, defaultUserDataDir),
+    isCustom: editable && !sameDirectoryPath(dataDir, defaultUserDataDir),
     warning: dataDirFallbackWarning,
   };
 }
@@ -608,7 +639,7 @@ async function pickDataDir(): Promise<{ canceled: boolean; path: string }> {
 }
 
 async function changeDataDir(_event: IpcMainInvokeEvent, payload: { target?: string } = {}) {
-  if (!app.isPackaged) {
+  if (!getRuntimeProfile().capabilities.dataDirMigration) {
     throw new Error("The data directory can only be changed in the installed app.");
   }
 
@@ -1157,7 +1188,7 @@ function validateRendererUrl(value: string): string {
 }
 
 function applyPackagedLoginStartup(enabled: boolean) {
-  if (!app.isPackaged || !["darwin", "win32"].includes(process.platform)) {
+  if (!getRuntimeProfile().capabilities.loginStartup || !["darwin", "win32"].includes(process.platform)) {
     return;
   }
 
@@ -1451,6 +1482,7 @@ if (!hasSingleInstanceLock) {
       openExternal: (url) => shell.openExternal(url),
       openPath: (target) => shell.openPath(target),
       getTheme: () => shellTheme,
+      allowGlobalHotkey: getRuntimeProfile().capabilities.globalHotkey,
       preloadPath: join(__dirname, "preload.cjs"),
       rendererDistIndex: join(__dirname, "..", "dist", "index.html"),
       validateRendererUrl,

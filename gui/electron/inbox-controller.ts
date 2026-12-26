@@ -43,6 +43,7 @@ export interface InboxControllerDeps {
   openExternal(url: string): Promise<void>;
   openPath(path: string): Promise<string>;
   getTheme(): "system" | "light" | "dark";
+  allowGlobalHotkey?: boolean;
   preloadPath: string;
   rendererDistIndex: string;
   validateRendererUrl(url: string): string;
@@ -132,11 +133,22 @@ export function createInboxController(deps: InboxControllerDeps): InboxControlle
     return defaultHookEnv(paths.dataDir, paths.configPath);
   }
 
+  const allowGlobalHotkey = deps.allowGlobalHotkey !== false;
+
   function buildSnapshot(): InboxStateSnapshot {
+    const hotkeyStatus = !allowGlobalHotkey && currentConfig.enabled && currentConfig.hotkeyEnabled
+      ? {
+        ok: true,
+        kind: "disabled" as const,
+        spec: currentConfig.hotkey,
+        status: "disabled" as const,
+        message: "Disabled in dev mode (set HEIMDALL_DEV_ALLOW_GLOBAL_HOTKEY=1 to enable)",
+      }
+      : hotkeyController.getStatus();
     return {
       items,
       agents: getAgentsStatus(hookEnv()),
-      hotkeyStatus: hotkeyController.getStatus(),
+      hotkeyStatus,
       config: currentConfig,
       isolatedMode: isIsolatedInboxMode(app.isPackaged),
     };
@@ -213,7 +225,7 @@ export function createInboxController(deps: InboxControllerDeps): InboxControlle
     });
     currentConfig = { ...config, ...guarded };
     await hotkeyController.apply(
-      currentConfig.enabled && currentConfig.hotkeyEnabled,
+      allowGlobalHotkey && currentConfig.enabled && currentConfig.hotkeyEnabled,
       currentConfig.hotkey,
     );
     windows.setCapsuleVisible(
