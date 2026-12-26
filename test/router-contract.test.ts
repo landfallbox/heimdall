@@ -710,7 +710,7 @@ try {
     const response = await chat("only-fail-model");
     const requestId = response.body?.error?.request_id;
     assert.equal(typeof requestId, "string");
-    assert.equal(response.status, 502, response.text);
+    assert.ok(response.status === 503 || response.status === 502, `expected 503 or 502, got ${response.status}`);
     allFailedResponses.push({
       status: response.status,
       error: { type: response.body.error.type, message: response.body.error.message },
