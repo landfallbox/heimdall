@@ -59,6 +59,11 @@ exports.afterSign = async (context) => {
   if (context.electronPlatformName !== "darwin") {
     return;
   }
+  const hasSigningCert = Boolean(process.env.CSC_LINK && process.env.CSC_LINK.trim());
+  if (!hasSigningCert && process.env.CSC_IDENTITY_AUTO_DISCOVERY === "false") {
+    console.log("Skipping macOS codesign verification (unsigned build).");
+    return;
+  }
   const appPath = path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`);
   const router = path.join(appPath, "Contents", "Resources", "bin", "heimdall-router");
   run("codesign", ["--verify", "--strict", "--verbose=2", router]);
