@@ -589,7 +589,7 @@ export function evaluatePricingRisk({
   }
   if (warnings.some((w) => /skipped vendor entirely/i.test(w))) {
     isRed = true;
-    reasons.push("Circuit breaker triggered (vendor skipped: no models parsed)");
+    reasons.push("Circuit breaker triggered (vendor skipped entirely)");
   }
   if (warnings.some((w) => /flood risk/i.test(w))) {
     // Agent-approved release waves don't hold the publish; the surviving
@@ -635,8 +635,8 @@ export function evaluatePricingRisk({
       reasons.push("Price mutation arbitrated as a legitimate vendor price change (no hold)");
     }
   }
-  // Model count dropped is a partial merge (safe by design): yellow, not red.
-  if (blockingWarnings.some((w) => /model count dropped/i.test(w))) {
+  // Model count dropped without skipping the vendor is a partial merge: yellow.
+  if (blockingWarnings.some((w) => /model count dropped/i.test(w) && !/skipped vendor entirely/i.test(w))) {
     isYellow = true;
     reasons.push("Model count dropped (partial merge applied; missing models left unretired)");
   }

@@ -56,6 +56,16 @@ export function htmlToReadableText(raw) {
     .trim();
 }
 
+/** Normalizes model IDs for loose page-mention matching so dot/hyphen
+ * spelling differences (e.g. `kimi-k3-1-pro` vs `kimi-k3.1-pro`, `glm-5-4`
+ * vs `GLM-5.4`, `mimo-v2-6-pro` vs `mimo-v2.6-pro`) match consistently.
+ * @param {string} value
+ * @returns {string}
+ */
+function normalizeIdToken(value) {
+  return String(value ?? "").toLowerCase().replace(/\s+/g, "").replace(/\./g, "-");
+}
+
 /** Extracts compact windows centered on matching needle strings so large docs
  * still surface the candidate model mentions inside the arbitration budget.
  * Falls back to the leading prefix when no needle matches.
@@ -67,15 +77,20 @@ export function htmlToReadableText(raw) {
 export function extractRelevantExcerpt(text, needles = [], maxChars = ARBITRATION_PAGE_SNIPPET_CHARS) {
   const content = String(text ?? "");
   if (content.length <= maxChars) return content;
-  const lower = content.toLowerCase();
   const radius = 400;
   const ranges = [];
   for (const raw of needles ?? []) {
     const bare = String(raw ?? "").replace(/^[^/]+\//, "").trim().toLowerCase();
     if (!bare) continue;
-    const idx = lower.indexOf(bare);
-    if (idx === -1) continue;
-    ranges.push([Math.max(0, idx - radius), Math.min(content.length, idx + bare.length + radius)]);
+    // Match `.` and `-` interchangeably while preserving original indices.
+    const pattern = bare
+      .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+      .replace(/\\\./g, "[.-]")
+      .replace(/-/g, "[.-]");
+    const match = new RegExp(pattern, "i").exec(content);
+    if (!match) continue;
+    const idx = match.index;
+    ranges.push([Math.max(0, idx - radius), Math.min(content.length, idx + match[0].length + radius)]);
   }
   if (ranges.length === 0) return content.slice(0, maxChars);
   ranges.sort((a, b) => a[0] - b[0]);
@@ -208,10 +223,10 @@ export function deltaArbitrationRecord(arbitration) {
  */
 function idOnPages(modelId, pageContexts) {
   const bare = String(modelId).replace(/^[^/]+\//, "");
-  const needle = bare.replace(/\s+/g, "").toLowerCase();
+  const needle = normalizeIdToken(bare);
   return (pageContexts ?? []).some((c) => {
     const source = c.fullText ?? c.text ?? "";
-    return source.replace(/\s+/g, "").toLowerCase().includes(needle);
+    return normalizeIdToken(source).includes(needle);
   });
 }
 
@@ -220,6 +235,23 @@ function normalizeVerdict(raw) {
   if (value === "approved") return "approved";
   if (value === "suspicious") return "suspicious";
   return null;
+}
+
+function isTransientAgentError(error) {
+  const message = String(error?.message ?? "");
+  const statusMatch = /HTTP (\d{3})/.exec(message);
+  if (statusMatch) {
+    const status = Number(statusMatch[1]);
+    return (
+      status === 429 ||
+      status === 500 ||
+      status === 502 ||
+      status === 503 ||
+      status === 504 ||
+      (status >= 520 && status <= 526)
+    );
+  }
+  return /fetch failed|ECONNRESET|ETIMEDOUT|EAI_AGAIN/i.test(message);
 }
 
 /** Asks the agent to judge one anomaly group; returns a normalized verdict.
@@ -231,30 +263,38 @@ function normalizeVerdict(raw) {
  *   pageContexts?: PageContext[],
  *   agent?: { arbitrateAnomaly?: (args: { kind: string, payload: unknown, pageContexts?: PageContext[] }) => Promise<{ decision?: string, reason?: string }> } | null,
  *   timeoutMs?: number,
+ *   retries?: number,
  * }} args
  * @returns {Promise<{ decision: "approved" | "suspicious" | "unavailable", reason: string, durationMs?: number }>}
  */
-export async function arbitrateAnomaly({ kind, payload, pageContexts, agent, timeoutMs = DEFAULT_TIMEOUT_MS }) {
+export async function arbitrateAnomaly({ kind, payload, pageContexts, agent, timeoutMs = DEFAULT_TIMEOUT_MS, retries = 1 }) {
   if (!agent?.arbitrateAnomaly) {
     return { decision: "unavailable", reason: "no agent provider configured" };
   }
   const startedAt = Date.now();
-  try {
-    const result = await Promise.race([
-      Promise.resolve(agent.arbitrateAnomaly({ kind, payload, pageContexts })),
-      new Promise((_, reject) => setTimeout(
-        () => reject(new Error(`arbitration timed out after ${Math.round(timeoutMs / 1000)}s`)), timeoutMs,
-      )),
-    ]);
-    const decision = normalizeVerdict(result?.decision);
-    const reason = typeof result?.reason === "string" ? result.reason.slice(0, 300) : "";
-    if (!decision) {
-      return { decision: "unavailable", reason: `agent returned an invalid verdict: ${JSON.stringify(result ?? null)?.slice(0, 120)}` };
+  let lastError;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 1500 * attempt));
+    try {
+      const result = await Promise.race([
+        Promise.resolve(agent.arbitrateAnomaly({ kind, payload, pageContexts })),
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error(`arbitration timed out after ${Math.round(timeoutMs / 1000)}s`)), timeoutMs,
+        )),
+      ]);
+      const decision = normalizeVerdict(result?.decision);
+      const reason = typeof result?.reason === "string" ? result.reason.slice(0, 300) : "";
+      if (!decision) {
+        return { decision: "unavailable", reason: `agent returned an invalid verdict: ${JSON.stringify(result ?? null)?.slice(0, 120)}` };
+      }
+      return { decision, reason, durationMs: Date.now() - startedAt };
+    } catch (error) {
+      lastError = error;
+      if (attempt < retries && isTransientAgentError(error)) continue;
+      return { decision: "unavailable", reason: error.message };
     }
-    return { decision, reason, durationMs: Date.now() - startedAt };
-  } catch (error) {
-    return { decision: "unavailable", reason: error.message };
   }
+  return { decision: "unavailable", reason: lastError?.message ?? "arbitration failed" };
 }
 
 /** Per-vendor batch/flood arbitration. On approval the id list is

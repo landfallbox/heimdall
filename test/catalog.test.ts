@@ -196,3 +196,75 @@ console.log("arbitration pipeline import path passed");
 
   console.log("issue #149 regression tests passed");
 }
+
+// --- regression tests for issue #152 fixes ---
+{
+  const { arbitrateAnomaly, extractRelevantExcerpt } = await import("../scripts/catalog/arbitration.mjs");
+
+  // 1) Dot/hyphen canonicalization in idOnPages & extractRelevantExcerpt.
+  const dotDoc = `${"header ".repeat(2000)}\nModels:\n- kimi-k3.1-pro-highspeed\n- GLM-5.4\n- mimo-v2.6-pro\n- MiniMax-M3.1-Flash\n`;
+  const excerpt = extractRelevantExcerpt(dotDoc, ["kimi-k3-1-pro-highspeed", "glm-5-4"], 1000);
+  assert.ok(excerpt.includes("kimi-k3.1-pro-highspeed"));
+  assert.ok(excerpt.includes("GLM-5.4"));
+
+  const dotContexts = buildPageContexts(
+    [{ vendor: "kimi", models: { "kimi-k3-1-pro-highspeed": {} }, sourceText: dotDoc }],
+    { kimi: "https://platform.kimi.ai/docs/models.md" },
+  );
+  const dotVerdict = await arbitrateBatchAddition({
+    vendor: "kimi",
+    modelIds: ["kimi-k3-1-pro-highspeed", "glm-5-4", "mimo-v2-6-pro", "minimax-m3-1-flash"],
+    pageContexts: dotContexts,
+    agent: mockCatalogAgent({ arbitrateAnomaly: async () => ({ decision: "approved", reason: "all present" }) }),
+  });
+  assert.equal(dotVerdict.decision, "approved");
+  assert.deepEqual(dotVerdict.confirmed, ["kimi-k3-1-pro-highspeed", "glm-5-4", "mimo-v2-6-pro", "minimax-m3-1-flash"]);
+  assert.deepEqual(dotVerdict.suspicious, []);
+
+  // 2) arbitrateAnomaly retries once on transient HTTP 503.
+  let calls = 0;
+  const flakyAgent = mockCatalogAgent({
+    arbitrateAnomaly: async () => {
+      calls += 1;
+      if (calls === 1) throw new Error("agent endpoint responded HTTP 503");
+      return { decision: "approved", reason: "recovered" };
+    },
+  });
+  const retryVerdict = await arbitrateAnomaly({
+    kind: "batch_addition",
+    payload: { vendor: "openai", modelIds: ["gpt-6.2-cyber"] },
+    pageContexts: [],
+    agent: flakyAgent,
+    retries: 1,
+  });
+  assert.equal(calls, 2);
+  assert.equal(retryVerdict.decision, "approved");
+
+  // 3) Per-capability nested quotes are accepted without missing-quote warnings.
+  const capWarnings: string[] = [];
+  const capAgent = mockCatalogAgent({
+    extractModelInfo: async () => ({
+      models: {
+        "claude-opus-5-6": {
+          capabilities: { vision: true, toolCalling: true },
+        },
+      },
+      quotes: {
+        "models.claude-opus-5-6.capabilities.vision": "Image input supported",
+        "models.claude-opus-5-6.capabilities.toolCalling": "Tool calling supported",
+      },
+    }),
+  });
+  const capExtracted = await extractWithAgent({
+    text: "claude-opus-5-6: Image input supported. Tool calling supported.",
+    vendor: "anthropic",
+    agent: capAgent,
+    warn: (m: string) => capWarnings.push(m),
+  });
+  assert.deepEqual(capExtracted, {
+    "claude-opus-5-6": { capabilities: { vision: true, toolCalling: true } },
+  });
+  assert.equal(capWarnings.length, 0);
+
+  console.log("issue #152 regression tests passed");
+}

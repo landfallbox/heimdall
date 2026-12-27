@@ -59,8 +59,8 @@ async function openAiCompatibleExtract({ baseUrl, apiKey, model, text, vendor })
           "Never invent values or omit quotes; if the page does not explicitly state a field, omit it. " +
           "Normalize display names to human-friendly brand form (e.g. claude-opus-5-5 -> 'Claude Opus 5.5'). " +
           "Example output: " +
-          '{"models":{"claude-opus-5-5":{"displayName":"Claude Opus 5.5","contextWindow":200000}},' +
-          '"quotes":{"models.claude-opus-5-5.displayName":"Claude Opus 5.5","models.claude-opus-5-5.contextWindow":"200K context"}}.',
+          '{"models":{"claude-opus-5-5":{"displayName":"Claude Opus 5.5","contextWindow":200000,"capabilities":{"vision":true}}},' +
+          '"quotes":{"models.claude-opus-5-5.displayName":"Claude Opus 5.5","models.claude-opus-5-5.contextWindow":"200K context","models.claude-opus-5-5.capabilities.vision":"Image input"}}.',
       },
       {
         role: "user",
