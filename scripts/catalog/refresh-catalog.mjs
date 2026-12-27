@@ -560,6 +560,7 @@ async function main() {
       riskLevel: worst,
       isSafeForAutoMerge: worst === "green",
       hasErrors: worst !== "green",
+      heldForReview: worst !== "green",
       publishMode: args.publishGist ? "gist" : "local",
       fetchErrors,
       warnings: combinedWarnings,

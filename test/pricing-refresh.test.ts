@@ -637,5 +637,55 @@ function baseData(): {
   console.log(`google classic pricing: ${Object.keys(legacy).length} models parsed`);
 }
 
+// --- issue #152 regressions: StepFun 5-column table, OpenAI deprecated object cell, & circuit-breaker message ---
+{
+  const parseStepfun = await loadParser("stepfun");
+  const md = `
+| Model ID | 计费时段 | 输入价格（缓存未命中） | 输入价格（缓存命中） | 输出价格 |
+| - | - | - | - | - |
+| \`step-5\` | 全天 | 7 | 0.70 | 20 |
+| \`deepseek-v4.1-flash\` | 低谷时段 | 1.00 | 0.02 | 4.00 |
+| \`deepseek-v4.1-flash\` | 高峰时段 | 2.00 | 0.04 | 8.00 |
+
+| Model ID | 输入价格（缓存未命中） | 输入价格（缓存命中） | 输出价格 | 状态 |
+| - | - | - | - | - |
+| \`stepaudio-3-chat\` | 2.70 | 0.70 | 22.00 | 按量计费 |
+`;
+  const models = (await parseStepfun(md)) as Record<string, any>;
+  assert.deepEqual(models["step-5"], {
+    currency: "CNY",
+    inputPerMillion: 7,
+    cachedInputPerMillion: 0.7,
+    outputPerMillion: 20,
+  });
+  assert.deepEqual(models["deepseek-v4.1-flash"], {
+    peak: { currency: "CNY", inputPerMillion: 2, cachedInputPerMillion: 0.04, outputPerMillion: 8 },
+    offPeak: { currency: "CNY", inputPerMillion: 1, cachedInputPerMillion: 0.02, outputPerMillion: 4 },
+  });
+  assert.equal("stepaudio-3-chat" in models, false);
+
+  const parseOpenai = await loadParser("openai");
+  const props = JSON.stringify({
+    tier: [0, "standard"],
+    rows: [1, [
+      [1, [[0, "gpt-6.3-astra"], [0, 8], [0, 0.4], [0, 40]]],
+      [1, [[0, { label: [0, "gpt-4o"], deprecated: [0, true] }], [0, 2.5], [0, 1.25], [0, 10]]],
+    ]],
+  }).replace(/"/g, "&quot;");
+  const openaiModels = (await parseOpenai(`<astro-island props="${props}"></astro-island>`)) as Record<string, any>;
+  assert.deepEqual(Object.keys(openaiModels).sort(), ["gpt-4o", "gpt-6.3-astra"]);
+  assert.equal(openaiModels["gpt-4o"].inputPerMillion, 2.5);
+
+  const assessment = evaluatePricingRisk({
+    warnings: ["openai: model count dropped from 39 to 18; skipped vendor entirely"],
+    fetchErrors: [],
+    added: [],
+    modified: [],
+  });
+  assert.equal(assessment.riskLevel, "red");
+  assert.ok(assessment.reasons.includes("Circuit breaker triggered (vendor skipped entirely)"));
+  assert.ok(!assessment.reasons.some((r) => r.includes("partial merge")));
+}
+
 rmSync(tempDir, { recursive: true, force: true });
 console.log("pricing-refresh tests passed");

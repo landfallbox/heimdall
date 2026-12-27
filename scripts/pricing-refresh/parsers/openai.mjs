@@ -37,11 +37,16 @@ function cleanModelName(name) {
 function cellText(cell) {
   if (typeof cell === "string") return cell.trim();
   if (Array.isArray(cell)) return cell.map(cellText).join(" ").trim();
+  // Deprecated rows render their model cell as { label: "...", deprecated: true }
+  // (after vDecode) or { label: [0, "..."], deprecated: [0, true] }.
+  if (cell && typeof cell === "object" && "label" in cell) return cellText(cell.label);
   return "";
 }
 
 export async function parse(content) {
   const islandRe = /<astro-island\b[^>]*\bprops="([^"]*)"[^>]*>/g;
+  const standardIslands = [];
+  const otherTiers = [];
   let best = null; // { rows }
   let match;
   while ((match = islandRe.exec(content)) !== null) {
@@ -51,12 +56,21 @@ export async function parse(content) {
     } catch {
       continue;
     }
-    if (decoded?.tier !== "standard") continue;
     const rows = decoded?.rows;
     if (!Array.isArray(rows) || rows.length === 0) continue;
+    if (decoded?.tier !== "standard") {
+      otherTiers.push(`${decoded?.tier ?? "unknown"}(${rows.length})`);
+      continue;
+    }
+    standardIslands.push(rows.length);
     if (!best || rows.length > best.rows.length) best = { rows };
   }
   if (!best) return {};
+  if (standardIslands.length > 2) {
+    console.log(
+      `[openai-pricing] standard islands: [${standardIslands.join(", ")}], selected max=${best.rows.length}; other tiers: [${otherTiers.join(", ")}]`,
+    );
+  }
 
   const models = {};
   for (const row of best.rows) {

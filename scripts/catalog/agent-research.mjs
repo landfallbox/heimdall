@@ -151,8 +151,37 @@ export async function extractWithAgent({ text, vendor, agent, warn, timeoutMs = 
       const field = toCamelCase(key);
       if (field === "quotes") continue;
       if (!EXTRACTABLE_TOP_LEVEL_FIELDS.has(field)) continue;
-      const quotePath = `models.${stripModelsPrefix(rawId)}.${key}`;
+      const bareRawId = stripModelsPrefix(rawId);
+      const quotePath = `models.${bareRawId}.${key}`;
       const quote = topQuotes[quotePath] ?? topQuotes[`models.${id}.${field}`] ?? fields.quotes?.[key] ?? fields.quotes?.[field];
+      if (field === "capabilities" && isPlainObject(value) && !quote) {
+        // LLMs frequently provide per-capability quotes (e.g.
+        // `models.<id>.capabilities.vision`) instead of a single object quote.
+        const capabilities = {};
+        for (const [capRawKey, capVal] of Object.entries(value)) {
+          const capKey = toCamelCase(capRawKey);
+          if (typeof capVal !== "boolean") continue;
+          const capQuote =
+            topQuotes[`models.${bareRawId}.${key}.${capRawKey}`] ??
+            topQuotes[`models.${id}.capabilities.${capKey}`] ??
+            fields.quotes?.[`${key}.${capRawKey}`] ??
+            fields.quotes?.[`capabilities.${capKey}`] ??
+            fields.quotes?.capabilities?.[capRawKey] ??
+            fields.quotes?.capabilities?.[capKey];
+          if (!capQuote) {
+            warn(`agent: ${id}: missing quote for capabilities.${capKey}; dropped`);
+            continue;
+          }
+          const capCheck = verifyQuote({ quote: capQuote, text });
+          if (!capCheck.ok) {
+            warn(`agent: ${id}: capabilities.${capKey} failed verification (${capCheck.reason}); dropped`);
+            continue;
+          }
+          capabilities[capKey] = capVal;
+        }
+        if (Object.keys(capabilities).length > 0) cleaned.capabilities = capabilities;
+        continue;
+      }
       if (!quote) {
         warn(`agent: ${id}: missing quote for ${field}; dropped`);
         continue;
