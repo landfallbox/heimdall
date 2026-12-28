@@ -103,6 +103,11 @@ export function canonicalModelId({ vendor, rawId }) {
   const dashed = id.toLowerCase().replace(/\./g, "-");
   const aliasedDashed = ALIAS_INDEX.get(dashed);
   if (aliasedDashed) return aliasedDashed;
+  // Anthropic docs occasionally present short family slugs (e.g. "opus-5-6",
+  // "fable-5-2", "haiku-5-5") without the required "claude-" API prefix.
+  if (vendor === "anthropic" && /^(?:fable|opus|sonnet|haiku|mythos)-\d/.test(dashed)) {
+    return `claude-${dashed}`;
+  }
   return dashed;
 }
 

@@ -58,6 +58,7 @@ async function openAiCompatibleExtract({ baseUrl, apiKey, model, text, vendor })
           "that supports it in a top-level `quotes` object keyed by `models.<modelId>.<field>`. " +
           "Never invent values or omit quotes; if the page does not explicitly state a field, omit it. " +
           "Normalize display names to human-friendly brand form (e.g. claude-opus-5-5 -> 'Claude Opus 5.5'). " +
+          "Always use full official API model IDs (e.g. keep the `claude-` prefix for Anthropic, never bare `opus-5-6`). " +
           "Example output: " +
           '{"models":{"claude-opus-5-5":{"displayName":"Claude Opus 5.5","contextWindow":200000,"capabilities":{"vision":true}}},' +
           '"quotes":{"models.claude-opus-5-5.displayName":"Claude Opus 5.5","models.claude-opus-5-5.contextWindow":"200K context","models.claude-opus-5-5.capabilities.vision":"Image input"}}.',
@@ -152,7 +153,7 @@ async function openAiCompatibleArbitrate({ baseUrl, apiKey, model, kind, payload
         content: JSON.stringify({
           kind,
           anomaly: payload,
-          pages: (pageContexts ?? []).map((c) => ({ vendor: c.vendor, url: c.url, excerpt: c.text?.slice(0, 9000) })),
+          pages: (pageContexts ?? []).map((c) => ({ vendor: c.vendor, url: c.url, excerpt: c.text?.slice(0, 12000) })),
         }),
       },
     ],
