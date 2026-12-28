@@ -268,3 +268,42 @@ console.log("arbitration pipeline import path passed");
 
   console.log("issue #152 regression tests passed");
 }
+
+// --- regression tests for issue #154 fixes ---
+{
+  const { htmlToReadableText } = await import("../scripts/catalog/arbitration.mjs");
+
+  // 1) Anthropic short family slugs receive the missing "claude-" prefix.
+  assert.equal(canonicalModelId({ vendor: "anthropic", rawId: "fable-5-2" }), "claude-fable-5-2");
+  assert.equal(canonicalModelId({ vendor: "anthropic", rawId: "opus-5-6" }), "claude-opus-5-6");
+  assert.equal(canonicalModelId({ vendor: "anthropic", rawId: "sonnet-5-6" }), "claude-sonnet-5-6");
+  assert.equal(canonicalModelId({ vendor: "anthropic", rawId: "haiku-5-5" }), "claude-haiku-5-5");
+  assert.equal(canonicalModelId({ vendor: "openai", rawId: "opus-5-6" }), "opus-5-6");
+
+  // 2) htmlToReadableText extracts <astro-island props="..."> pricing rows (OpenAI).
+  const astroProps = JSON.stringify({
+    tier: [0, "standard"],
+    rows: [1, [
+      [1, [[0, "gpt-6.2-astra"], [0, 8], [0, 0.4], [0, 40]]],
+      [1, [[0, { label: [0, "gpt-4o"], deprecated: [0, true] }], [0, 2.5], [0, 1.25], [0, 10]]],
+    ]],
+  }).replace(/"/g, "&quot;");
+  const astroHtml = `<html><head><script>var x=1;</script></head><body><astro-island props="${astroProps}"></astro-island></body></html>`;
+  const astroReadable = htmlToReadableText(astroHtml);
+  assert.ok(astroReadable.includes("gpt-6.2-astra"), "astro-island model id must survive HTML stripping");
+  assert.ok(astroReadable.includes("gpt-4o"), "deprecated astro-island label must survive HTML stripping");
+
+  // 3) verifyQuote tolerates markdown/HTML formatting wrappers while staying strict on numbers.
+  const mdTable = "| **GLM-5.4** | `1M` tokens | <td>Supported</td> |";
+  assert.equal(
+    verifyQuote({ quote: "GLM-5.4 1M tokens", text: mdTable, numericFields: { contextWindow: 1048576 } }).ok,
+    true,
+  );
+  assert.equal(
+    verifyQuote({ quote: "GLM-5.4 2M tokens", text: mdTable, numericFields: { contextWindow: 2097152 } }).ok,
+    false,
+  );
+  assert.equal(verifyQuote({ quote: "**", text: mdTable }).ok, false);
+
+  console.log("issue #154 regression tests passed");
+}

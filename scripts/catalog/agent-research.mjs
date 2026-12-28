@@ -37,12 +37,36 @@ function normalizeWhitespace(text) {
   return String(text || "").replace(/\s+/g, " ").trim();
 }
 
+// Loose markup-stripped normalization so verbatim quotes from rendered markdown
+// or HTML tables still match when the raw page wraps terms in `**`, `` ` ``,
+// pipes `|`, or inline HTML tags. Numeric checks still run strictly.
+function normalizeForMarkupMatch(text) {
+  return String(text || "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/[*`_|]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
 /** Verifies a quote is real and (for numbers) that the number appears in it,
  * accepting K/M-suffixed renderings ("200K" for 204800, "1M" for 1048576). */
 export function verifyQuote({ quote, text, numericFields = {} }) {
   const normalizedText = normalizeWhitespace(text);
   const normalizedQuote = normalizeWhitespace(quote);
-  if (!normalizedQuote || !normalizedText.includes(normalizedQuote)) {
+  if (!normalizedQuote || !/[\p{L}\p{N}]/u.test(normalizedQuote)) {
+    return { ok: false, reason: "quote not found in scraped text" };
+  }
+  const strictHit = normalizedText.includes(normalizedQuote);
+  const looseQuote = strictHit ? "" : normalizeForMarkupMatch(quote);
+  const looseHit = Boolean(looseQuote) && normalizeForMarkupMatch(text).includes(looseQuote);
+  if (!strictHit && !looseHit) {
     return { ok: false, reason: "quote not found in scraped text" };
   }
   for (const [field, value] of Object.entries(numericFields)) {

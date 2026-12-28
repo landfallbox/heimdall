@@ -17,19 +17,73 @@ import { canonicalModelId } from "./aliases.mjs";
 const DEFAULT_TIMEOUT_MS = 90000;
 export const ARBITRATION_PAGE_SNIPPET_CHARS = 12000;
 
+function decodeHtmlEntities(text) {
+  return String(text ?? "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'");
+}
+
+function vDecodeAstroProp(value) {
+  if (Array.isArray(value)) {
+    if (value.length === 2 && value[0] === 0) return value[1];
+    if (value.length === 2 && value[0] === 1) return value[1].map(vDecodeAstroProp);
+    return value.map(vDecodeAstroProp);
+  }
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, vDecodeAstroProp(v)]));
+  }
+  return value;
+}
+
+function astroCellText(cell) {
+  if (cell == null) return "";
+  if (typeof cell === "string" || typeof cell === "number") return String(cell).trim();
+  if (Array.isArray(cell)) return cell.map(astroCellText).filter(Boolean).join(" ").trim();
+  if (typeof cell === "object" && "label" in cell) return astroCellText(cell.label);
+  return "";
+}
+
+function extractAstroIslandText(html) {
+  const lines = [];
+  const re = /<astro-island\b[^>]*\bprops="([^"]*)"[^>]*>/gi;
+  let match;
+  while ((match = re.exec(html)) !== null) {
+    let decoded;
+    try {
+      decoded = vDecodeAstroProp(JSON.parse(decodeHtmlEntities(match[1])));
+    } catch {
+      continue;
+    }
+    const rows = decoded?.rows;
+    if (!Array.isArray(rows) || rows.length === 0) continue;
+    if (decoded?.tier) lines.push(`[tier: ${decoded.tier}]`);
+    for (const row of rows) {
+      if (!Array.isArray(row)) continue;
+      const text = row.map(astroCellText).filter(Boolean).join(" | ");
+      if (text) lines.push(text);
+    }
+  }
+  return lines.join("\n");
+}
+
 /** Converts raw HTML documentation pages (e.g. Next.js / AI Studio shells)
  * into readable text so arbitration sees model documentation instead of
- * `<script>` / `<style>` boilerplate. `<noscript><pre>` payloads are preserved
- * and entity-decoded because AI Studio serves its markdown list there.
+ * `<script>` / `<style>` boilerplate. `<noscript><pre>` payloads and
+ * `<astro-island props="...">` pricing tables are preserved and decoded.
  * Plain text / markdown inputs pass through unchanged.
  * @param {string} raw
  * @returns {string}
  */
 export function htmlToReadableText(raw) {
   const input = String(raw ?? "");
-  if (!/<(?:html|head|body|script|style|table|div|section|main|noscript)\b/i.test(input)) {
+  if (!/<(?:html|head|body|script|style|table|div|section|main|noscript|astro-island)\b/i.test(input)) {
     return input;
   }
+  const astroText = /<astro-island\b/i.test(input) ? extractAstroIslandText(input) : "";
   const noscriptChunks = [];
   const withoutNoise = input
     .replace(/<!--[\s\S]*?-->/g, " ")
@@ -38,18 +92,16 @@ export function htmlToReadableText(raw) {
       return " ";
     })
     .replace(/<(?:head|script|style|svg)\b[^>]*>[\s\S]*?<\/(?:head|script|style|svg)>/gi, " ");
-  const combined = noscriptChunks.length > 0
-    ? `${noscriptChunks.join("\n\n")}\n\n${withoutNoise}`
-    : withoutNoise;
-  return combined
-    .replace(/<(?:br|\/p|\/div|\/tr|\/li|\/h[1-6]|\/pre)\b[^>]*>/gi, "\n")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
+  const parts = [];
+  if (astroText) parts.push(astroText);
+  if (noscriptChunks.length > 0) parts.push(noscriptChunks.join("\n\n"));
+  parts.push(withoutNoise);
+  return decodeHtmlEntities(
+    parts
+      .join("\n\n")
+      .replace(/<(?:br|\/p|\/div|\/tr|\/li|\/h[1-6]|\/pre)\b[^>]*>/gi, "\n")
+      .replace(/<[^>]+>/g, " "),
+  )
     .replace(/[ \t]+/g, " ")
     .replace(/\n[ \t]+/g, "\n")
     .replace(/\n{3,}/g, "\n\n")

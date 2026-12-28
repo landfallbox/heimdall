@@ -160,12 +160,39 @@ async function main() {
       ]),
     ].filter(Boolean);
     if (failedVendors.length === 0 && data.heldForReview) {
-      failedVendors = [
-        ...new Set([
-          ...(data.added ?? []).map((entry) => String(entry).split("/")[0].trim()),
-          ...(data.modified ?? []).map((entry) => String(entry).split("/")[0].trim()),
-        ]),
-      ].filter(Boolean);
+      const knownVendors = new Set([
+        ...(data.vendorsRequested ?? []),
+        ...((arbitration?.pageContexts ?? []).map((c) => c.vendor)),
+      ]);
+      const suspiciousVendors = arbitrationSuspicious.map((g) => g.vendor).filter(Boolean);
+      const warningVendors = otherBlockingWarnings.flatMap((w) => {
+        const direct = w.split(":")[0]?.trim();
+        if (direct && knownVendors.has(direct)) return [direct];
+        const agentMatch = /^agent:\s*([^:\s]+):/i.exec(w);
+        if (!agentMatch) return [];
+        const model = agentMatch[1].toLowerCase();
+        if (model.startsWith("claude-")) return ["anthropic"];
+        if (model.startsWith("gemini-") || model.startsWith("learnlm-")) return ["google"];
+        if (model.startsWith("gpt-") || /^o[134]-/.test(model)) return ["openai"];
+        if (model.startsWith("deepseek-")) return ["deepseek"];
+        if (model.startsWith("kimi-") || model.startsWith("moonshot-")) return ["kimi"];
+        if (model.startsWith("glm-") || model.startsWith("chatglm-")) return ["glm"];
+        if (model.startsWith("mimo-")) return ["mimo"];
+        if (model.startsWith("minimax-")) return ["minimax"];
+        if (model.startsWith("qwen") || model.startsWith("qvq")) return ["qwen"];
+        if (model.startsWith("step-")) return ["stepfun"];
+        if (model.startsWith("sensenova-")) return ["sensenova"];
+        return [];
+      });
+      const prefixedPricingVendors = [
+        ...(data.added ?? []),
+        ...(data.modified ?? []),
+      ]
+        .map((entry) => String(entry))
+        .filter((entry) => entry.includes("/"))
+        .map((entry) => entry.split("/")[0].trim())
+        .filter(Boolean);
+      failedVendors = [...new Set([...suspiciousVendors, ...warningVendors, ...prefixedPricingVendors])];
     }
 
     const publishStatusText = data.publishMode === "gist"
@@ -176,7 +203,10 @@ async function main() {
             : "本次自动抓取任务触发了风控警报：")
       : "在最新的价格自动抓取任务中触发了防错校验或风控警报，相关 PR 已保持打开状态供人工审核：";
 
-    const titleVendorPart = failedVendors.length > 0 ? ` (${failedVendors.join(", ")})` : "";
+    const titleVendorList = failedVendors.length > 6
+      ? `${failedVendors.slice(0, 6).join(", ")} 等`
+      : failedVendors.join(", ");
+    const titleVendorPart = failedVendors.length > 0 ? ` (${titleVendorList})` : "";
     const title = `[Pricing Alert] 供应商价格更新风控报警${titleVendorPart}`;
     const bodyLines = [
       `@${owner}`,
