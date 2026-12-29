@@ -30,20 +30,92 @@ pub fn uninstall_subkey() -> String {
     )
 }
 
-/// Desktop and Start Menu folders for a given user profile.
-pub fn shortcut_targets_from(profile: &Path) -> (PathBuf, PathBuf) {
-    let desktop = profile.join("Desktop");
-    let start_menu = profile
+/// Returns the canonical Start Menu `Programs` directory for a user profile.
+/// Windows keeps `AppData\Roaming\Microsoft\Windows\Start Menu\Programs`
+/// untranslated across all OS locales (unlike `%USERPROFILE%\Start Menu`,
+/// which is a localized junction such as `「开始」菜单` on Chinese Windows).
+pub fn start_menu_programs_from(profile: &Path) -> PathBuf {
+    profile
+        .join("AppData")
+        .join("Roaming")
+        .join("Microsoft")
+        .join("Windows")
         .join("Start Menu")
         .join("Programs")
-        .join(APP_DISPLAY_NAME);
+}
+
+/// Desktop and Start Menu app folders for a given user profile.
+pub fn shortcut_targets_from(profile: &Path) -> (PathBuf, PathBuf) {
+    let desktop = profile.join("Desktop");
+    let start_menu = start_menu_programs_from(profile).join(APP_DISPLAY_NAME);
     (desktop, start_menu)
 }
 
-/// Desktop and Start Menu folders for the current user.
-pub fn shortcut_targets() -> (PathBuf, PathBuf) {
+/// Legacy root Start Menu shortcut written by older Inno/NSIS installers
+/// (`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Heimdall.lnk`).
+pub fn legacy_start_menu_shortcut_in(programs_dir: &Path) -> PathBuf {
+    programs_dir.join(format!("{APP_DISPLAY_NAME}.lnk"))
+}
+
+/// Orphan Start Menu folder accidentally created by `0.29.0`/`0.29.1` under
+/// `%USERPROFILE%\Start Menu\Programs\Heimdall` on localized Windows.
+pub fn orphan_profile_start_menu_dir_from(profile: &Path) -> PathBuf {
+    profile
+        .join("Start Menu")
+        .join("Programs")
+        .join(APP_DISPLAY_NAME)
+}
+
+#[cfg(windows)]
+fn known_folder_path(folder_id: &windows::core::GUID) -> Option<PathBuf> {
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{KF_FLAG_DEFAULT, SHGetKnownFolderPath};
+
+    let raw = unsafe { SHGetKnownFolderPath(folder_id, KF_FLAG_DEFAULT, None) }.ok()?;
+    let result = unsafe { raw.to_string() }.ok();
+    unsafe { CoTaskMemFree(Some(raw.0.cast())) };
+    result
+        .map(|text| text.trim().to_owned())
+        .filter(|text| !text.is_empty())
+        .map(PathBuf::from)
+}
+
+/// Resolves `(desktop, programs_dir)` using Windows Known Folders (handling
+/// OneDrive-redirected Desktop and localized shells), falling back to
+/// `%APPDATA%` / `%USERPROFILE%`.
+pub fn resolve_shell_folders() -> (PathBuf, PathBuf) {
     let profile = std::env::var("USERPROFILE").unwrap_or_default();
-    shortcut_targets_from(Path::new(&profile))
+    let profile_path = Path::new(&profile);
+    let fallback_desktop = profile_path.join("Desktop");
+    let fallback_programs = std::env::var("APPDATA")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .map(|appdata| {
+            PathBuf::from(appdata)
+                .join("Microsoft")
+                .join("Windows")
+                .join("Start Menu")
+                .join("Programs")
+        })
+        .unwrap_or_else(|| start_menu_programs_from(profile_path));
+
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Programs};
+        let desktop = known_folder_path(&FOLDERID_Desktop).unwrap_or(fallback_desktop);
+        let programs = known_folder_path(&FOLDERID_Programs).unwrap_or(fallback_programs);
+        (desktop, programs)
+    }
+    #[cfg(not(windows))]
+    {
+        (fallback_desktop, fallback_programs)
+    }
+}
+
+/// Desktop and Start Menu app folders for the current user.
+pub fn shortcut_targets() -> (PathBuf, PathBuf) {
+    let (desktop, programs) = resolve_shell_folders();
+    (desktop, programs.join(APP_DISPLAY_NAME))
 }
 
 #[cfg(windows)]
@@ -134,7 +206,62 @@ pub fn remove_uninstall_registry_entry(_install_dir: &Path) -> Result<(), String
     }
 }
 
-/// Creates the desktop/Start Menu shortcuts for the installed app.
+fn remove_file_if_exists(path: &Path) -> Result<(), String> {
+    match std::fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(format!("remove shortcut {}: {error}", path.display())),
+    }
+}
+
+fn is_same_dir(a: &Path, b: &Path) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(ca), Ok(cb)) => ca == cb,
+        _ => {
+            a.to_string_lossy().replace('/', "\\").to_lowercase()
+                == b.to_string_lossy().replace('/', "\\").to_lowercase()
+        }
+    }
+}
+
+/// Removes the legacy root Start Menu shortcut (`Programs\Heimdall.lnk`) left
+/// by older Inno/NSIS installers, and (when different from `current_start_menu`)
+/// removes the orphan `%USERPROFILE%\Start Menu\Programs\Heimdall` directory
+/// accidentally written by `0.29.0`/`0.29.1` on localized Windows.
+pub fn cleanup_legacy_start_menu_shortcuts_in(
+    programs_dir: &Path,
+    profile: Option<&Path>,
+    current_start_menu: &Path,
+) -> Result<(), String> {
+    remove_file_if_exists(&legacy_start_menu_shortcut_in(programs_dir))?;
+    if let Some(profile_path) = profile {
+        let orphan_dir = orphan_profile_start_menu_dir_from(profile_path);
+        if orphan_dir.exists() && !is_same_dir(&orphan_dir, current_start_menu) {
+            remove_file_if_exists(&orphan_dir.join(format!("{APP_DISPLAY_NAME}.lnk")))?;
+            let _ = std::fs::remove_dir(&orphan_dir);
+        }
+    }
+    Ok(())
+}
+
+/// Convenience helper for legacy Inno/NSIS artifact cleanup.
+pub fn remove_legacy_start_menu_shortcut() -> Result<(), String> {
+    let (_desktop, programs) = resolve_shell_folders();
+    let profile = std::env::var("USERPROFILE").ok().map(PathBuf::from);
+    let current_start_menu = programs.join(APP_DISPLAY_NAME);
+    cleanup_legacy_start_menu_shortcuts_in(&programs, profile.as_deref(), &current_start_menu)
+}
+
+#[cfg(windows)]
+fn notify_shell_associations_changed() {
+    use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify};
+    unsafe {
+        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None);
+    }
+}
+
+/// Creates the desktop/Start Menu shortcuts for the installed app and removes
+/// stale legacy Start Menu shortcuts left by older Inno/NSIS installers.
 pub fn write_shortcuts(plan: &InstallPlan, install_dir: &Path) -> Result<(), String> {
     #[cfg(not(windows))]
     {
@@ -144,8 +271,15 @@ pub fn write_shortcuts(plan: &InstallPlan, install_dir: &Path) -> Result<(), Str
 
     #[cfg(windows)]
     {
-        let (desktop, start_menu) = shortcut_targets();
+        let (desktop, programs) = resolve_shell_folders();
+        let start_menu = programs.join(APP_DISPLAY_NAME);
         let target = install_dir.join(MAIN_EXECUTABLE);
+        if !target.is_file() {
+            return Err(format!(
+                "shortcut target executable not found: {}",
+                target.display()
+            ));
+        }
         if plan.desktop_shortcut {
             fs_create_dir(&desktop)?;
             create_shortcut(
@@ -162,30 +296,42 @@ pub fn write_shortcuts(plan: &InstallPlan, install_dir: &Path) -> Result<(), Str
                 install_dir,
             )?;
         }
-        Ok(())
+        let profile = std::env::var("USERPROFILE").ok().map(PathBuf::from);
+        let cleanup_res =
+            cleanup_legacy_start_menu_shortcuts_in(&programs, profile.as_deref(), &start_menu);
+        notify_shell_associations_changed();
+        cleanup_res
     }
 }
 
-/// Removes the shortcuts created by [`write_shortcuts`].
+/// Removes the shortcuts created by [`write_shortcuts`] plus any legacy Start
+/// Menu shortcut left by older installers.
 pub fn remove_shortcuts(install_dir: &Path) -> Result<(), String> {
-    let profile = std::env::var("USERPROFILE").unwrap_or_default();
-    remove_shortcuts_from(Path::new(&profile), install_dir)
+    let (desktop, programs) = resolve_shell_folders();
+    let start_menu = programs.join(APP_DISPLAY_NAME);
+    let profile = std::env::var("USERPROFILE").ok().map(PathBuf::from);
+    remove_file_if_exists(&desktop.join(format!("{APP_DISPLAY_NAME}.lnk")))?;
+    remove_file_if_exists(&start_menu.join(format!("{APP_DISPLAY_NAME}.lnk")))?;
+    let _ = std::fs::remove_dir(&start_menu);
+    cleanup_legacy_start_menu_shortcuts_in(&programs, profile.as_deref(), &start_menu)?;
+    let _ = install_dir;
+    #[cfg(windows)]
+    notify_shell_associations_changed();
+    Ok(())
 }
 
 /// Removes shortcuts for an explicit user profile (testable without touching
 /// the real desktop or Start Menu).
 pub fn remove_shortcuts_from(profile: &Path, _install_dir: &Path) -> Result<(), String> {
+    let programs = start_menu_programs_from(profile);
     let (desktop, start_menu) = shortcut_targets_from(profile);
     let desktop_lnk = desktop.join(format!("{APP_DISPLAY_NAME}.lnk"));
     let start_lnk = start_menu.join(format!("{APP_DISPLAY_NAME}.lnk"));
     for lnk in [&desktop_lnk, &start_lnk] {
-        match std::fs::remove_file(lnk) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(format!("remove shortcut {}: {error}", lnk.display())),
-        }
+        remove_file_if_exists(lnk)?;
     }
     let _ = std::fs::remove_dir(&start_menu);
+    cleanup_legacy_start_menu_shortcuts_in(&programs, Some(profile), &start_menu)?;
     Ok(())
 }
 
@@ -287,6 +433,8 @@ fn create_shortcut(lnk: &Path, target: &Path, working_dir: &Path) -> Result<(), 
                 .map_err(|error| format!("SetPath: {error}"))?;
             link.SetWorkingDirectory(&working_dir)
                 .map_err(|error| format!("SetWorkingDirectory: {error}"))?;
+            link.SetIconLocation(&target, 0)
+                .map_err(|error| format!("SetIconLocation: {error}"))?;
             link.SetDescription(&HSTRING::from(APP_DISPLAY_NAME))
                 .map_err(|error| format!("SetDescription: {error}"))?;
         }
@@ -321,7 +469,9 @@ mod tests {
         assert_eq!(desktop, PathBuf::from(r"C:\Users\me\Desktop"));
         assert_eq!(
             start_menu,
-            PathBuf::from(r"C:\Users\me\Start Menu\Programs\Heimdall")
+            PathBuf::from(
+                r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Heimdall"
+            )
         );
     }
 
@@ -333,15 +483,46 @@ mod tests {
     }
 
     #[test]
-    fn shortcut_removal_deletes_created_link_files() {
+    fn shortcut_removal_deletes_created_and_legacy_link_files() {
         let profile = tempfile::tempdir().unwrap();
+        let programs = start_menu_programs_from(profile.path());
         let (desktop, start_menu) = shortcut_targets_from(profile.path());
+        let orphan_dir = orphan_profile_start_menu_dir_from(profile.path());
         std::fs::create_dir_all(&desktop).unwrap();
         std::fs::create_dir_all(&start_menu).unwrap();
+        std::fs::create_dir_all(&orphan_dir).unwrap();
         std::fs::write(desktop.join("Heimdall.lnk"), b"lnk").unwrap();
         std::fs::write(start_menu.join("Heimdall.lnk"), b"lnk").unwrap();
+        std::fs::write(legacy_start_menu_shortcut_in(&programs), b"legacy").unwrap();
+        std::fs::write(orphan_dir.join("Heimdall.lnk"), b"orphan").unwrap();
+
         remove_shortcuts_from(profile.path(), Path::new(r"C:\Apps\Heimdall")).unwrap();
         assert!(!desktop.join("Heimdall.lnk").exists());
         assert!(!start_menu.join("Heimdall.lnk").exists());
+        assert!(!legacy_start_menu_shortcut_in(&programs).exists());
+        assert!(!orphan_dir.join("Heimdall.lnk").exists());
+        assert!(!orphan_dir.exists());
+    }
+
+    #[test]
+    fn legacy_cleanup_removes_root_and_orphan_without_touching_current() {
+        let profile = tempfile::tempdir().unwrap();
+        let programs = start_menu_programs_from(profile.path());
+        let current_dir = programs.join(APP_DISPLAY_NAME);
+        let orphan_dir = orphan_profile_start_menu_dir_from(profile.path());
+        std::fs::create_dir_all(&current_dir).unwrap();
+        std::fs::create_dir_all(&orphan_dir).unwrap();
+        let current_lnk = current_dir.join("Heimdall.lnk");
+        let legacy_lnk = legacy_start_menu_shortcut_in(&programs);
+        let orphan_lnk = orphan_dir.join("Heimdall.lnk");
+        std::fs::write(&current_lnk, b"current").unwrap();
+        std::fs::write(&legacy_lnk, b"legacy").unwrap();
+        std::fs::write(&orphan_lnk, b"orphan").unwrap();
+
+        cleanup_legacy_start_menu_shortcuts_in(&programs, Some(profile.path()), &current_dir)
+            .unwrap();
+        assert!(current_lnk.exists(), "must keep new Start Menu shortcut");
+        assert!(!legacy_lnk.exists(), "must remove stale root shortcut");
+        assert!(!orphan_lnk.exists(), "must remove dead orphan shortcut");
     }
 }
