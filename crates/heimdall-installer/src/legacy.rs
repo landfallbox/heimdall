@@ -73,6 +73,19 @@ fn reg_delete_key(key: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// Detects the install directory recorded by the current Heimdall installer
+/// (`HKCU\...\Uninstall\<APP_ID>\InstallLocation`).
+pub fn detect_current_install_dir() -> Option<PathBuf> {
+    let subkey = crate::shortcuts::uninstall_subkey();
+    let dir = reg_query_value(&format!("{HKCU}\\{subkey}"), "InstallLocation")?;
+    let trimmed = dir.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let path = PathBuf::from(trimmed);
+    path.exists().then_some(path)
+}
+
 /// Detects a previous install: Inno first (so an Inno upgrade reuses its own
 /// path and never re-runs the NSIS migration), then the old NSIS install.
 pub fn detect_legacy_install() -> LegacyInstall {

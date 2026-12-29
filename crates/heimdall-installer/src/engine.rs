@@ -17,6 +17,81 @@ use std::time::Duration;
 pub const APP_ID: &str = "local.heimdall";
 /// Executable the transaction probes for lock before replacing it.
 pub const MAIN_EXECUTABLE: &str = "Heimdall.exe";
+/// Core files probed for sharing locks before backing up or replacing any file.
+/// Electron's `resources/app.asar`, DLLs, and Chromium PAKs can stay locked
+/// even when renaming `Heimdall.exe` alone would succeed.
+pub const LOCK_PROBE_FILES: &[&str] = &[
+    MAIN_EXECUTABLE,
+    "resources/app.asar",
+    "resources/bin/heimdall-router.exe",
+    "resources/bin/heimdall-native.exe",
+    "ffmpeg.dll",
+    "d3dcompiler_47.dll",
+    "libEGL.dll",
+    "libGLESv2.dll",
+    "resources.pak",
+    "chrome_100_percent.pak",
+    "chrome_200_percent.pak",
+    "icudtl.dat",
+    "v8_context_snapshot.bin",
+];
+
+fn normalize_probe_path(path: &str) -> String {
+    path.replace('\\', "/")
+}
+
+/// Builds the deduplicated list of files to probe for locks before committing:
+/// the well-known core files plus every binary/archive/pak/dat/bin entry from
+/// the manifest.
+pub fn collect_lock_probe_targets(manifest: &Manifest) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut targets = Vec::new();
+    let mut push_unique = |rel: &str| {
+        let normalized = normalize_probe_path(rel);
+        let key = normalized.to_lowercase();
+        if seen.insert(key) {
+            targets.push(normalized);
+        }
+    };
+    for &rel in LOCK_PROBE_FILES {
+        push_unique(rel);
+    }
+    for entry in &manifest.files {
+        let lower = entry.path.to_lowercase();
+        if [".exe", ".dll", ".asar", ".pak", ".dat", ".bin"]
+            .iter()
+            .any(|ext| lower.ends_with(ext))
+        {
+            push_unique(&entry.path);
+        }
+    }
+    targets
+}
+
+fn format_files_in_use_message(locked: &[String]) -> String {
+    const MAX_SHOWN: usize = 3;
+    let shown = locked
+        .iter()
+        .take(MAX_SHOWN)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(", ");
+    let suffix = if locked.len() > MAX_SHOWN {
+        format!(" and {} more", locked.len() - MAX_SHOWN)
+    } else {
+        String::new()
+    };
+    format!("Heimdall is still running ({shown}{suffix} in use). Close it and try again.")
+}
+
+fn format_remaining_pids_message(pids: &[u32]) -> String {
+    let list = pids
+        .iter()
+        .map(|pid| pid.to_string())
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("Heimdall is still running (PIDs: {list}). Close it and try again.")
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PayloadSource {
@@ -27,6 +102,15 @@ pub enum PayloadSource {
 }
 
 impl PayloadSource {
+    /// Reads only the manifest metadata without extracting `payload.bin` to
+    /// disk, so the wizard can show the real app version immediately.
+    pub fn read_manifest(&self, exe_path: &Path) -> Result<Manifest, String> {
+        match self {
+            PayloadSource::Directory(dir) => manifest::load(&dir.join(manifest::MANIFEST_FILE)),
+            PayloadSource::AppendedToSelf => read_appended_manifest(exe_path),
+        }
+    }
+
     pub fn locate(&self, exe_path: &Path) -> Result<(PathBuf, Manifest), String> {
         match self {
             PayloadSource::Directory(dir) => {
@@ -105,10 +189,7 @@ fn find_trailer(buffer: &[u8], base_offset: u64) -> Option<AppendedPayloadLayout
     None
 }
 
-/// Reads `<manifest><payload><trailer>` appended to the setup exe.
-/// Trailer layout: magic(8) | manifest_offset(u64) | manifest_len(u64) |
-/// payload_offset(u64) | payload_len(u64) — all little-endian, fixed 40 bytes.
-fn read_appended_payload(exe_path: &Path) -> Result<(PathBuf, PathBuf), String> {
+fn find_appended_layout(exe_path: &Path) -> Result<AppendedPayloadLayout, String> {
     use std::io::{Read, Seek, SeekFrom};
 
     let mut file = fs::File::open(exe_path).map_err(|error| format!("open setup exe: {error}"))?;
@@ -123,9 +204,28 @@ fn read_appended_payload(exe_path: &Path) -> Result<(PathBuf, PathBuf), String> 
     let mut window = vec![0u8; window_len];
     file.read_exact(&mut window)
         .map_err(|error| format!("read payload trailer: {error}"))?;
-    let Some(layout) = find_trailer(&window, window_start) else {
-        return Err("setup exe has no embedded payload trailer".into());
-    };
+    find_trailer(&window, window_start)
+        .ok_or_else(|| "setup exe has no embedded payload trailer".into())
+}
+
+fn read_appended_manifest(exe_path: &Path) -> Result<Manifest, String> {
+    use std::io::{Read, Seek, SeekFrom};
+
+    let layout = find_appended_layout(exe_path)?;
+    let mut file = fs::File::open(exe_path).map_err(|error| format!("open setup exe: {error}"))?;
+    file.seek(SeekFrom::Start(layout.manifest_offset))
+        .map_err(|error| error.to_string())?;
+    let mut bytes = vec![0u8; layout.manifest_len as usize];
+    file.read_exact(&mut bytes)
+        .map_err(|error| format!("read embedded manifest: {error}"))?;
+    serde_json::from_slice(&bytes).map_err(|error| format!("manifest parse failed: {error}"))
+}
+
+/// Reads `<manifest><payload><trailer>` appended to the setup exe.
+/// Trailer layout: magic(8) | manifest_offset(u64) | manifest_len(u64) |
+/// payload_offset(u64) | payload_len(u64) — all little-endian, fixed 40 bytes.
+fn read_appended_payload(exe_path: &Path) -> Result<(PathBuf, PathBuf), String> {
+    let layout = find_appended_layout(exe_path)?;
     let AppendedPayloadLayout {
         manifest_offset,
         manifest_len,
@@ -254,7 +354,8 @@ pub struct InstallOutcome {
 }
 
 fn existing_install_dir() -> Option<PathBuf> {
-    detect_existing_install(&legacy::detect_legacy_install())
+    legacy::detect_current_install_dir()
+        .or_else(|| detect_existing_install(&legacy::detect_legacy_install()))
 }
 
 /// Pure helper so tests can inject a legacy-install detection result without
@@ -269,20 +370,33 @@ pub fn detect_existing_install(detected: &LegacyInstall) -> Option<PathBuf> {
     }
 }
 
-/// Resolves the install directory: explicit option > existing install >
-/// default `%LOCALAPPDATA%\Programs\Heimdall`.
+/// Resolves the install directory: explicit option > existing install (current
+/// receipt key, then legacy Inno/NSIS) > default `%LOCALAPPDATA%\Programs\Heimdall`.
 pub fn resolve_install_dir(options: &Options) -> Result<PathBuf, (i32, String)> {
-    resolve_install_dir_with(options, &legacy::detect_legacy_install())
+    resolve_install_dir_with_current(
+        options,
+        legacy::detect_current_install_dir(),
+        &legacy::detect_legacy_install(),
+    )
 }
 
 pub fn resolve_install_dir_with(
     options: &Options,
     detected: &LegacyInstall,
 ) -> Result<PathBuf, (i32, String)> {
+    resolve_install_dir_with_current(options, None, detected)
+}
+
+pub fn resolve_install_dir_with_current(
+    options: &Options,
+    current: Option<PathBuf>,
+    detected: &LegacyInstall,
+) -> Result<PathBuf, (i32, String)> {
     let requested = options
         .install_dir
         .as_deref()
         .map(PathBuf::from)
+        .or_else(|| current.filter(|path| path.exists()))
         .or_else(|| detect_existing_install(detected))
         .unwrap_or_else(default_install_dir);
     workspace::validate_absolute_path(&requested, "install")?;
@@ -507,18 +621,30 @@ fn install_inner(
         return Err((exit_code::PAYLOAD_INVALID, problems.join("; ")));
     }
 
-    // Politely close any running Heimdall processes inside the install dir
-    // before probing locks and swapping binaries.
+    // Close any running Heimdall processes inside the install dir before
+    // probing locks and swapping binaries. Never proceed while target PIDs remain.
     let close_report =
         processes::request_close_and_wait(&plan.install_dir, Duration::from_secs(10));
     warnings.extend(close_report.warnings);
-
-    // The running app must be closed before its binary can be replaced.
-    if !transaction.wait_for_target_unlocked(MAIN_EXECUTABLE, Duration::from_secs(10)) {
+    if !close_report.remaining_pids.is_empty() {
         transaction.discard();
         return Err((
             exit_code::FILES_IN_USE,
-            "Heimdall is still running. Close it and try again.".to_owned(),
+            format_remaining_pids_message(&close_report.remaining_pids),
+        ));
+    }
+
+    // Probe the main executable, app.asar, and key DLL/PAK files before running
+    // the legacy uninstaller or backing up anything so sharing violations fail
+    // cleanly with FILES_IN_USE instead of mid-commit OS error 32.
+    let probe_targets = collect_lock_probe_targets(&manifest);
+    let probe_refs: Vec<&str> = probe_targets.iter().map(String::as_str).collect();
+    if let Err(locked) = transaction.wait_for_targets_unlocked(&probe_refs, Duration::from_secs(10))
+    {
+        transaction.discard();
+        return Err((
+            exit_code::FILES_IN_USE,
+            format_files_in_use_message(&locked),
         ));
     }
 
@@ -648,6 +774,15 @@ fn uninstall_impl(
         }),
     );
     let close_report = processes::request_close_and_wait(install_dir, Duration::from_secs(10));
+    if !close_report.remaining_pids.is_empty() {
+        let message = format_remaining_pids_message(&close_report.remaining_pids);
+        crate::log::event(
+            "error",
+            "uninstall.failed",
+            serde_json::json!({ "code": exit_code::FILES_IN_USE, "message": message }),
+        );
+        return Err((exit_code::FILES_IN_USE, message));
+    }
     let mut outcome = match uninstall_with(install_dir, delete_data, &pointer::default_data_dir()) {
         Ok(outcome) => outcome,
         Err((code, message)) => {
@@ -991,7 +1126,24 @@ mod tests {
                 }
             )
             .ok(),
-            Some(existing)
+            Some(existing.clone())
+        );
+        // An existing install path from the current installer's registry entry
+        // takes precedence over legacy Inno/NSIS detection.
+        let current_root = tempfile::tempdir().unwrap();
+        let current = current_root.path().join("CurrentHeimdall");
+        fs::create_dir_all(&current).unwrap();
+        let options = Options::default();
+        assert_eq!(
+            resolve_install_dir_with_current(
+                &options,
+                Some(current.clone()),
+                &LegacyInstall::Inno {
+                    install_dir: existing.display().to_string()
+                }
+            )
+            .ok(),
+            Some(current)
         );
     }
 
@@ -1049,5 +1201,112 @@ mod tests {
             ..Options::default()
         };
         assert!(resolve_data_dir(&options).is_err());
+    }
+
+    #[test]
+    fn read_manifest_reads_appended_version_without_staging() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source");
+        fs::create_dir_all(&source).unwrap();
+        fs::write(source.join(MAIN_EXECUTABLE), b"app").unwrap();
+        let payload_out = root.path().join("payload");
+        let (payload_path, manifest_path) =
+            payload::build_payload(&source, &payload_out, APP_ID, "0.29.1", "0.29.1").unwrap();
+
+        let setup_path = root.path().join("setup.exe");
+        append_payload_to_exe(b"PE-FAKE", &payload_path, &manifest_path, &setup_path).unwrap();
+
+        let manifest = PayloadSource::AppendedToSelf
+            .read_manifest(&setup_path)
+            .unwrap();
+        assert_eq!(manifest.version, "0.29.1");
+        let staging = root
+            .path()
+            .join(format!(".heimdall-payload-{}", std::process::id()));
+        assert!(
+            !staging.exists(),
+            "read_manifest must not create staging dir"
+        );
+
+        let dir_manifest = PayloadSource::Directory(payload_out)
+            .read_manifest(&setup_path)
+            .unwrap();
+        assert_eq!(dir_manifest.version, "0.29.1");
+    }
+
+    #[test]
+    fn lock_probe_targets_include_core_and_manifest_binaries() {
+        let manifest = Manifest {
+            app_id: APP_ID.into(),
+            version: "0.29.1".into(),
+            installer_version: "0.29.1".into(),
+            files: vec![
+                manifest::ManifestEntry {
+                    path: "locales\\zh-CN.pak".into(),
+                    size: 1,
+                    sha256: "abc".into(),
+                    executable: false,
+                },
+                manifest::ManifestEntry {
+                    path: "resources/app.asar".into(),
+                    size: 1,
+                    sha256: "def".into(),
+                    executable: false,
+                },
+                manifest::ManifestEntry {
+                    path: "custom.dll".into(),
+                    size: 1,
+                    sha256: "ghi".into(),
+                    executable: false,
+                },
+                manifest::ManifestEntry {
+                    path: "README.txt".into(),
+                    size: 1,
+                    sha256: "jkl".into(),
+                    executable: false,
+                },
+            ],
+        };
+        let targets = collect_lock_probe_targets(&manifest);
+        assert!(targets.contains(&"Heimdall.exe".to_owned()));
+        assert!(targets.contains(&"resources/app.asar".to_owned()));
+        assert!(targets.contains(&"locales/zh-CN.pak".to_owned()));
+        assert!(targets.contains(&"custom.dll".to_owned()));
+        assert!(!targets.contains(&"README.txt".to_owned()));
+        assert_eq!(
+            targets
+                .iter()
+                .filter(|t| *t == "resources/app.asar")
+                .count(),
+            1
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn install_returns_files_in_use_when_app_asar_is_locked() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let root = tempfile::tempdir().unwrap();
+        let install_dir = root.path().join("app");
+        let data_dir = root.path().join("data");
+        let default_dir = root.path().join("default-data");
+        fs::create_dir_all(install_dir.join("resources")).unwrap();
+        fs::write(install_dir.join(MAIN_EXECUTABLE), b"old exe").unwrap();
+        let asar_path = install_dir.join("resources").join("app.asar");
+        fs::write(&asar_path, b"old asar").unwrap();
+
+        let _lock = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&asar_path)
+            .unwrap();
+
+        let context = build_context(root.path());
+        let plan = plan_for(&install_dir, &data_dir, &default_dir);
+        let (code, message) = install(&plan, &context, true).unwrap_err();
+        assert_eq!(code, exit_code::FILES_IN_USE);
+        assert!(message.contains("resources/app.asar"), "got: {message}");
+        assert!(message.contains("Close it and try again"), "got: {message}");
     }
 }
