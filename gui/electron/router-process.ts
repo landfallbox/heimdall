@@ -391,7 +391,7 @@ export function createRouterController(deps: RouterControllerDeps): RouterContro
     let child: ChildProcess;
     try {
       child = spawn(paths.routerPath, [], {
-        cwd: paths.appDir,
+        cwd: paths.childProcessCwd,
         env: {
           ...process.env,
           ROUTER_CONFIG: paths.configPath,

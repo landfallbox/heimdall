@@ -15,6 +15,8 @@ export interface Paths {
   nativeHelperPath: string;
   pidPath: string;
   packageRoot: string;
+  /** Real on-disk directory safe to use as a child-process working directory. */
+  childProcessCwd: string;
 }
 
 function isDirectory(path: string): boolean {
@@ -137,6 +139,10 @@ export function getPaths(): Paths {
   const configPath = profile.configPath;
   const pidPath = join(dataDir, "router.pid");
   const packageRoot = app.isPackaged ? process.resourcesPath : dirname(appDir);
+  // In packaged mode `appDir` resolves inside the virtual `app.asar` archive, which
+  // Windows CreateProcess cannot use as a working directory (spawn ENOENT). Use a
+  // real on-disk directory for child processes; the router receives all paths via env.
+  const childProcessCwd = app.isPackaged ? process.resourcesPath : appDir;
   const routerPath = resolveRouterPath(packageRoot);
   const nativeHelperPath = resolveNativeHelperPath(packageRoot);
 
@@ -148,5 +154,6 @@ export function getPaths(): Paths {
     nativeHelperPath,
     pidPath,
     packageRoot,
+    childProcessCwd,
   };
 }
