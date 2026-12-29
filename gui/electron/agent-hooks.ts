@@ -25,6 +25,7 @@ export interface AgentHookEnv {
 export const HOOK_SCRIPT_WIN = "heimdall-inbox-hook.ps1";
 export const HOOK_SCRIPT_UNIX = "heimdall-inbox-hook.sh";
 export const COPILOT_HOOK_FILE = "heimdall-inbox.json";
+export const ANTIGRAVITY_HOOK_NAME = "heimdall-inbox";
 
 export function isIsolatedInboxMode(isPackaged: boolean, env: NodeJS.ProcessEnv = process.env): boolean {
   return !isPackaged
@@ -85,6 +86,7 @@ export function writeHookRelayScript(env: AgentHookEnv): string {
       ")",
       "$ErrorActionPreference = 'SilentlyContinue'",
       "try {",
+      "  [Console]::InputEncoding = [System.Text.Encoding]::UTF8",
       '  $raw = ""',
       '  if ($PayloadArg -and $PayloadArg.Trim().StartsWith("{")) {',
       "    $raw = $PayloadArg",
@@ -95,20 +97,25 @@ export function writeHookRelayScript(env: AgentHookEnv): string {
       '    $raw = "{}"',
       "  }",
       `  $configPath = '${escapedConfig}'`,
-      "  if (-not (Test-Path $configPath)) { exit 0 }",
-      "  $cfg = Get-Content -Path $configPath -Raw -Encoding UTF8 | ConvertFrom-Json",
-      "  $port = if ($cfg.router -and $cfg.router.port) { [int]$cfg.router.port } else { 4000 }",
-      "  $token = if ($cfg.router -and $cfg.router.apiKey) { [string]$cfg.router.apiKey } else { '' }",
-      "  if (-not $token) { exit 0 }",
-      '  $uri = "http://127.0.0.1:$port/v1/inbox/event"',
-      "  if ($Source) {",
-      '    $uri = "$uri`?source=$([Uri]::EscapeDataString($Source))"',
+      "  if (Test-Path $configPath) {",
+      "    $cfg = Get-Content -Path $configPath -Raw -Encoding UTF8 | ConvertFrom-Json",
+      "    $port = if ($cfg.router -and $cfg.router.port) { [int]$cfg.router.port } else { 4000 }",
+      "    $token = if ($cfg.router -and $cfg.router.apiKey) { [string]$cfg.router.apiKey } else { '' }",
+      "    if ($token) {",
+      '      $uri = "http://127.0.0.1:$port/v1/inbox/event"',
+      "      if ($Source) {",
+      '        $uri = "$uri`?source=$([Uri]::EscapeDataString($Source))"',
+      "      }",
+      "      $bytes = [System.Text.Encoding]::UTF8.GetBytes($raw)",
+      '      $headers = @{ "Authorization" = "Bearer $token"; "X-Heimdall-Token" = $token }',
+      '      Invoke-RestMethod -Uri $uri -Method Post -Body $bytes -ContentType "application/json; charset=utf-8" -Headers $headers -TimeoutSec 2 | Out-Null',
+      "    }",
       "  }",
-      "  $bytes = [System.Text.Encoding]::UTF8.GetBytes($raw)",
-      '  $headers = @{ "Authorization" = "Bearer $token"; "X-Heimdall-Token" = $token }',
-      '  Invoke-RestMethod -Uri $uri -Method Post -Body $bytes -ContentType "application/json; charset=utf-8" -Headers $headers -TimeoutSec 2 | Out-Null',
       "} catch {",
       "  # Never block the host coding agent.",
+      "}",
+      'if ($Source -eq "antigravity") {',
+      '  [Console]::Out.Write("{}")',
       "}",
       "exit 0",
       "",
@@ -123,11 +130,10 @@ export function writeHookRelayScript(env: AgentHookEnv): string {
     'SOURCE="${1:-}"',
     'PAYLOAD="${2:-}"',
     `CONFIG_PATH=${escapedConfig}`,
-    'if [ ! -f "$CONFIG_PATH" ]; then exit 0; fi',
-    'if [ -z "$PAYLOAD" ] && [ ! -t 0 ]; then PAYLOAD="$(cat)"; fi',
-    'if [ -z "$PAYLOAD" ]; then PAYLOAD="{}"; fi',
-    "command -v python3 >/dev/null 2>&1 || exit 0",
-    'HEIMDALL_CFG="$CONFIG_PATH" HEIMDALL_SRC="$SOURCE" HEIMDALL_PAYLOAD="$PAYLOAD" python3 - <<\'PY\' >/dev/null 2>&1 || true',
+    'if [ -f "$CONFIG_PATH" ] && command -v python3 >/dev/null 2>&1; then',
+    '  if [ -z "$PAYLOAD" ] && [ ! -t 0 ]; then PAYLOAD="$(cat)"; fi',
+    '  if [ -z "$PAYLOAD" ]; then PAYLOAD="{}"; fi',
+    '  HEIMDALL_CFG="$CONFIG_PATH" HEIMDALL_SRC="$SOURCE" HEIMDALL_PAYLOAD="$PAYLOAD" python3 - <<\'PY\' >/dev/null 2>&1 || true',
     "import json, os, urllib.parse, urllib.request",
     'cfg_path = os.environ.get("HEIMDALL_CFG", "")',
     'src = os.environ.get("HEIMDALL_SRC", "")',
@@ -151,6 +157,10 @@ export function writeHookRelayScript(env: AgentHookEnv): string {
     "except Exception:",
     "    pass",
     "PY",
+    "fi",
+    'if [ "$SOURCE" = "antigravity" ]; then',
+    "  printf '{}'",
+    "fi",
     "exit 0",
     "",
   ].join("\n");
@@ -191,11 +201,163 @@ function detectCodex(env: AgentHookEnv): boolean {
   return existsSync(join(env.homeDir, ".codex"));
 }
 
-function fileContainsScript(filePath: string): boolean {
+function isHeimdallHookCommand(cmd: string): boolean {
+  return cmd.includes(HOOK_SCRIPT_WIN) || cmd.includes(HOOK_SCRIPT_UNIX);
+}
+
+function normalizePathText(value: string, platform: NodeJS.Platform): string {
+  const unescaped = value.replace(/\\\\/g, "\\");
+  return platform === "win32" ? unescaped.toLowerCase() : unescaped;
+}
+
+function textReferencesCurrentScript(text: string, env: AgentHookEnv): boolean {
+  const expected = normalizePathText(hookScriptPath(env), env.platform);
+  return normalizePathText(text, env.platform).includes(expected);
+}
+
+function hookScriptMatchesConfig(env: AgentHookEnv): boolean {
+  const scriptPath = hookScriptPath(env);
+  if (!existsSync(scriptPath)) return false;
+  try {
+    const content = readFileSync(scriptPath, "utf8");
+    const expectedCfg = env.platform === "win32"
+      ? `'${escapePowerShellSingleQuoted(env.configPath)}'`
+      : escapeShellSingleQuoted(env.configPath);
+    return normalizePathText(content, env.platform).includes(
+      normalizePathText(expectedCfg, env.platform),
+    );
+  } catch {
+    return false;
+  }
+}
+
+function fileContainsAnyHeimdallScript(filePath: string): boolean {
   if (!existsSync(filePath)) return false;
   try {
+    return isHeimdallHookCommand(readFileSync(filePath, "utf8"));
+  } catch {
+    return false;
+  }
+}
+
+function parseJsonObjectSafe(filePath: string): Record<string, unknown> | null {
+  if (!existsSync(filePath)) return null;
+  try {
+    const raw = readFileSync(filePath, "utf8");
+    if (!raw.trim()) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    return parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+function stopEntriesOf(container: unknown): unknown[] {
+  if (!container || typeof container !== "object" || Array.isArray(container)) return [];
+  const stop = (container as Record<string, unknown>).Stop;
+  return Array.isArray(stop) ? stop : [];
+}
+
+function entryCommand(entry: unknown): string {
+  return typeof (entry as { command?: unknown })?.command === "string"
+    ? (entry as { command: string }).command
+    : "";
+}
+
+function isCopilotHookActive(filePath: string, env: AgentHookEnv): boolean {
+  if (!existsSync(filePath) || !hookScriptMatchesConfig(env)) return false;
+  try {
+    return textReferencesCurrentScript(readFileSync(filePath, "utf8"), env);
+  } catch {
+    return false;
+  }
+}
+
+function isAntigravityHookActive(filePath: string, env: AgentHookEnv): boolean {
+  if (!hookScriptMatchesConfig(env)) return false;
+  const root = parseJsonObjectSafe(filePath);
+  if (!root) return false;
+  const namedStop = stopEntriesOf(root[ANTIGRAVITY_HOOK_NAME]);
+  return namedStop.some((entry) => textReferencesCurrentScript(entryCommand(entry), env));
+}
+
+function isAntigravityHookStale(filePath: string, env: AgentHookEnv): boolean {
+  if (isAntigravityHookActive(filePath, env)) return false;
+  const root = parseJsonObjectSafe(filePath);
+  if (!root) return false;
+  const legacyStop = stopEntriesOf(root.hooks);
+  const namedStop = stopEntriesOf(root[ANTIGRAVITY_HOOK_NAME]);
+  return [...legacyStop, ...namedStop].some((entry) => isHeimdallHookCommand(entryCommand(entry)));
+}
+
+function parseTomlNotifyArray(line: string): string[] | null {
+  const trimmed = line.trim();
+  const match = trimmed.match(/^notify\s*=\s*(\[.*\])$/);
+  if (!match) return null;
+  try {
+    const parsed = JSON.parse(match[1]) as unknown;
+    if (Array.isArray(parsed) && parsed.every((item) => typeof item === "string")) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function buildCodexNotifyArgs(scriptPath: string, platform: NodeJS.Platform): string[] {
+  return platform === "win32"
+    ? ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath, "-Source", "codex", "-PayloadArg"]
+    : [scriptPath, "codex"];
+}
+
+function codexNotifyHeimdallCommand(line: string): string | null {
+  const arr = parseTomlNotifyArray(line);
+  if (!arr) {
+    return isHeimdallNotifyLine(line) ? line : null;
+  }
+  const prevIdx = arr.indexOf("--previous-notify");
+  if (prevIdx !== -1 && prevIdx + 1 < arr.length) {
+    const prevRaw = arr[prevIdx + 1];
+    return isHeimdallHookCommand(prevRaw) ? prevRaw : null;
+  }
+  const joined = arr.join(" ");
+  return isHeimdallHookCommand(joined) ? joined : null;
+}
+
+function isCodexHookActive(filePath: string, env: AgentHookEnv): boolean {
+  if (!existsSync(filePath) || !hookScriptMatchesConfig(env)) return false;
+  try {
     const content = readFileSync(filePath, "utf8");
-    return content.includes(HOOK_SCRIPT_WIN) || content.includes(HOOK_SCRIPT_UNIX);
+    const lines = content.split(/\r?\n/);
+    const firstSectionIndex = lines.findIndex((line) => line.trimStart().startsWith("["));
+    const searchLimit = firstSectionIndex === -1 ? lines.length : firstSectionIndex;
+    for (let i = 0; i < searchLimit; i += 1) {
+      const cmd = codexNotifyHeimdallCommand(lines[i]);
+      if (cmd !== null) {
+        return textReferencesCurrentScript(cmd, env);
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function isCodexHookStale(filePath: string, env: AgentHookEnv): boolean {
+  if (!existsSync(filePath) || isCodexHookActive(filePath, env)) return false;
+  try {
+    const content = readFileSync(filePath, "utf8");
+    const lines = content.split(/\r?\n/);
+    const firstSectionIndex = lines.findIndex((line) => line.trimStart().startsWith("["));
+    const searchLimit = firstSectionIndex === -1 ? lines.length : firstSectionIndex;
+    for (let i = 0; i < searchLimit; i += 1) {
+      if (codexNotifyHeimdallCommand(lines[i]) !== null) {
+        return true;
+      }
+    }
+    return false;
   } catch {
     return false;
   }
@@ -211,7 +373,7 @@ export function getAgentsStatus(env: AgentHookEnv): AgentHookInfo[] {
       id: "copilot",
       name: "VS Code / Copilot",
       detected: detectCopilot(env),
-      enabled: fileContainsScript(copilotPath),
+      enabled: isCopilotHookActive(copilotPath, env),
       configPath: copilotPath,
       detail: "Global user-level Stop Hook; no repo files modified.",
     },
@@ -219,7 +381,7 @@ export function getAgentsStatus(env: AgentHookEnv): AgentHookInfo[] {
       id: "antigravity",
       name: "Antigravity",
       detected: detectAntigravity(env),
-      enabled: fileContainsScript(agyPath),
+      enabled: isAntigravityHookActive(agyPath, env),
       configPath: agyPath,
       detail: "Global lifecycle Stop Hook; existing hooks preserved.",
     },
@@ -227,11 +389,31 @@ export function getAgentsStatus(env: AgentHookEnv): AgentHookInfo[] {
       id: "codex",
       name: "Codex CLI",
       detected: detectCodex(env),
-      enabled: fileContainsScript(codexPath),
+      enabled: isCodexHookActive(codexPath, env),
       configPath: codexPath,
       detail: "User-level notify callback; writes .heimdall.bak backup.",
     },
   ];
+}
+
+export function repairStaleAgentHooks(env: AgentHookEnv): AgentHookId[] {
+  const repaired: AgentHookId[] = [];
+  const copilotPath = copilotHookPath(env);
+  if (fileContainsAnyHeimdallScript(copilotPath) && !isCopilotHookActive(copilotPath, env)) {
+    installCopilotHook(env);
+    repaired.push("copilot");
+  }
+  const agyPath = antigravityHooksPath(env);
+  if (isAntigravityHookStale(agyPath, env)) {
+    installAntigravityHook(env);
+    repaired.push("antigravity");
+  }
+  const codexPath = codexConfigPath(env);
+  if (isCodexHookStale(codexPath, env)) {
+    installCodexHook(env);
+    repaired.push("codex");
+  }
+  return repaired;
 }
 
 function backupFile(filePath: string, content: string): void {
@@ -267,6 +449,7 @@ function installCopilotHook(env: AgentHookEnv): void {
     entry.windows = cmd;
   }
   const payload = {
+    version: 1,
     hooks: {
       Stop: [entry],
     },
@@ -278,6 +461,27 @@ function removeCopilotHook(env: AgentHookEnv): void {
   const filePath = copilotHookPath(env);
   if (existsSync(filePath)) {
     unlinkSync(filePath);
+  }
+}
+
+function stripHeimdallStopEntries(
+  root: Record<string, unknown>,
+  topKey: string,
+): void {
+  const group = root[topKey];
+  if (!group || typeof group !== "object" || Array.isArray(group)) return;
+  const obj = group as Record<string, unknown>;
+  if (!Array.isArray(obj.Stop)) return;
+  const remaining = obj.Stop.filter((entry) => !isHeimdallHookCommand(entryCommand(entry)));
+  if (remaining.length > 0) {
+    obj.Stop = remaining;
+  } else {
+    delete obj.Stop;
+  }
+  if (Object.keys(obj).length === 0) {
+    delete root[topKey];
+  } else {
+    root[topKey] = obj;
   }
 }
 
@@ -299,28 +503,25 @@ function installAntigravityHook(env: AgentHookEnv): void {
     }
   }
 
-  const hooksObj = root.hooks && typeof root.hooks === "object" && !Array.isArray(root.hooks)
-    ? (root.hooks as Record<string, unknown>)
-    : {};
-  const stopArr = Array.isArray(hooksObj.Stop) ? [...hooksObj.Stop] : [];
+  // Migrate away from legacy top-level "hooks.Stop" entries written by older Heimdall builds.
+  stripHeimdallStopEntries(root, "hooks");
 
-  const alreadyInstalled = stopArr.some((entry) => {
-    const cmd = typeof (entry as { command?: unknown })?.command === "string"
-      ? (entry as { command: string }).command
-      : "";
-    return cmd.includes(HOOK_SCRIPT_WIN) || cmd.includes(HOOK_SCRIPT_UNIX);
+  const existingNamed = root[ANTIGRAVITY_HOOK_NAME];
+  const hookObj = existingNamed && typeof existingNamed === "object" && !Array.isArray(existingNamed)
+    ? ({ ...(existingNamed as Record<string, unknown>) })
+    : {};
+  const stopArr = Array.isArray(hookObj.Stop)
+    ? hookObj.Stop.filter((entry) => !isHeimdallHookCommand(entryCommand(entry)))
+    : [];
+
+  stopArr.push({
+    type: "command",
+    command: buildCommandString(scriptPath, "antigravity", env.platform),
+    timeout: 5,
   });
 
-  if (!alreadyInstalled) {
-    stopArr.push({
-      type: "command",
-      command: buildCommandString(scriptPath, "antigravity", env.platform),
-      timeout: 5,
-    });
-  }
-
-  hooksObj.Stop = stopArr;
-  root.hooks = hooksObj;
+  hookObj.Stop = stopArr;
+  root[ANTIGRAVITY_HOOK_NAME] = hookObj;
   writeFileSync(filePath, `${JSON.stringify(root, null, 2)}\n`, "utf8");
 }
 
@@ -331,15 +532,8 @@ function removeAntigravityHook(env: AgentHookEnv): void {
   if (!raw.trim()) return;
   backupFile(filePath, raw);
   const root = JSON.parse(raw) as Record<string, unknown>;
-  const hooksObj = root?.hooks as Record<string, unknown> | undefined;
-  if (hooksObj && Array.isArray(hooksObj.Stop)) {
-    hooksObj.Stop = hooksObj.Stop.filter((entry) => {
-      const cmd = typeof (entry as { command?: unknown })?.command === "string"
-        ? (entry as { command: string }).command
-        : "";
-      return !cmd.includes(HOOK_SCRIPT_WIN) && !cmd.includes(HOOK_SCRIPT_UNIX);
-    });
-  }
+  stripHeimdallStopEntries(root, "hooks");
+  stripHeimdallStopEntries(root, ANTIGRAVITY_HOOK_NAME);
   writeFileSync(filePath, `${JSON.stringify(root, null, 2)}\n`, "utf8");
 }
 
@@ -361,9 +555,8 @@ function installCodexHook(env: AgentHookEnv): void {
     backupFile(filePath, existing);
   }
 
-  const notifyLine = env.platform === "win32"
-    ? `notify = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${scriptPath.replace(/\\/g, "\\\\")}", "-Source", "codex", "-PayloadArg"]`
-    : `notify = ["${scriptPath.replace(/\\/g, "\\\\")}", "codex"]`;
+  const notifyArgs = buildCodexNotifyArgs(scriptPath, env.platform);
+  const notifyLine = `notify = ${JSON.stringify(notifyArgs)}`;
 
   const lines = existing ? existing.split(/\r?\n/) : [];
   const firstSectionIndex = lines.findIndex((line) => line.trimStart().startsWith("["));
@@ -372,7 +565,16 @@ function installCodexHook(env: AgentHookEnv): void {
   let replaced = false;
   for (let i = 0; i < searchLimit; i += 1) {
     if (/^notify\s*=/.test(lines[i].trimStart())) {
-      lines[i] = notifyLine;
+      const arr = parseTomlNotifyArray(lines[i]);
+      const prevIdx = arr ? arr.indexOf("--previous-notify") : -1;
+      // Preserve third-party wrappers (e.g. Codex Desktop's codex-computer-use.exe) by updating only --previous-notify.
+      if (arr && prevIdx !== -1 && prevIdx + 1 < arr.length) {
+        const updated = [...arr];
+        updated[prevIdx + 1] = JSON.stringify(notifyArgs);
+        lines[i] = `notify = ${JSON.stringify(updated)}`;
+      } else {
+        lines[i] = notifyLine;
+      }
       replaced = true;
       break;
     }
@@ -389,8 +591,29 @@ function removeCodexHook(env: AgentHookEnv): void {
   if (!existsSync(filePath)) return;
   const raw = readFileSync(filePath, "utf8");
   backupFile(filePath, raw);
-  const filtered = raw.split(/\r?\n/).filter((line) => !isHeimdallNotifyLine(line));
-  const output = filtered.join("\n").replace(/^\n+|\n+$/g, "");
+  const lines = raw.split(/\r?\n/);
+  const firstSectionIndex = lines.findIndex((line) => line.trimStart().startsWith("["));
+  const searchLimit = firstSectionIndex === -1 ? lines.length : firstSectionIndex;
+  const outputLines: string[] = [];
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (i < searchLimit && /^notify\s*=/.test(line.trimStart())) {
+      const arr = parseTomlNotifyArray(line);
+      const prevIdx = arr ? arr.indexOf("--previous-notify") : -1;
+      if (arr && prevIdx !== -1 && prevIdx + 1 < arr.length && isHeimdallHookCommand(arr[prevIdx + 1])) {
+        const stripped = [...arr.slice(0, prevIdx), ...arr.slice(prevIdx + 2)];
+        outputLines.push(`notify = ${JSON.stringify(stripped)}`);
+        continue;
+      }
+      if (isHeimdallNotifyLine(line)) {
+        continue;
+      }
+    }
+    outputLines.push(line);
+  }
+
+  const output = outputLines.join("\n").replace(/^\n+|\n+$/g, "");
   writeFileSync(filePath, output ? `${output}\n` : "", "utf8");
 }
 

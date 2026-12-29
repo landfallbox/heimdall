@@ -17,6 +17,7 @@ import {
   defaultHookEnv,
   getAgentsStatus,
   isIsolatedInboxMode,
+  repairStaleAgentHooks,
   setAgentHookEnabled,
   type AgentHookId,
   type AgentHookInfo,
@@ -240,23 +241,32 @@ export function createInboxController(deps: InboxControllerDeps): InboxControlle
       await applyConfigState(config.inbox);
       await refreshFromStore();
 
-      // Auto-enable detected agent hooks once on first non-isolated launch.
-      if (!currentConfig.agentsAutoInitialized && !isIsolatedInboxMode(app.isPackaged)) {
+      // Auto-enable detected agent hooks once on first non-isolated launch;
+      // on subsequent launches, repair only stale/legacy Heimdall hook entries without re-enabling disabled ones.
+      if (!isIsolatedInboxMode(app.isPackaged)) {
         const env = hookEnv();
-        const agents = getAgentsStatus(env);
-        for (const agent of agents) {
-          if (agent.detected && !agent.enabled) {
-            try {
-              setAgentHookEnabled(agent.id, true, env);
-            } catch {
-              // Non-fatal: user can manually toggle later.
+        if (!currentConfig.agentsAutoInitialized) {
+          const agents = getAgentsStatus(env);
+          for (const agent of agents) {
+            if (agent.detected && !agent.enabled) {
+              try {
+                setAgentHookEnabled(agent.id, true, env);
+              } catch {
+                // Non-fatal: user can manually toggle later.
+              }
             }
           }
-        }
-        try {
-          currentConfig = await deps.saveInboxConfig({ agentsAutoInitialized: true });
-        } catch {
-          // Non-fatal.
+          try {
+            currentConfig = await deps.saveInboxConfig({ agentsAutoInitialized: true });
+          } catch {
+            // Non-fatal.
+          }
+        } else {
+          try {
+            repairStaleAgentHooks(env);
+          } catch {
+            // Non-fatal: user can manually toggle later.
+          }
         }
       }
       emitChanged();

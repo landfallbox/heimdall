@@ -16,12 +16,14 @@ import {
   writeInboxSessionsAtomic,
 } from "../gui/electron/inbox-store.ts";
 import {
+  ANTIGRAVITY_HOOK_NAME,
   antigravityHooksPath,
   codexConfigPath,
   copilotHookPath,
   getAgentsStatus,
   hookScriptPath,
   isIsolatedInboxMode,
+  repairStaleAgentHooks,
   setAgentHookEnabled,
   type AgentHookEnv,
 } from "../gui/electron/agent-hooks.ts";
@@ -168,12 +170,26 @@ for (const platform of ["win32", "darwin"] as const) {
 
     assert.ok(existsSync(hookScriptPath(env)), `relay script exists for ${platform}`);
     assert.ok(existsSync(copilotHookPath(env)), `copilot hook exists for ${platform}`);
+    const copilotJson = JSON.parse(readFileSync(copilotHookPath(env), "utf8")) as { version?: number };
+    assert.equal(copilotJson.version, 1, "copilot hook includes schema version 1");
     assert.ok(existsSync(`${agyPath}.heimdall.bak`), `agy backup exists for ${platform}`);
     assert.ok(existsSync(`${codexPath}.heimdall.bak`), `codex backup exists for ${platform}`);
 
-    const agyAfterInstall = JSON.parse(readFileSync(agyPath, "utf8")) as { hooks: { Stop: Array<{ command: string }> } };
-    assert.equal(agyAfterInstall.hooks.Stop.length, 2, "idempotent AGY hook must not duplicate");
-    assert.equal(agyAfterInstall.hooks.Stop[0].command, "existing-hook", "existing AGY hook preserved");
+    const agyAfterInstall = JSON.parse(readFileSync(agyPath, "utf8")) as {
+      hooks?: { Stop?: Array<{ command: string }> };
+      [ANTIGRAVITY_HOOK_NAME]?: { Stop?: Array<{ command: string }> };
+    };
+    assert.equal(agyAfterInstall.hooks?.Stop?.length, 1, "existing AGY hook preserved");
+    assert.equal(agyAfterInstall.hooks?.Stop?.[0]?.command, "existing-hook", "existing AGY hook preserved");
+    assert.equal(agyAfterInstall[ANTIGRAVITY_HOOK_NAME]?.Stop?.length, 1, "idempotent AGY hook must not duplicate");
+    assert.ok(
+      agyAfterInstall[ANTIGRAVITY_HOOK_NAME]?.Stop?.[0]?.command.includes(hookScriptPath(env)),
+      "AGY hook points to current scriptPath",
+    );
+
+    const scriptContent = readFileSync(hookScriptPath(env), "utf8");
+    assert.ok(scriptContent.includes("{}"), "relay script emits JSON stdout for antigravity");
+    assert.ok(scriptContent.includes("antigravity"), "relay script handles antigravity stdout contract");
 
     const codexAfterInstall = readFileSync(codexPath, "utf8");
     assert.match(codexAfterInstall, /^notify = \[/);
@@ -188,9 +204,13 @@ for (const platform of ["win32", "darwin"] as const) {
     setAgentHookEnabled("codex", false, env);
 
     assert.equal(existsSync(copilotHookPath(env)), false);
-    const agyAfterRemove = JSON.parse(readFileSync(agyPath, "utf8")) as { hooks: { Stop: Array<{ command: string }> } };
-    assert.equal(agyAfterRemove.hooks.Stop.length, 1);
-    assert.equal(agyAfterRemove.hooks.Stop[0].command, "existing-hook");
+    const agyAfterRemove = JSON.parse(readFileSync(agyPath, "utf8")) as {
+      hooks?: { Stop?: Array<{ command: string }> };
+      [ANTIGRAVITY_HOOK_NAME]?: { Stop?: Array<{ command: string }> };
+    };
+    assert.equal(agyAfterRemove.hooks?.Stop?.length, 1);
+    assert.equal(agyAfterRemove.hooks?.Stop?.[0]?.command, "existing-hook");
+    assert.equal(agyAfterRemove[ANTIGRAVITY_HOOK_NAME], undefined, "named Heimdall hook key removed cleanly");
 
     const codexAfterRemove = readFileSync(codexPath, "utf8");
     assert.equal(codexAfterRemove.includes("heimdall-inbox-hook"), false);
@@ -199,6 +219,71 @@ for (const platform of ["win32", "darwin"] as const) {
 
     const statusDisabled = getAgentsStatus(env);
     assert.equal(statusDisabled.every((a) => !a.enabled), true);
+
+    // Stale legacy dev hook migration: old script path + legacy root.hooks.Stop reports enabled=false
+    // and repairStaleAgentHooks migrates it to current path + named hook while leaving disabled agents off.
+    const staleScript = platform === "win32"
+      ? "C:\\Temp\\heimdall-dev\\old\\heimdall-inbox-hook.ps1"
+      : "/tmp/heimdall-dev/old/heimdall-inbox-hook.sh";
+    writeFileSync(
+      agyPath,
+      JSON.stringify({
+        hooks: {
+          Stop: [
+            { type: "command", command: "existing-hook" },
+            { type: "command", command: `run "${staleScript}" antigravity`, timeout: 5 },
+          ],
+        },
+      }, null, 2),
+      "utf8",
+    );
+    const prevPayload = JSON.stringify(["powershell.exe", "-NoProfile", "-File", staleScript, "-Source", "codex", "-PayloadArg"]);
+    const wrapperLine = `notify = ${JSON.stringify(["codex-computer-use.exe", "turn-ended", "--previous-notify", prevPayload])}\nmodel = "gpt-5"\n`;
+    writeFileSync(codexPath, wrapperLine, "utf8");
+
+    const staleStatus = getAgentsStatus(env);
+    assert.equal(staleStatus.find((a) => a.id === "antigravity")?.enabled, false);
+    assert.equal(staleStatus.find((a) => a.id === "copilot")?.enabled, false);
+    assert.equal(staleStatus.find((a) => a.id === "codex")?.enabled, false);
+
+    const repaired = repairStaleAgentHooks(env);
+    assert.deepStrictEqual(repaired, ["antigravity", "codex"]);
+    assert.equal(existsSync(copilotHookPath(env)), false, "disabled copilot hook must stay disabled");
+
+    const repairedCodexLine = readFileSync(codexPath, "utf8").split(/\r?\n/)[0];
+    assert.ok(repairedCodexLine.includes("codex-computer-use.exe"), "codex wrapper preserved on repair");
+    assert.ok(repairedCodexLine.includes("--previous-notify"), "--previous-notify preserved on repair");
+    const repairedCodexArr = JSON.parse(repairedCodexLine.replace(/^notify\s*=\s*/, "")) as string[];
+    const repairedPrev = JSON.parse(repairedCodexArr[repairedCodexArr.indexOf("--previous-notify") + 1]) as string[];
+    assert.ok(repairedPrev.includes(hookScriptPath(env)), "--previous-notify updated to current scriptPath");
+    assert.equal(getAgentsStatus(env).find((a) => a.id === "codex")?.enabled, true);
+
+    // Removing codex hook strips only --previous-notify and preserves codex-computer-use.exe.
+    setAgentHookEnabled("codex", false, env);
+    const removedCodexLine = readFileSync(codexPath, "utf8").split(/\r?\n/)[0];
+    assert.deepStrictEqual(
+      JSON.parse(removedCodexLine.replace(/^notify\s*=\s*/, "")),
+      ["codex-computer-use.exe", "turn-ended"],
+    );
+    assert.equal(getAgentsStatus(env).find((a) => a.id === "codex")?.enabled, false);
+
+    const migratedAgy = JSON.parse(readFileSync(agyPath, "utf8")) as {
+      hooks?: { Stop?: Array<{ command: string }> };
+      [ANTIGRAVITY_HOOK_NAME]?: { Stop?: Array<{ command: string }> };
+    };
+    assert.deepStrictEqual(migratedAgy.hooks?.Stop, [{ type: "command", command: "existing-hook" }]);
+    assert.ok(migratedAgy[ANTIGRAVITY_HOOK_NAME]?.Stop?.[0]?.command.includes(hookScriptPath(env)));
+    assert.equal(getAgentsStatus(env).find((a) => a.id === "antigravity")?.enabled, true);
+
+    // Mismatched configPath inside relay script reports enabled=false and self-heals.
+    const wrongCfgScript = readFileSync(hookScriptPath(env), "utf8").replace(
+      env.configPath.replace(/'/g, platform === "win32" ? "''" : "'\\''"),
+      "/nonexistent/other/config.json",
+    );
+    writeFileSync(hookScriptPath(env), wrongCfgScript, "utf8");
+    assert.equal(getAgentsStatus(env).find((a) => a.id === "antigravity")?.enabled, false);
+    assert.deepStrictEqual(repairStaleAgentHooks(env), ["antigravity"]);
+    assert.equal(getAgentsStatus(env).find((a) => a.id === "antigravity")?.enabled, true);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
