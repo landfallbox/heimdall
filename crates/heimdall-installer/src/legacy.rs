@@ -141,6 +141,9 @@ pub fn cleanup_nsis_artifacts() -> Result<(), String> {
             errors.push(format!("failed to remove {}", shortcut.display()));
         }
     }
+    if let Err(error) = crate::shortcuts::remove_legacy_start_menu_shortcut() {
+        errors.push(error);
+    }
     if errors.is_empty() {
         Ok(())
     } else {
@@ -231,6 +234,9 @@ pub fn cleanup_inno_artifacts() -> Result<(), String> {
         if shortcut.exists() && std::fs::remove_file(&shortcut).is_err() {
             errors.push(format!("failed to remove {}", shortcut.display()));
         }
+    }
+    if let Err(error) = crate::shortcuts::remove_legacy_start_menu_shortcut() {
+        errors.push(error);
     }
     if errors.is_empty() {
         Ok(())
