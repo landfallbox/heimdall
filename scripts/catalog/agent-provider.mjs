@@ -57,6 +57,7 @@ async function openAiCompatibleExtract({ baseUrl, apiKey, model, text, vendor })
           "For every field you report you MUST quote the exact verbatim substring of the page " +
           "that supports it in a top-level `quotes` object keyed by `models.<modelId>.<field>`. " +
           "Never invent values or omit quotes; if the page does not explicitly state a field, omit it. " +
+          "Do NOT guess or emit `false` defaults for capabilities not stated on the page (especially for ASR/TTS/embedding/audio-only models); omit unstated capability keys entirely. " +
           "Normalize display names to human-friendly brand form (e.g. claude-opus-5-5 -> 'Claude Opus 5.5'). " +
           "Always use full official API model IDs (e.g. keep the `claude-` prefix for Anthropic, never bare `opus-5-6`). " +
           "Example output: " +

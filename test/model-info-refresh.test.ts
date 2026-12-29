@@ -871,12 +871,15 @@ type ScrapedModels = Record<string, ScrapedModel>;
   assert.equal(green.isSafeForAutoMerge, true);
 
   // Green light: information-class warnings alone do not hold auto-publish
-  // (retired models absent from pages, noisy ids filtered, registry noise).
+  // (retired models absent from pages, noisy ids filtered, registry noise,
+  // and single-field agent claims already dropped by quote verification).
   const greenInformational = evaluateModelInfoRisk({
     warnings: [
       "anthropic: keeping retired models: claude-3-haiku",
       "openai: rejected invalid or noisy model id \"gpt-4o@2024\"",
       "litellm: skipped 120 entries without a provider separator",
+      "agent: mimo-v2-5-asr: missing quote for capabilities.vision; dropped",
+      "agent: glm-5-4: maxOutputTokens failed verification (quote not found in scraped text); dropped",
     ],
     fetchErrors: [],
     added: [],
@@ -884,6 +887,16 @@ type ScrapedModels = Record<string, ScrapedModel>;
   });
   assert.equal(greenInformational.riskLevel, "green");
   assert.equal(greenInformational.isSafeForAutoMerge, true);
+
+  // Agent-wide failures (extraction errors / timeouts) remain blocking.
+  const yellowAgentFailure = evaluateModelInfoRisk({
+    warnings: ["agent: extraction failed (HTTP 503); falling back to scraping"],
+    fetchErrors: [],
+    added: [],
+    modified: [],
+  });
+  assert.equal(yellowAgentFailure.riskLevel, "yellow");
+  assert.equal(yellowAgentFailure.isSafeForAutoMerge, false);
 
   // Yellow light: warnings present
   const yellowWarn = evaluateModelInfoRisk({
