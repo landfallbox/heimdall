@@ -299,7 +299,12 @@ fn locked_update_target_rolls_back_and_reports_files_in_use() {
     let failed = sandbox.installer(&install_args(&install_dir, &data_dir, &v2, "--update"));
     drop(locked_secondary);
 
-    assert_eq!(failed.status.code(), Some(exit_code::UPDATE_FAILED));
+    assert_eq!(failed.status.code(), Some(exit_code::FILES_IN_USE));
+    let stderr = String::from_utf8_lossy(&failed.stderr);
+    assert!(
+        stderr.contains("resources/app.asar"),
+        "expected stderr to name locked app.asar, got: {stderr}"
+    );
     assert_eq!(
         fs::read(install_dir.join("Heimdall.exe")).unwrap(),
         b"MZ-v1"

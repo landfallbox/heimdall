@@ -112,23 +112,47 @@ impl Transaction {
         let _ = fs::remove_dir_all(&self.backup_dir);
     }
 
-    /// Waits until no process holds the target binary (best effort probe:
-    /// rename of the main executable fails while the file is locked).
+    /// Waits until no process holds the target file (best effort probe:
+    /// rename fails while the file is locked or memory-mapped).
     pub fn wait_for_target_unlocked(&self, relative: &str, timeout: Duration) -> bool {
-        let target = self.install_dir.join(relative);
-        let probe = target.with_extension(format!("{}.lock-probe", std::process::id()));
+        self.wait_for_targets_unlocked(&[relative], timeout).is_ok()
+    }
+
+    /// Waits until none of the given relative paths inside `install_dir` are
+    /// locked by another process. Returns the relative paths still locked when
+    /// `timeout` expires.
+    pub fn wait_for_targets_unlocked(
+        &self,
+        relatives: &[&str],
+        timeout: Duration,
+    ) -> Result<(), Vec<String>> {
         let deadline = std::time::Instant::now() + timeout;
-        while std::time::Instant::now() < deadline {
-            if !target.exists() {
-                return true;
+        let pid = std::process::id();
+        loop {
+            let mut locked = Vec::new();
+            for &relative in relatives {
+                let target = self.install_dir.join(relative);
+                if !target.exists() {
+                    continue;
+                }
+                let Some(file_name) = target.file_name().and_then(|n| n.to_str()) else {
+                    continue;
+                };
+                let probe = target.with_file_name(format!("{file_name}.{pid}.lock-probe"));
+                if fs::rename(&target, &probe).is_ok() {
+                    let _ = fs::rename(&probe, &target);
+                } else {
+                    locked.push(relative.to_owned());
+                }
             }
-            if fs::rename(&target, &probe).is_ok() {
-                let _ = fs::rename(&probe, &target);
-                return true;
+            if locked.is_empty() {
+                return Ok(());
+            }
+            if std::time::Instant::now() >= deadline {
+                return Err(locked);
             }
             std::thread::sleep(Duration::from_millis(100));
         }
-        false
     }
 }
 
@@ -182,6 +206,43 @@ mod tests {
         let staging = tx.staging().to_path_buf();
         drop(tx);
         assert!(!staging.exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn wait_for_targets_unlocked_detects_locked_app_asar() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let install_dir = dir.path().join("app");
+        fs::create_dir_all(install_dir.join("resources")).unwrap();
+        fs::write(install_dir.join("Heimdall.exe"), b"exe").unwrap();
+        let asar_path = install_dir.join("resources").join("app.asar");
+        fs::write(&asar_path, b"asar").unwrap();
+
+        let tx = Transaction::begin(&install_dir).unwrap();
+        // Hold an exclusive handle on app.asar while Heimdall.exe remains unlocked.
+        let lock = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&asar_path)
+            .unwrap();
+        let err = tx
+            .wait_for_targets_unlocked(
+                &["Heimdall.exe", "resources/app.asar"],
+                Duration::from_millis(150),
+            )
+            .unwrap_err();
+        assert_eq!(err, vec!["resources/app.asar".to_owned()]);
+
+        drop(lock);
+        assert!(
+            tx.wait_for_targets_unlocked(
+                &["Heimdall.exe", "resources/app.asar"],
+                Duration::from_millis(500),
+            )
+            .is_ok()
+        );
     }
 
     fn dir_contains(dir: &Path, needle: &str) -> bool {

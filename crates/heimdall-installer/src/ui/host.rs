@@ -162,6 +162,11 @@ pub fn run(plan: InstallPlan, payload: PayloadSource) -> i32 {
     let worker_outcome = outcome.clone();
     let worker_payload = payload;
     let worker_plan = plan.clone();
+    let exe_path = std::env::current_exe().unwrap_or_default();
+    let app_version = worker_payload
+        .read_manifest(&exe_path)
+        .map(|manifest| manifest.version)
+        .unwrap_or_default();
     std::thread::spawn(move || {
         let mut host = WorkerHost {
             commands: command_rx,
@@ -171,7 +176,7 @@ pub fn run(plan: InstallPlan, payload: PayloadSource) -> i32 {
             &mut host,
             worker_plan,
             worker_payload,
-            env!("CARGO_PKG_VERSION"),
+            &app_version,
             run_installer,
         );
         *worker_outcome.lock().expect("outcome lock") = Some(result);
