@@ -286,9 +286,8 @@ pub fn extract_summary_from_transcript(path: &str) -> Option<String> {
                 .to_lowercase();
             // Antigravity transcript.jsonl records assistant turns as type="PLANNER_RESPONSE" (source="MODEL")
             // without a "role" field, while tool output rows use type="GENERIC" (also source="MODEL").
-            let is_assistant_reply = role.contains("assistant")
-                || role.contains("model")
-                || role == "planner_response";
+            let is_assistant_reply =
+                role.contains("assistant") || role.contains("model") || role == "planner_response";
             if is_assistant_reply {
                 for key in ["content", "text", "message"] {
                     if let Some(s) = v.get(key).and_then(Value::as_str) {
