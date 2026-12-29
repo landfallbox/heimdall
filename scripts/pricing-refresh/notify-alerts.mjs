@@ -95,7 +95,7 @@ async function main() {
   const runUrl = runId ? `https://github.com/${repo}/actions/runs/${runId}` : null;
 
   const INFORMATIONAL =
-    /: keeping retired models:|rejected invalid or noisy model id|skipped \d+ entries|aggregate sources proposed/i;
+    /: keeping retired models:|rejected invalid or noisy model id|skipped \d+ entries|aggregate sources proposed|^agent:\s+[^:]+:\s+(?:missing quote for\b.*|.+failed verification\b.*);\s*dropped$/i;
   const fetchErrors = data.fetchErrors ?? [];
   const severeWarnings = (data.warnings ?? []).filter((w) => /skipped vendor entirely/i.test(w));
   const sanityWarnings = (data.warnings ?? []).filter((w) => /rejected price sanity violation/i.test(w));
