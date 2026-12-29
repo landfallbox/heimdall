@@ -284,7 +284,12 @@ pub fn extract_summary_from_transcript(path: &str) -> Option<String> {
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_lowercase();
-            if role.contains("assistant") || role.contains("model") {
+            // Antigravity transcript.jsonl records assistant turns as type="PLANNER_RESPONSE" (source="MODEL")
+            // without a "role" field, while tool output rows use type="GENERIC" (also source="MODEL").
+            let is_assistant_reply = role.contains("assistant")
+                || role.contains("model")
+                || role == "planner_response";
+            if is_assistant_reply {
                 for key in ["content", "text", "message"] {
                     if let Some(s) = v.get(key).and_then(Value::as_str) {
                         let t = s.trim();
@@ -639,6 +644,27 @@ mod tests {
         );
         assert_eq!(copilot.source, "copilot");
         assert_eq!(copilot.session_id, "vs-1");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn extracts_antigravity_planner_response_and_skips_generic_tool_output() {
+        let dir = temp_dir("agy-transcript");
+        let transcript = dir.join("transcript.jsonl");
+        let content = [
+            r#"{"step_index":1,"source":"USER_EXPLICIT","type":"USER_INPUT","content":"fix bug"}"#,
+            r#"{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","content":"Fixed the Antigravity hook path","thinking":"..."}"#,
+            r#"{"step_index":3,"source":"MODEL","type":"GENERIC","content":"command exited with code 0"}"#,
+            r#"{"step_index":4,"source":"MODEL","type":"PLANNER_RESPONSE","tool_calls":[{"name":"run_command"}]}"#,
+        ]
+        .join("\n");
+        fs::write(&transcript, content).unwrap();
+
+        assert_eq!(
+            extract_summary_from_transcript(transcript.to_str().unwrap()).as_deref(),
+            Some("Fixed the Antigravity hook path")
+        );
 
         let _ = fs::remove_dir_all(&dir);
     }
