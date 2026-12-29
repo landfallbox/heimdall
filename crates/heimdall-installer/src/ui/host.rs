@@ -20,6 +20,13 @@ use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::window::WindowBuilder;
 use wry::WebViewBuilder;
 
+#[derive(Debug, Clone, Copy)]
+enum WindowAction {
+    Drag,
+    Minimize,
+    FlushEvents,
+}
+
 const WIZARD_HTML: &str = include_str!("wizard.html");
 const WINDOW_TITLE: &str = "Heimdall Setup";
 
@@ -92,6 +99,7 @@ pub fn pick_folder(current: &str, title: &str) -> Option<String> {
 struct WorkerHost {
     commands: Receiver<WizardCommand>,
     events: Sender<WizardEvent>,
+    proxy: tao::event_loop::EventLoopProxy<WindowAction>,
 }
 
 impl crate::ui::wizard::WizardHost for WorkerHost {
@@ -101,6 +109,7 @@ impl crate::ui::wizard::WizardHost for WorkerHost {
 
     fn emit(&mut self, event: WizardEvent) {
         let _ = self.events.send(event);
+        let _ = self.proxy.send_event(WindowAction::FlushEvents);
     }
 
     fn pick_folder(&mut self, current: &str, title: &str) -> Option<String> {
@@ -122,20 +131,30 @@ pub fn run(plan: InstallPlan, payload: PayloadSource) -> i32 {
         return exit_code::WEBVIEW2_MISSING;
     }
 
-    let event_loop = EventLoopBuilder::new().build();
-    let window = match WindowBuilder::new()
+    let event_loop = EventLoopBuilder::<WindowAction>::with_user_event().build();
+    let ipc_proxy = event_loop.create_proxy();
+    let worker_proxy = event_loop.create_proxy();
+
+    let builder = WindowBuilder::new()
         .with_title(WINDOW_TITLE)
         .with_inner_size(LogicalSize::new(560.0, 520.0))
-        .with_min_inner_size(LogicalSize::new(520.0, 480.0))
-        .with_resizable(true)
-        .build(&event_loop)
-    {
+        .with_decorations(false)
+        .with_resizable(false);
+    #[cfg(windows)]
+    let builder = {
+        use tao::platform::windows::WindowBuilderExtWindows;
+        builder.with_undecorated_shadow(true)
+    };
+    let window = match builder.build(&event_loop) {
         Ok(window) => window,
         Err(error) => {
             eprintln!("error: cannot create the installer window: {error}");
             return exit_code::INSTALL_FAILED;
         }
     };
+    #[cfg(windows)]
+    apply_windows_rounded_corners(&window);
+    center_window(&window);
 
     let (command_tx, command_rx) = mpsc::channel::<WizardCommand>();
     let (event_tx, event_rx) = mpsc::channel::<WizardEvent>();
@@ -144,7 +163,21 @@ pub fn run(plan: InstallPlan, payload: PayloadSource) -> i32 {
     let webview = match WebViewBuilder::new()
         .with_html(WIZARD_HTML)
         .with_ipc_handler(move |request| {
-            if let Ok(command) = WizardCommand::parse(request.body()) {
+            let body = request.body();
+            if let Ok(value) = serde_json::from_str::<serde_json::Value>(body) {
+                match value.get("command").and_then(serde_json::Value::as_str) {
+                    Some("drag") => {
+                        let _ = ipc_proxy.send_event(WindowAction::Drag);
+                        return;
+                    }
+                    Some("minimize") => {
+                        let _ = ipc_proxy.send_event(WindowAction::Minimize);
+                        return;
+                    }
+                    _ => {}
+                }
+            }
+            if let Ok(command) = WizardCommand::parse(body) {
                 let _ = command_tx.send(command);
             }
         })
@@ -171,6 +204,7 @@ pub fn run(plan: InstallPlan, payload: PayloadSource) -> i32 {
         let mut host = WorkerHost {
             commands: command_rx,
             events: event_tx,
+            proxy: worker_proxy,
         };
         let result = run_wizard_with_host(
             &mut host,
@@ -187,12 +221,21 @@ pub fn run(plan: InstallPlan, payload: PayloadSource) -> i32 {
     let outcome_for_loop = outcome.clone();
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::WaitUntil(std::time::Instant::now() + tick);
-        if let Event::WindowEvent {
-            event: WindowEvent::CloseRequested,
-            ..
-        } = event
-        {
-            *control_flow = ControlFlow::Exit;
+        match event {
+            Event::UserEvent(WindowAction::Drag) => {
+                let _ = window.drag_window();
+            }
+            Event::UserEvent(WindowAction::Minimize) => {
+                window.set_minimized(true);
+            }
+            Event::UserEvent(WindowAction::FlushEvents) => {}
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => {
+                *control_flow = ControlFlow::Exit;
+            }
+            _ => {}
         }
         // Forward engine events to the page.
         while let Ok(event) = event_rx.try_recv() {
@@ -215,6 +258,48 @@ pub fn run(plan: InstallPlan, payload: PayloadSource) -> i32 {
             std::process::exit(code);
         }
     });
+}
+
+fn center_window(window: &tao::window::Window) {
+    let Some(monitor) = window
+        .current_monitor()
+        .or_else(|| window.primary_monitor())
+    else {
+        return;
+    };
+    let screen = monitor.size();
+    let origin = monitor.position();
+    let size = window.outer_size();
+    let x = origin.x + (screen.width as i32 - size.width as i32) / 2;
+    let y = origin.y + (screen.height as i32 - size.height as i32) / 2;
+    window.set_outer_position(tao::dpi::PhysicalPosition::new(x, y));
+}
+
+#[cfg(windows)]
+fn apply_windows_rounded_corners(window: &tao::window::Window) {
+    use tao::platform::windows::WindowExtWindows;
+    const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+    const DWMWCP_ROUND: u32 = 2;
+    #[link(name = "dwmapi")]
+    unsafe extern "system" {
+        fn DwmSetWindowAttribute(
+            hwnd: isize,
+            attribute: u32,
+            value: *const std::ffi::c_void,
+            value_size: u32,
+        ) -> i32;
+    }
+    let hwnd = window.hwnd();
+    let preference = DWMWCP_ROUND;
+    unsafe {
+        // Best-effort: ignored on Windows 10 where rounded corners are unsupported.
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            (&preference as *const u32).cast(),
+            std::mem::size_of::<u32>() as u32,
+        );
+    }
 }
 
 /// Installs synchronously from the worker thread. Detects an existing receipt

@@ -63,15 +63,55 @@
     user-select: none;
     -webkit-user-select: none;
     font-size: 14px;
+    border: 1px solid var(--border);
   }
 
   .topbar {
     display: flex;
     align-items: center;
-    justify-content: flex-start;
-    padding: 12px 16px 0;
-    height: 38px;
+    justify-content: space-between;
+    padding: 0 0 0 12px;
+    height: 40px;
     flex-shrink: 0;
+  }
+  .drag-region {
+    flex: 1;
+    height: 100%;
+    min-width: 16px;
+  }
+  .win-controls {
+    display: flex;
+    align-items: stretch;
+    height: 100%;
+    flex-shrink: 0;
+  }
+  .win-btn {
+    width: 46px;
+    height: 100%;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    cursor: pointer;
+    transition: background .12s, color .12s;
+  }
+  .win-btn:hover:not(:disabled) {
+    background: var(--ghost-hover);
+    color: var(--text);
+  }
+  .win-btn.is-close:hover:not(:disabled) {
+    background: #e81123;
+    color: #ffffff;
+  }
+  .win-btn:active:not(:disabled) {
+    opacity: .85;
+  }
+  .win-btn:disabled {
+    opacity: .32;
+    cursor: default;
   }
   .lang-switch {
     display: inline-flex;
@@ -346,11 +386,24 @@
 </style>
 </head>
 <body>
-  <div class="topbar">
+  <div class="topbar" id="topbar">
     <div class="lang-switch" aria-label="Language">
       <button type="button" data-lang="zh" class="active">中</button>
       <span class="lang-sep">/</span>
       <button type="button" data-lang="en">EN</button>
+    </div>
+    <div class="drag-region" aria-hidden="true"></div>
+    <div class="win-controls">
+      <button type="button" class="win-btn" id="win-min" aria-label="最小化" title="最小化">
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round">
+          <path d="M1 5h8"/>
+        </svg>
+      </button>
+      <button type="button" class="win-btn is-close" id="win-close" aria-label="关闭" title="关闭">
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round">
+          <path d="M1.2 1.2l7.6 7.6M8.8 1.2L1.2 8.8"/>
+        </svg>
+      </button>
     </div>
   </div>
 
@@ -516,6 +569,7 @@
       retry: "重试",
       finish: "完成",
       close: "关闭",
+      minimize: "最小化",
     },
     en: {
       installDir: "Install to",
@@ -535,6 +589,7 @@
       retry: "Retry",
       finish: "Done",
       close: "Close",
+      minimize: "Minimize",
     },
   };
 
@@ -566,6 +621,7 @@
     $("view-ready").classList.toggle("hidden", next !== "ready");
     $("view-progress").classList.toggle("hidden", next !== "progress");
     $("view-done").classList.toggle("hidden", next !== "done");
+    $("win-close").disabled = next === "progress";
   }
 
   function setNote(el, text, isError) {
@@ -599,6 +655,10 @@
     $("version-text").textContent = state.version ? `v${state.version}` : "";
     $("btn-install").textContent = state.existingInstall ? t("upgradeNow") : t("installNow");
     $("progress-heading").textContent = state.existingInstall ? t("upgrading") : t("installing");
+    $("win-min").setAttribute("aria-label", t("minimize"));
+    $("win-min").setAttribute("title", t("minimize"));
+    $("win-close").setAttribute("aria-label", t("close"));
+    $("win-close").setAttribute("title", t("close"));
     if (!$("progress-phase").dataset.custom) {
       $("progress-phase").textContent = t("preparing");
     }
@@ -656,6 +716,18 @@
     send({ command: "close" });
   });
   $("btn-close-done").addEventListener("click", () => send({ command: "close" }));
+
+  $("topbar").addEventListener("mousedown", (event) => {
+    if (event.button !== 0) return;
+    if (event.target.closest("button")) return;
+    event.preventDefault();
+    send({ command: "drag" });
+  });
+  $("win-min").addEventListener("click", () => send({ command: "minimize" }));
+  $("win-close").addEventListener("click", () => {
+    if (current === "progress") return;
+    send({ command: doneMode === "ok" && current === "done" ? "close" : "cancel" });
+  });
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && current !== "progress") {
