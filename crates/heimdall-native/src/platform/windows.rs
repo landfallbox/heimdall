@@ -311,6 +311,32 @@ fn matches_filters(
     !tokens.is_empty() || !process_names.is_empty()
 }
 
+fn find_best_window<'a>(
+    windows: &'a [WindowInfo],
+    tokens: &[String],
+    require_all: bool,
+    process_names: &[String],
+) -> Option<&'a WindowInfo> {
+    // Prefer visible titled main windows over hidden utility/IME windows (e.g. "DDE Server Window").
+    windows
+        .iter()
+        .find(|window| {
+            window.visible
+                && !window.title.is_empty()
+                && matches_filters(window, tokens, require_all, process_names)
+        })
+        .or_else(|| {
+            windows.iter().find(|window| {
+                window.visible && matches_filters(window, tokens, require_all, process_names)
+            })
+        })
+        .or_else(|| {
+            windows
+                .iter()
+                .find(|window| matches_filters(window, tokens, require_all, process_names))
+        })
+}
+
 pub fn dispatch_platform(
     _state: &State,
     method: &str,
@@ -359,9 +385,7 @@ pub fn dispatch_platform(
                         message: "window.focus requires hwnd or match filters.".into(),
                     });
                 }
-                found = windows
-                    .iter()
-                    .find(|window| matches_filters(window, &tokens, require_all, &process_names))
+                found = find_best_window(&windows, &tokens, require_all, &process_names)
                     .map(|window| window.hwnd);
             }
             let Some(hwnd) = found else {
@@ -384,5 +408,33 @@ pub fn dispatch_platform(
             code: "method_not_found".into(),
             message: format!("Unknown method: {other}"),
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_window(hwnd: usize, title: &str, process_name: &str, visible: bool) -> WindowInfo {
+        WindowInfo {
+            hwnd: hwnd as HWND,
+            pid: hwnd as u32,
+            title: title.to_owned(),
+            process_name: process_name.to_owned(),
+            visible,
+            minimized: false,
+        }
+    }
+
+    #[test]
+    fn find_best_window_prefers_visible_titled_window_over_hidden_utility_windows() {
+        let windows = vec![
+            sample_window(1, "DDE Server Window", "antigravity.exe", false),
+            sample_window(2, "", "antigravity.exe", true),
+            sample_window(3, "Active Conversation", "antigravity.exe", true),
+        ];
+        let process_names = vec!["antigravity.exe".to_owned()];
+        let picked = find_best_window(&windows, &[], false, &process_names).unwrap();
+        assert_eq!(picked.pid, 3);
     }
 }

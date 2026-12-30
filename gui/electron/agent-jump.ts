@@ -12,9 +12,11 @@ function toVsCodeFileUri(cwd: string): string {
   return `vscode://file/${normalized}`;
 }
 
+const ANTIGRAVITY_PROCESS_NAMES = ["antigravity.exe", "antigravity"];
+
 async function tryFocusWindow(
   nativeHelper: NativeHelperClient | null,
-  params: { tokens: string[]; match: "any" | "all" },
+  params: { tokens?: string[]; match?: "any" | "all"; processNames?: string[] },
 ): Promise<boolean> {
   if (!nativeHelper) {
     return false;
@@ -49,18 +51,26 @@ export async function jumpToInboxSession(
   }
 
   if (item.source === "antigravity") {
+    // Antigravity 2.0 desktop window titles show the active conversation title rather than
+    // "Antigravity" or the workspace directory name. Focus by process name first so we don't
+    // fall back to `antigravity://`, which opens a new conversation/window.
     if (hasProject) {
-      const focusedExact = await tryFocusWindow(deps.nativeHelper, {
-        tokens: ["antigravity", project],
+      const focusedProject = await tryFocusWindow(deps.nativeHelper, {
+        processNames: ANTIGRAVITY_PROCESS_NAMES,
+        tokens: [project],
         match: "all",
       });
-      if (focusedExact) return;
+      if (focusedProject) return;
     }
-    const focusedAny = await tryFocusWindow(deps.nativeHelper, {
+    const focusedProcess = await tryFocusWindow(deps.nativeHelper, {
+      processNames: ANTIGRAVITY_PROCESS_NAMES,
+    });
+    if (focusedProcess) return;
+    const focusedByTitle = await tryFocusWindow(deps.nativeHelper, {
       tokens: ["antigravity"],
       match: "any",
     });
-    if (focusedAny) return;
+    if (focusedByTitle) return;
     await deps.openExternal("antigravity://");
     return;
   }
