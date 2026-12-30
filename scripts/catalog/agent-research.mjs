@@ -120,15 +120,19 @@ function stripModelsPrefix(id) {
  * }} deps
  * @returns {Promise<Record<string, object>>} canonical id -> verified fields.
  */
-// Retries transient endpoint failures (e.g. Gemini HTTP 503) once.
-async function withRetry(fn, { attempts = 2, onRetry } = {}) {
+// Retries transient endpoint failures (e.g. Gemini HTTP 503) with backoff.
+async function withRetry(fn, { attempts = 3, baseDelayMs = 1500, onRetry } = {}) {
   let lastError;
   for (let i = 0; i < attempts; i++) {
     try {
       return await fn();
     } catch (error) {
       lastError = error;
-      if (i < attempts - 1 && onRetry) onRetry(error.message);
+      if (i < attempts - 1) {
+        if (onRetry) onRetry(error.message, i + 1, attempts - 1);
+        const delay = baseDelayMs * (i + 1);
+        if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+      }
     }
   }
   throw lastError;
@@ -146,7 +150,7 @@ async function withTimeout(promise, ms, message) {
   });
 }
 
-export async function extractWithAgent({ text, vendor, agent, warn, timeoutMs = 120000 }) {
+export async function extractWithAgent({ text, vendor, agent, warn, timeoutMs = 120000, retryDelayMs = 1500 }) {
   if (!agent) {
     warn("agent: no provider configured; skipping agent extraction");
     return {};
@@ -156,7 +160,11 @@ export async function extractWithAgent({ text, vendor, agent, warn, timeoutMs = 
     raw = await withTimeout(
       withRetry(
         () => agent.extractModelInfo({ text, vendor }),
-        { attempts: 2, onRetry: (message) => warn(`agent: ${message}; retrying once`) },
+        {
+          attempts: 3,
+          baseDelayMs: retryDelayMs,
+          onRetry: (message, attempt, maxRetries) => warn(`agent: ${message}; retrying (${attempt}/${maxRetries})`),
+        },
       ),
       timeoutMs,
       `agent extraction timed out after ${Math.round(timeoutMs / 1000)}s`,
