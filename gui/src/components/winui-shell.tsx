@@ -104,7 +104,7 @@ export function SchemeBTopChrome({
       {/* 单层 50px 原生 Mica 标题控制栏：Windows 右侧留 148px/zoom 系统按钮 / macOS 左侧留 78px/zoom 交通灯 */}
       <div className="titlebar-strip relative flex items-center justify-between gap-2 pl-4 pr-2 text-xs min-[760px]:pl-5 min-[760px]:pr-3 min-[1020px]:pl-7 min-[1020px]:pr-4">
         <div className="flex min-w-0 items-center gap-2">
-          <img src={appIcon} alt="" draggable={false} className="size-4.5 shrink-0 rounded-[5px]" />
+          <img src={appIcon} alt="" draggable={false} className="size-4.5 shrink-0 rounded-xs" />
           <span className="hidden truncate text-[13px] font-semibold tracking-tight text-foreground min-[680px]:inline">{appName}</span>
           <div className="hidden min-[800px]:flex">
             <VersionUpdateBadge
@@ -522,7 +522,7 @@ function StatusDetailPopover({ detail }: { detail: string }) {
               {copied ? <Check size={12} className="text-success" /> : <Copy size={12} />}
             </Button>
           </div>
-          <p className="rounded-[8px] border border-destructive/30 bg-destructive-soft px-2.5 py-2 font-mono text-[11.5px] leading-relaxed break-all text-destructive">
+          <p className="r-child border border-destructive/30 bg-destructive-soft px-2.5 py-2 font-mono text-[11.5px] leading-relaxed break-all text-destructive">
             {detail}
           </p>
         </div>

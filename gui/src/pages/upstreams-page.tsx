@@ -301,14 +301,14 @@ export function UpstreamsPage({
           animate={isDesktop ? { width: col1TargetWidth } : undefined}
           transition={COLUMN_WIDTH_TRANSITION}
           className={cn(
-            "flex min-h-0 flex-col overflow-hidden rounded-[14px] border transition-[border-color,background-color,box-shadow] duration-[420ms] ease-[cubic-bezier(0.16,1,0.3,1)]",
+            "flex min-h-0 flex-col overflow-hidden border transition-[border-color,background-color,box-shadow] duration-[420ms] ease-[cubic-bezier(0.16,1,0.3,1)]",
             isDesktop ? "h-full shrink-0" : "w-full",
             hasVendorPanel
               ? cn(
-                  "border-border bg-card shadow-card",
+                  "r-contain [--nest-gap:8px] corner-continuous border-border bg-card shadow-card",
                   !isDesktop && (hasModelPanel ? "max-h-[210px]" : "max-h-[250px]"),
                 )
-              : "border-transparent bg-transparent shadow-none",
+              : "rounded-xl border-transparent bg-transparent shadow-none",
           )}
         >
           {/* 恒定 52px 单行顶栏：无论 1 栏 / 2 栏 / 3 栏永不折行、永不上下跳动 */}
@@ -547,7 +547,7 @@ export function UpstreamsPage({
             {vendors.length === 0 && !isEditorNew ? (
               <section
                 aria-label="Empty providers"
-                className="flex flex-1 flex-col items-center justify-center gap-4 rounded-[14px] border border-dashed border-border bg-card/60 px-6 py-12 text-center"
+                className="flex flex-1 flex-col items-center justify-center gap-4 r-contain corner-continuous border border-dashed border-border bg-card/60 px-6 py-12 text-center"
               >
                 <div className="flex size-11 items-center justify-center rounded-full bg-accent text-accent-ink">
                   <Server size={19} />
@@ -568,7 +568,7 @@ export function UpstreamsPage({
                 </div>
               </section>
             ) : visibleVendors.length === 0 && !isEditorNew ? (
-              <div className="flex flex-col items-center gap-2 rounded-[14px] border border-border bg-card py-10 text-center">
+              <div className="flex flex-col items-center gap-2 r-contain corner-continuous border border-border bg-card py-10 text-center">
                 <p className="text-xs text-muted-foreground">No matching providers.</p>
                 <Button
                   type="button"
@@ -613,7 +613,7 @@ export function UpstreamsPage({
             )}
 
             {isEditorNew && editorDraft && hasVendorPanel && (
-              <div className="mt-2 flex items-center justify-between gap-2 rounded-[12px] border border-dashed border-primary bg-accent/20 px-3 py-2">
+              <div className="mt-2 flex items-center justify-between gap-2 r-child border border-dashed border-primary bg-accent/20 px-3 py-2">
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="rounded-full bg-accent px-1.5 py-px font-mono text-[10px] font-semibold text-accent-ink">
@@ -665,7 +665,7 @@ export function UpstreamsPage({
                     ? { minWidth: unlockCol2Grow ? 340 : col2CurrentInnerPx }
                     : undefined
                 }
-                className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-[14px] border border-border bg-card shadow-card"
+                className="flex h-full min-h-0 w-full flex-col overflow-hidden r-contain [--nest-gap:16px] corner-continuous border border-border bg-card shadow-card"
               >
                 <VendorEditorPage
                   vendor={editorDraft}
@@ -725,7 +725,7 @@ export function UpstreamsPage({
                 exit={isDesktop ? { x: 24 } : undefined}
                 transition={COLUMN_WIDTH_TRANSITION}
                 style={isDesktop && hasMeasuredTrack ? { minWidth: stage3Col3InnerPx } : undefined}
-                className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-[14px] border border-border bg-card shadow-card md:min-w-[320px]"
+                className="flex h-full min-h-0 w-full flex-col overflow-hidden r-contain [--nest-gap:16px] corner-continuous border border-border bg-card shadow-card md:min-w-[320px]"
               >
                 <SelectedModelDetailPane
                   model={activeModel}
@@ -813,7 +813,8 @@ function SortableUpstreamItem({
         }
       }}
       className={cn(
-        "group flex cursor-pointer items-center justify-between gap-2 rounded-[13px] border px-3 py-2.5 transition-[background-color,border-color,opacity,box-shadow] duration-[320ms] ease-[cubic-bezier(0.16,1,0.3,1)] outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        "group flex cursor-pointer items-center justify-between gap-2 border px-3 py-2.5 transition-[background-color,border-color,opacity,box-shadow] duration-[320ms] ease-[cubic-bezier(0.16,1,0.3,1)] outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        compact ? "r-child" : "r-contain corner-continuous",
         selected
           ? "border-primary bg-accent/25 ring-1 ring-primary/20"
           : compact
@@ -829,7 +830,7 @@ function SortableUpstreamItem({
           ref={setActivatorNodeRef}
           type="button"
           className={cn(
-            "flex size-4 shrink-0 items-center justify-center rounded text-muted-foreground/45 transition-colors",
+            "flex size-4 shrink-0 items-center justify-center rounded-xs text-muted-foreground/45 transition-colors",
             reorderDisabled ? "cursor-default opacity-30" : "cursor-grab touch-none hover:text-foreground",
           )}
           title={reorderDisabled ? "Reordering disabled while filtering" : "Drag to reorder failover priority"}

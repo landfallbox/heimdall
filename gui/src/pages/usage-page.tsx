@@ -60,7 +60,7 @@ export function UsagePage({ usage, query, onQueryChange, onRefreshUsage, busy }:
   if (!usage) {
     return (
       <div className="mx-auto w-full max-w-[1440px] px-7 py-5">
-        <div className="flex min-h-[260px] items-center justify-center gap-2.5 rounded-xl border border-border bg-card text-sm text-muted-foreground shadow-card">
+        <div className="flex min-h-[260px] items-center justify-center gap-2.5 r-contain corner-continuous border border-border bg-card text-sm text-muted-foreground shadow-card">
           <Loader2 className={busy === "usage" ? "animate-spin" : ""} size={16} />
           <span>{busy === "usage" ? "Loading usage…" : "No usage data loaded."}</span>
         </div>
@@ -351,7 +351,7 @@ function KpiCard({
   badge?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3.5 shadow-card lg:row-span-3 lg:grid lg:grid-rows-subgrid lg:gap-y-2">
+    <div className="flex flex-col justify-between gap-2 r-contain [--nest-gap:16px] corner-continuous border border-border bg-card px-4 py-3.5 shadow-card lg:row-span-3 lg:grid lg:grid-rows-subgrid lg:gap-y-2">
       <div className="flex min-h-[20px] items-center justify-between gap-2">
         <span className="text-[10.5px] font-bold tracking-wider text-muted-foreground uppercase">{title}</span>
         {badge}
@@ -527,7 +527,7 @@ function BreakdownTableCard({
                   >
                     <td className="px-5 py-2.5">
                       <span className="flex min-w-0 items-center gap-2">
-                        <i className="size-2 shrink-0 rounded-[2px]" style={{ background: chartColor }} />
+                        <i className="size-2 shrink-0 rounded-full" style={{ background: chartColor }} />
                         <span className={cn("truncate font-medium text-foreground", mode === "models" && "font-mono text-[12px]")}>
                           {group.name}
                         </span>

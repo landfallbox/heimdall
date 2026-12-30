@@ -1856,7 +1856,7 @@ export default function App() {
             <DialogTitle>Enable thinking mode</DialogTitle>
             <DialogDescription>
               This only works for models served by a vLLM endpoint that supports the{" "}
-              <code className="rounded-sm bg-muted px-1 font-mono">chat_template_kwargs.enable_thinking</code> parameter.
+              <code className="rounded-xs bg-muted px-1 font-mono">chat_template_kwargs.enable_thinking</code> parameter.
             </DialogDescription>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
@@ -1942,11 +1942,11 @@ export default function App() {
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-2 text-xs">
-            <div className="rounded-md border border-border bg-muted/35 px-3 py-2">
+            <div className="r-child border border-border bg-muted/35 px-3 py-2">
               <span className="block text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">Current</span>
               <span className="mt-0.5 block break-all font-mono text-foreground">{dataDirState?.dataDir || ""}</span>
             </div>
-            <div className="rounded-md border border-border bg-muted/35 px-3 py-2">
+            <div className="r-child border border-border bg-muted/35 px-3 py-2">
               <span className="block text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">Default</span>
               <span className="mt-0.5 block break-all font-mono text-muted-foreground">{dataDirState?.defaultDataDir || ""}</span>
             </div>
@@ -1981,7 +1981,7 @@ export default function App() {
               destination, then restart from there.
             </DialogDescription>
           </DialogHeader>
-          <p className="break-all rounded-md border border-border bg-muted/40 px-3 py-2 font-mono text-[12px]">
+          <p className="break-all r-child border border-border bg-muted/40 px-3 py-2 font-mono text-[12px]">
             {modal?.type === "changeDataDir" ? modal.target : ""}
           </p>
           <DialogFooter>

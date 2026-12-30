@@ -22,7 +22,7 @@ export function Field({ label, children, wide = false, message, tone, className,
           {message}
         </small>
       ) : hint ? (
-        <small className="text-[11px] leading-snug text-muted-foreground [&_code]:rounded-sm [&_code]:bg-muted [&_code]:px-1 [&_code]:font-mono">
+        <small className="text-[11px] leading-snug text-muted-foreground [&_code]:rounded-xs [&_code]:bg-muted [&_code]:px-1 [&_code]:font-mono">
           {hint}
         </small>
       ) : null}

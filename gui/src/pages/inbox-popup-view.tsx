@@ -176,7 +176,7 @@ export function InboxPopupView() {
         const fullH = computeTargetCardHeight(itemCountRef.current);
         const curW = Math.max(PILL_MIN, PILL_MIN + (CARD_WIDTH - PILL_MIN) * Math.max(0, wp));
         const curH = Math.max(PILL_MIN, PILL_MIN + (fullH - PILL_MIN) * Math.max(0, hp));
-        const radius = 14 + (1 - Math.min(1, Math.max(0, hp))) * 14;
+        const radius = 16 + (1 - Math.min(1, Math.max(0, hp))) * 12;
         const opacity = Math.min(1, Math.max(0, op * 1.45));
         const dirY = alignYRef.current === "top" ? -4 : 4;
 
@@ -251,11 +251,11 @@ export function InboxPopupView() {
                   onClick={() => handleJump(item.id)}
                   title={item.summary || item.cwd || ""}
                   style={{ opacity: 0, willChange: "transform, opacity" }}
-                  className="group flex h-[38px] shrink-0 cursor-pointer items-center gap-2.5 overflow-hidden rounded-[9px] px-2.5 transition-colors duration-150 hover:bg-primary/[0.08] active:scale-[0.985] dark:hover:bg-primary/[0.14]"
+                  className="group flex h-[38px] shrink-0 cursor-pointer items-center gap-2.5 overflow-hidden rounded-lg px-2.5 transition-colors duration-150 hover:bg-primary/[0.08] active:scale-[0.985] dark:hover:bg-primary/[0.14]"
                 >
                   <span
                     className={cn(
-                      "inline-flex shrink-0 items-center gap-1.5 rounded-[6px] px-1.5 py-0.5 text-[10.5px] font-semibold leading-tight",
+                      "inline-flex shrink-0 items-center gap-1.5 rounded-sm px-1.5 py-0.5 text-[10.5px] font-semibold leading-tight",
                       meta.badge,
                     )}
                   >
@@ -269,7 +269,7 @@ export function InboxPopupView() {
                     type="button"
                     aria-label="移除"
                     onClick={(event) => handleRemove(event, item.id)}
-                    className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-muted-foreground opacity-0 transition-all duration-150 group-hover:opacity-100 hover:bg-destructive/12 hover:text-destructive"
+                    className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground opacity-0 transition-all duration-150 group-hover:opacity-100 hover:bg-destructive/12 hover:text-destructive"
                   >
                     <X size={11.5} />
                   </button>

@@ -32,7 +32,7 @@ export function VendorPresetDialog({
               key={preset.id}
               type="button"
               onClick={() => onSelectPreset(preset)}
-              className="group flex cursor-pointer flex-col gap-1 rounded-[12px] border border-border bg-surface-recessed/50 p-3.5 text-left transition-colors hover:border-primary/40 hover:bg-surface-elevated"
+              className="group flex cursor-pointer flex-col gap-1 r-child border border-border bg-surface-recessed/50 p-3.5 text-left transition-colors hover:border-primary/40 hover:bg-surface-elevated"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[13px] font-semibold text-foreground group-hover:text-accent-ink">{preset.label}</span>

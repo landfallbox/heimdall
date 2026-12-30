@@ -591,12 +591,12 @@ export function VendorEditorPage({
             </div>
 
             {models.length === 0 ? (
-              <div className="flex flex-col items-center justify-center gap-1.5 rounded-[12px] border border-dashed border-border bg-surface-recessed/40 py-10 text-center">
+              <div className="flex flex-col items-center justify-center gap-1.5 r-child border border-dashed border-border bg-surface-recessed/40 py-10 text-center">
                 <Layers size={18} className="text-muted-foreground/60" />
                 <p className="text-xs font-medium text-foreground/80">No models yet</p>
               </div>
             ) : filteredModels.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border py-8 text-center text-xs text-muted-foreground">
+              <div className="r-child border border-dashed border-border py-8 text-center text-xs text-muted-foreground">
                 No configured models match "{modelQuery}".
               </div>
             ) : (
@@ -737,7 +737,7 @@ function ModelListRow({
         }
       }}
       className={cn(
-        "group flex cursor-pointer items-center justify-between gap-2.5 rounded-[12px] border px-3.5 py-2.5 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        "group flex cursor-pointer items-center justify-between gap-2.5 r-child border px-3.5 py-2.5 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
         selected
           ? "border-primary bg-accent/25 ring-1 ring-primary/20"
           : "border-border bg-card hover:border-foreground/20 hover:bg-surface-elevated/60",
@@ -1126,7 +1126,7 @@ export function SelectedModelDetailPane({
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-3 rounded-[11px] border border-border/70 bg-card/75 px-3.5 py-2.5">
+          <div className="flex items-center justify-between gap-3 r-child border border-border/70 bg-card/75 px-3.5 py-2.5">
             <div className="min-w-0">
               <div className="text-xs font-medium text-foreground">vLLM Thinking field mapping</div>
               <div className="text-[11px] text-muted-foreground">
@@ -1307,7 +1307,7 @@ function SpecialPricingPopover({
             </div>
             <span
               className={cn(
-                "rounded border px-1.5 py-0.5 text-[10px] font-medium",
+                "rounded-xs border px-1.5 py-0.5 text-[10px] font-medium",
                 isPeakNow
                   ? "border-warning/30 bg-warning-soft text-warning"
                   : "border-success/30 bg-success-soft text-success",
@@ -1323,7 +1323,7 @@ function SpecialPricingPopover({
                 type="button"
                 onClick={() => onSelectTier("off-peak")}
                 className={cn(
-                  "w-full cursor-pointer rounded-lg border p-2 text-left transition-all",
+                  "w-full cursor-pointer r-child border p-2 text-left transition-all",
                   activeTierKey === "off-peak"
                     ? "border-success/40 bg-success-soft text-foreground"
                     : "border-border/60 bg-surface-recessed text-muted-foreground hover:bg-muted/60",
@@ -1350,7 +1350,7 @@ function SpecialPricingPopover({
                 type="button"
                 onClick={() => onSelectTier("peak")}
                 className={cn(
-                  "w-full cursor-pointer rounded-lg border p-2 text-left transition-all",
+                  "w-full cursor-pointer r-child border p-2 text-left transition-all",
                   activeTierKey === "peak"
                     ? "border-warning/40 bg-warning-soft text-foreground"
                     : "border-border/60 bg-surface-recessed text-muted-foreground hover:bg-muted/60",
@@ -1402,7 +1402,7 @@ function SpecialPricingPopover({
               <Layers size={13} className="text-primary" />
               <span>Tiered Pricing Rules</span>
             </div>
-            <span className="rounded border border-primary/25 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+            <span className="rounded-xs border border-primary/25 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
               {pricingView.tiers.length} Tiers
             </span>
           </div>
@@ -1417,7 +1417,7 @@ function SpecialPricingPopover({
                   type="button"
                   onClick={() => onSelectTier(String(idx))}
                   className={cn(
-                    "w-full cursor-pointer rounded-lg border p-2 text-left transition-all",
+                    "w-full cursor-pointer r-child border p-2 text-left transition-all",
                     isCurrentActive
                       ? "border-primary/35 bg-primary/10 text-foreground"
                       : "border-border/60 bg-surface-recessed text-muted-foreground hover:bg-muted/60",
@@ -1730,7 +1730,7 @@ export function AddVendorModelsDialog({
             />
           </div>
         )}
-        <div className="max-h-72 overflow-y-auto rounded-lg border border-border/80">
+        <div className="max-h-72 overflow-y-auto r-child border border-border/80">
           <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-border/70 bg-surface-recessed px-3 py-2">
             <Checkbox
               checked={headerChecked}
