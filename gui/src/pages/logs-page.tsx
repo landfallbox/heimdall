@@ -209,7 +209,7 @@ export function LogsPage({
   return (
     <div className="mx-auto flex h-full min-h-0 w-full max-w-[1440px] flex-col gap-4 px-7 py-5">
       {/* 单行集成筛选与控制工具栏 */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 rounded-[14px] border border-border bg-card p-2 shadow-card">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 r-contain [--nest-gap:8px] corner-continuous border border-border bg-card p-2 shadow-card">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
           <div className="flex items-center gap-0.5 rounded-full border border-border/80 bg-surface-recessed p-1">
             {LOG_LEVELS.map((level) => {
@@ -298,7 +298,7 @@ export function LogsPage({
               <button
                 type="button"
                 onClick={() => setKeywordInput("")}
-                className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-muted-foreground hover:text-foreground"
+                className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded-full p-0.5 text-muted-foreground hover:text-foreground"
                 title="Clear search"
               >
                 <X size={12} />
@@ -341,7 +341,7 @@ export function LogsPage({
 
       {/* 左右分栏：高密度日志流 + 右侧滑出 Payload 检视抽屉 */}
       {rows.length === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/50 py-16 text-center text-sm text-muted-foreground">
+        <div className="flex flex-1 flex-col items-center justify-center r-contain corner-continuous border border-dashed border-border bg-card/50 py-16 text-center text-sm text-muted-foreground">
           <div className="mb-2.5 flex size-10 items-center justify-center rounded-full bg-surface-recessed text-muted-foreground">
             {busy === "logs" ? <Loader2 className="animate-spin" size={18} /> : <Terminal size={18} />}
           </div>
@@ -365,7 +365,7 @@ export function LogsPage({
       ) : (
         <div className="flex min-h-0 flex-1 gap-4">
           {/* 左侧日志流列表 */}
-          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[14px] border border-border bg-card shadow-card">
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden r-contain corner-continuous border border-border bg-card shadow-card">
             <div className="flex min-h-0 flex-1 flex-col overflow-x-auto">
               <div className="flex min-h-0 min-w-[680px] flex-1 flex-col">
                 <div
@@ -504,7 +504,7 @@ export function LogsPage({
           {selectedRow && (
             <aside
               aria-label="Log entry inspector"
-              className="flex w-[310px] shrink-0 flex-col overflow-hidden rounded-[14px] border border-border bg-card shadow-card xl:w-[356px]"
+              className="flex w-[310px] shrink-0 flex-col overflow-hidden r-contain [--nest-gap:14px] corner-continuous border border-border bg-card shadow-card xl:w-[356px]"
             >
               <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-surface-recessed px-3.5 py-2.5">
                 <div className="flex min-w-0 items-center gap-2">
@@ -564,7 +564,7 @@ export function LogsPage({
                 </div>
 
                 {selectedRow.requestId && (
-                  <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface-recessed px-2.5 py-1.5 text-xs">
+                  <div className="flex items-center justify-between gap-2 r-child border border-border bg-surface-recessed px-2.5 py-1.5 text-xs">
                     <div className="min-w-0">
                       <span className="block text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">Request ID</span>
                       <code className="block truncate font-mono text-[11px] text-foreground select-all">{selectedRow.requestId}</code>
@@ -584,7 +584,7 @@ export function LogsPage({
                 {selectedRow.message && (
                   <div
                     className={cn(
-                      "rounded-lg border p-2.5 font-mono text-[11.5px] leading-relaxed break-words whitespace-pre-wrap",
+                      "r-child border p-2.5 font-mono text-[11.5px] leading-relaxed break-words whitespace-pre-wrap",
                       selectedRow.level === "error"
                         ? "border-destructive/30 bg-destructive-soft text-destructive"
                         : selectedRow.level === "warn"
@@ -604,7 +604,7 @@ export function LogsPage({
                       <span>Copy JSON</span>
                     </Button>
                   </div>
-                  <pre className="flex-1 overflow-auto rounded-lg border border-border bg-surface-recessed p-3 font-mono text-[11px] leading-relaxed text-foreground/90 whitespace-pre-wrap break-words">
+                  <pre className="flex-1 overflow-auto r-child border border-border bg-surface-recessed p-3 font-mono text-[11px] leading-relaxed text-foreground/90 whitespace-pre-wrap break-words">
                     {formattedJson(selectedRow.raw)}
                   </pre>
                 </div>
@@ -619,7 +619,7 @@ export function LogsPage({
 
 function MetaCell({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
   return (
-    <div className="min-w-0 rounded-[10px] border border-border/70 bg-surface-recessed px-3 py-2">
+    <div className="min-w-0 r-child border border-border/70 bg-surface-recessed px-3 py-2">
       <span className="block text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">{label}</span>
       <span className={cn("mt-0.5 block truncate text-[11.5px] text-foreground", mono && "font-mono")} title={value}>
         {value}

@@ -4,8 +4,6 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --radius: 0.5rem;
-
   /* ============ WinUI 3 / Fluent 2 浅色设计系统 ============
      Mica 云母浅灰底层 + 柔和微抬升 Layer + 纯白 SettingCard + Windows Cobalt 强调蓝 */
   --background: #f3f3f3;
@@ -166,11 +164,12 @@
   --shadow-float: var(--shadow-float);
   --shadow-pill: var(--shadow-pill);
 
+  --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
-  --radius-lg: 12px;
+  --radius-lg: 10px;
   --radius-xl: 14px;
-  --radius-2xl: 18px;
+  --radius-2xl: 16px;
 
   --animate-status-pulse: status-pulse 2.2s ease-in-out infinite;
 
@@ -251,6 +250,19 @@
   }
 }
 
+@utility r-contain {
+  border-radius: var(--r-contain, var(--radius-xl));
+  --r-child: max(0px, calc(var(--r-contain, var(--radius-xl)) - var(--nest-gap, 12px)));
+}
+
+@utility r-child {
+  border-radius: var(--r-child, var(--radius-md));
+}
+
+@utility corner-continuous {
+  corner-shape: superellipse(var(--corner-k, 1.25));
+}
+
 .popover-panel {
   transform-origin: var(--radix-popover-content-transform-origin);
   animation: popover-in 0.14s cubic-bezier(0.16, 1, 0.3, 1);
@@ -285,7 +297,8 @@
   padding: 10px 10px 10px 14px;
   background: var(--popover);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-2xl);
+  corner-shape: superellipse(var(--corner-k, 1.25));
   box-shadow: var(--shadow-float);
   color: var(--popover-foreground);
   font-size: 13px;
@@ -399,7 +412,7 @@
   bottom: calc(100% + 8px);
   right: 0;
   padding: 6px 10px;
-  border-radius: 6px;
+  border-radius: var(--radius-lg);
   background: var(--popover);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-float);

@@ -146,9 +146,9 @@ export function AppSettingsPage({
   return (
     <div className="mx-auto flex w-full max-w-[780px] flex-col gap-3 px-8 py-6">
       {/* 外观与主题 —— Windows 11 Settings 单列宽裕卡片节奏 */}
-      <section className="flex flex-col gap-4 rounded-[14px] border border-border bg-card p-5 shadow-card">
+      <section className="flex flex-col gap-4 r-contain [--nest-gap:20px] corner-continuous border border-border bg-card p-5 shadow-card">
         <div className="flex items-center gap-3">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-accent text-accent-ink">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-accent text-accent-ink">
             <Settings2 size={15.5} />
           </span>
           <h2 className="text-[14px] font-semibold text-foreground">Appearance</h2>
@@ -167,7 +167,7 @@ export function AppSettingsPage({
                 disabled={saving}
                 onClick={() => void onSetAppSetting("theme", choice.value)}
                 className={cn(
-                  "flex cursor-pointer flex-col gap-2 rounded-[10px] border p-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-55",
+                  "flex cursor-pointer flex-col gap-2 rounded-md border p-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-55",
                   active
                     ? "border-primary bg-accent/55"
                     : "border-border bg-surface-recessed/55 hover:border-foreground/20 hover:bg-surface-recessed",
@@ -207,7 +207,7 @@ export function AppSettingsPage({
       </section>
 
       {/* 窗口行为 —— 标准 WinUI SettingsRow 分组 */}
-      <section className="flex flex-col divide-y divide-border/70 rounded-[14px] border border-border bg-card px-5 shadow-card">
+      <section className="flex flex-col divide-y divide-border/70 r-contain [--nest-gap:20px] corner-continuous border border-border bg-card px-5 shadow-card">
         <div className="py-4">
           <Field label="Close window">
             <SegmentedControl
@@ -230,10 +230,10 @@ export function AppSettingsPage({
       </section>
 
       {/* 版本与更新 */}
-      <section className="flex flex-col gap-3 rounded-[14px] border border-border bg-card px-5 py-4 shadow-card">
+      <section className="flex flex-col gap-3 r-contain [--nest-gap:20px] corner-continuous border border-border bg-card px-5 py-4 shadow-card">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-accent text-accent-ink">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-accent text-accent-ink">
               <Rocket size={15.5} />
             </span>
             <div>
@@ -325,10 +325,10 @@ export function AppSettingsPage({
       </section>
 
       {/* 数据目录 —— 方案 C：单行右置自适应短路径药丸（超长时前部省略，尾部尽量完整显示） */}
-      <section className="flex flex-col gap-2 rounded-[14px] border border-border bg-card px-5 py-3.5 shadow-card">
+      <section className="flex flex-col gap-2 r-contain [--nest-gap:20px] corner-continuous border border-border bg-card px-5 py-3.5 shadow-card">
         <div className="flex flex-nowrap items-center justify-between gap-3">
           <div className="flex shrink-0 items-center gap-3">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-accent text-accent-ink">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-accent text-accent-ink">
               <FolderOpen size={15.5} />
             </span>
             <span className="whitespace-nowrap text-[13.5px] font-medium text-foreground">Data directory</span>
@@ -345,7 +345,7 @@ export function AppSettingsPage({
               onClick={onOpenDataDir}
               disabled={!dataDirState?.dataDir}
               aria-label="Open data directory"
-              className="h-[26px] shrink-0 rounded-[7px] px-2.5"
+              className="h-[26px] shrink-0 px-2.5"
             >
               <ExternalLink size={11.5} />
               <span>Open</span>
@@ -358,7 +358,7 @@ export function AppSettingsPage({
                 onClick={onChangeDataDir}
                 disabled={busy !== ""}
                 title={dataDirState?.isCustom ? "Change folder or restore default" : "Move data folder"}
-                className="h-[26px] shrink-0 rounded-[7px] px-2.5"
+                className="h-[26px] shrink-0 px-2.5"
               >
                 <span>{busy === "pickDataDir" ? "Choosing…" : busy === "changeDataDir" ? "Moving…" : "Change…"}</span>
               </Button>
@@ -378,14 +378,14 @@ export function AppSettingsPage({
 function ThemePreview({ mode }: { mode: ThemeMode }) {
   if (mode === "system") {
     return (
-      <div className="grid h-10 w-full grid-cols-2 overflow-hidden rounded-[6px] border border-border">
+      <div className="grid h-10 w-full grid-cols-2 overflow-hidden rounded-xs border border-border">
         <div className="flex flex-col gap-1 bg-[#f3f3f3] p-1.5">
           <div className="h-1.5 w-5 rounded-full bg-[#005fb8]/80" />
-          <div className="h-2.5 w-full rounded-[2px] bg-white" />
+          <div className="h-2.5 w-full rounded-none bg-white" />
         </div>
         <div className="flex flex-col gap-1 bg-[#202020] p-1.5">
           <div className="h-1.5 w-5 rounded-full bg-[#60cdff]/85" />
-          <div className="h-2.5 w-full rounded-[2px] bg-[#2e2e2e]" />
+          <div className="h-2.5 w-full rounded-none bg-[#2e2e2e]" />
         </div>
       </div>
     );
@@ -394,16 +394,16 @@ function ThemePreview({ mode }: { mode: ThemeMode }) {
   return (
     <div
       className={cn(
-        "flex h-10 w-full gap-1.5 overflow-hidden rounded-[6px] border border-border p-1.5",
+        "flex h-10 w-full gap-1.5 overflow-hidden rounded-xs border border-border p-1.5",
         dark ? "bg-[#202020]" : "bg-[#f3f3f3]",
       )}
     >
-      <div className={cn("flex w-3.5 shrink-0 flex-col gap-1 rounded-[2px] p-0.5", dark ? "bg-[#202020]" : "bg-[#f3f3f3]")}>
+      <div className={cn("flex w-3.5 shrink-0 flex-col gap-1 rounded-none p-0.5", dark ? "bg-[#202020]" : "bg-[#f3f3f3]")}>
         <div className={cn("h-2.5 w-0.5 rounded-full", dark ? "bg-[#60cdff]" : "bg-[#005fb8]")} />
       </div>
-      <div className={cn("flex flex-1 flex-col gap-1 rounded-[3px] p-1", dark ? "bg-[#272727]" : "bg-[#f9f9f9]")}>
+      <div className={cn("flex flex-1 flex-col gap-1 rounded-none p-1", dark ? "bg-[#272727]" : "bg-[#f9f9f9]")}>
         <div className={cn("h-1.5 w-8 rounded-full", dark ? "bg-[#60cdff]/85" : "bg-[#005fb8]/85")} />
-        <div className={cn("flex-1 rounded-[2px]", dark ? "bg-[#2e2e2e]" : "bg-white")} />
+        <div className={cn("flex-1 rounded-none", dark ? "bg-[#2e2e2e]" : "bg-white")} />
       </div>
     </div>
   );

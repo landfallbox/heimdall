@@ -114,7 +114,7 @@ export function InboxPage({ state, onStateChange, onOpenSettings }: InboxPagePro
         </div>
       </div>
 
-      <section className="flex flex-col gap-3 rounded-[14px] border border-border bg-card p-5 shadow-card">
+      <section className="flex flex-col gap-3 r-contain [--nest-gap:20px] corner-continuous border border-border bg-card p-5 shadow-card">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             {(["all", "copilot", "antigravity", "codex"] as SourceFilter[]).map((src) => {
@@ -144,7 +144,7 @@ export function InboxPage({ state, onStateChange, onOpenSettings }: InboxPagePro
         </div>
 
         {filteredItems.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-2 rounded-[10px] border border-dashed border-border/80 py-14 text-muted-foreground">
+          <div className="flex flex-col items-center justify-center gap-2 r-child border border-dashed border-border/80 py-14 text-muted-foreground">
             <Inbox size={22} className="opacity-45" />
             <span className="text-[12.5px]">No pending sessions</span>
           </div>
@@ -162,11 +162,11 @@ export function InboxPage({ state, onStateChange, onOpenSettings }: InboxPagePro
                     exit={{ opacity: 0, x: 18 }}
                     transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
                     onClick={() => handleJump(item.id)}
-                    className="group flex cursor-pointer items-center gap-3 rounded-[10px] border border-transparent bg-surface-recessed/55 px-3.5 py-2.5 transition-all hover:border-border hover:bg-accent/50 active:scale-[0.995]"
+                    className="group flex cursor-pointer items-center gap-3 r-child border border-transparent bg-surface-recessed/55 px-3.5 py-2.5 transition-all hover:border-border hover:bg-accent/50 active:scale-[0.995]"
                   >
                     <span
                       className={cn(
-                        "inline-flex shrink-0 items-center gap-1.5 rounded-[6px] px-1.5 py-0.5 text-[10.5px] font-semibold",
+                        "inline-flex shrink-0 items-center gap-1.5 rounded-sm px-1.5 py-0.5 text-[10.5px] font-semibold",
                         meta.className,
                       )}
                     >
@@ -179,7 +179,7 @@ export function InboxPage({ state, onStateChange, onOpenSettings }: InboxPagePro
                           {item.project}
                         </span>
                         {item.branch && (
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded bg-foreground/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-xs bg-foreground/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
                             <GitBranch size={10} />
                             {item.branch}
                           </span>
@@ -201,7 +201,7 @@ export function InboxPage({ state, onStateChange, onOpenSettings }: InboxPagePro
                       type="button"
                       aria-label="Remove session"
                       onClick={(event) => handleRemove(event, item.id)}
-                      className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-muted-foreground opacity-0 transition-all group-hover:opacity-100 hover:bg-destructive/15 hover:text-destructive"
+                      className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground opacity-0 transition-all group-hover:opacity-100 hover:bg-destructive/15 hover:text-destructive"
                     >
                       <X size={13} />
                     </button>

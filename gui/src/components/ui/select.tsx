@@ -27,7 +27,7 @@ function SelectTrigger({
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        "group flex w-full cursor-pointer items-center justify-between gap-2 rounded-[10px] border border-input bg-surface-elevated/85 px-3 py-1.5 text-[13px] transition-[color,box-shadow,border-color,background-color] outline-none",
+        "group flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-input bg-surface-elevated/85 px-3 py-1.5 text-[13px] transition-[color,box-shadow,border-color,background-color] outline-none",
         "hover:bg-muted/70",
         "focus-visible:border-b-primary focus-visible:shadow-[inset_0_-1.5px_0_0_var(--primary)]",
         "disabled:cursor-not-allowed disabled:opacity-45",
@@ -58,7 +58,7 @@ function SelectContent({
       <SelectPrimitive.Content
         data-slot="select-content"
         className={cn(
-          "relative z-50 max-h-[var(--radix-select-content-available-height)] min-w-[8rem] overflow-x-hidden overflow-y-auto rounded-[12px] border border-border bg-popover text-popover-foreground shadow-float",
+          "relative z-50 max-h-[var(--radix-select-content-available-height)] min-w-[8rem] overflow-x-hidden overflow-y-auto r-contain [--r-contain:var(--radius-2xl)] [--nest-gap:4px] corner-continuous border border-border bg-popover text-popover-foreground shadow-float",
           "data-[state=open]:animate-in data-[state=closed]:animate-out",
           "data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0",
           "data-[state=open]:zoom-in-95 data-[state=closed]:zoom-out-95",
@@ -98,7 +98,7 @@ function SelectItem({ className, ...props }: React.ComponentProps<typeof SelectP
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "relative flex w-full cursor-default select-none items-center gap-2 rounded-[8px] py-1.5 pl-2.5 pr-8 text-[13px] outline-none transition-colors duration-[120ms] ease-out data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+        "relative flex w-full cursor-default select-none items-center gap-2 r-child py-1.5 pl-2.5 pr-8 text-[13px] outline-none transition-colors duration-[120ms] ease-out data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
         "focus:bg-accent focus:text-accent-foreground",
         className,
       )}

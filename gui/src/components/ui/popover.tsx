@@ -1,6 +1,8 @@
 import * as React from "react";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 
+import { cn } from "../../lib/utils.ts";
+
 const Popover = PopoverPrimitive.Root;
 
 const PopoverTrigger = PopoverPrimitive.Trigger;
@@ -13,7 +15,10 @@ function PopoverContent({ className, align = "center", sideOffset = 4, ...props 
       <PopoverPrimitive.Content
         align={align}
         sideOffset={sideOffset}
-        className={`popover-panel z-50 rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-float outline-none ${className ?? ""}`}
+        className={cn(
+          "popover-panel z-50 r-contain [--r-contain:var(--radius-2xl)] [--nest-gap:12px] corner-continuous border border-border bg-popover p-3 text-popover-foreground shadow-float outline-none",
+          className,
+        )}
         {...props}
       />
     </PopoverPrimitive.Portal>

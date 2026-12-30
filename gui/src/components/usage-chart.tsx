@@ -125,7 +125,7 @@ export function UsageChart({
 
   if (!hasRawData || days.length === 0) {
     return (
-      <div className="flex h-[200px] items-center justify-center rounded-lg border border-dashed border-border bg-surface-recessed/40 text-xs text-muted-foreground">
+      <div className="flex h-[200px] items-center justify-center r-child border border-dashed border-border bg-surface-recessed/40 text-xs text-muted-foreground">
         {emptyLabel || (
           metric === "cost"
             ? "No cost recorded for this range."
@@ -222,7 +222,7 @@ export function UsageChart({
                 )}
               >
                 <i
-                  className="size-2 shrink-0 rounded-[3px] transition-colors duration-150"
+                  className="size-2 shrink-0 rounded-full transition-colors duration-150"
                   style={
                     hidden
                       ? { background: "transparent", boxShadow: `inset 0 0 0 1.5px ${modelColors.get(model)}` }
@@ -237,7 +237,7 @@ export function UsageChart({
       ) : (
         <div className="flex min-w-0 items-center justify-between gap-2 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground" aria-label="Chart legend">
           <span className="flex items-center gap-1.5">
-            <i className="size-2 shrink-0 rounded-[3px]" style={{ background: isCache ? "var(--chart-2)" : "var(--chart-1)" }} />
+            <i className="size-2 shrink-0 rounded-full" style={{ background: isCache ? "var(--chart-2)" : "var(--chart-1)" }} />
             <span>{isCache ? "Cache hit rate (% of input tokens)" : "Estimated cost (hover for currency breakdown)"}</span>
           </span>
           {metric === "cost" && hasMultipleCurrencies && (
@@ -295,12 +295,12 @@ export function UsageChart({
                   : "";
               return (
                 <div
-                  className="group relative flex min-w-0 items-end rounded-t transition-colors hover:bg-muted/35"
+                  className="group relative flex min-w-0 items-end rounded-t-xs transition-colors hover:bg-muted/35"
                   key={day.date}
                 >
                   <div
                     className={cn(
-                      "flex w-full flex-col-reverse overflow-hidden rounded-t-[3px] transition-[filter] group-hover:brightness-110",
+                      "flex w-full flex-col-reverse overflow-hidden rounded-t-xs transition-[filter] group-hover:brightness-110",
                       days.length <= 7 && "mx-auto max-w-[72px]",
                     )}
                     style={{ height: `${barHeightPercent}%` }}
@@ -360,7 +360,7 @@ function UsageChartTooltip({
   return (
     <div
       className={cn(
-        "pointer-events-none absolute top-2 left-1/2 z-10 hidden w-56 -translate-x-1/2 flex-col gap-2 rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-float group-hover:flex",
+        "pointer-events-none absolute top-2 left-1/2 z-10 hidden w-56 -translate-x-1/2 flex-col gap-2 rounded-2xl corner-continuous border border-border bg-popover p-3 text-popover-foreground shadow-float group-hover:flex",
         edge === "start" && "left-0 translate-x-0",
         edge === "end" && "right-0 left-auto translate-x-0",
       )}
@@ -456,7 +456,7 @@ function UsageChartTooltip({
             .filter((segment) => segment.totalTokens > 0)
             .map((segment) => (
               <span key={segment.name} className="grid grid-cols-[8px_minmax(0,1fr)_max-content] items-center gap-2 text-[11px] text-muted-foreground">
-                <i className="size-2 rounded-[3px]" style={{ background: segment.color }} />
+                <i className="size-2 rounded-full" style={{ background: segment.color }} />
                 <b className="truncate font-mono text-[10.5px] font-medium text-foreground" title={segment.name}>
                   {segment.name}
                 </b>

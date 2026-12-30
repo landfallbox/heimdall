@@ -75,7 +75,7 @@ export function SaveSplitButton({
             <ChevronDown size={12.5} />
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-64 p-1.5 text-xs">
+        <PopoverContent align="end" className="w-64 p-1.5 text-xs [--nest-gap:6px]">
           <p className="px-2 py-1.5 text-[11px] font-medium text-muted-foreground">Default save button action</p>
           <div className="flex flex-col gap-0.5">
             {saveActions.map((option) => {
@@ -89,7 +89,7 @@ export function SaveSplitButton({
                     setOpen(false);
                   }}
                   className={cn(
-                    "flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-muted/70",
+                    "flex cursor-pointer items-center justify-between gap-2 r-child px-2 py-1.5 text-left transition-colors hover:bg-muted/70",
                     active && "bg-accent/25",
                   )}
                 >

@@ -262,11 +262,11 @@ export function FlowPage({
         {/* 左卡：Local Gateway */}
         <section
           aria-label="Gateway configuration"
-          className="flex min-w-0 flex-col justify-between gap-3 rounded-[14px] border border-border bg-card px-5 py-4 shadow-card"
+          className="flex min-w-0 flex-col justify-between gap-3 r-contain [--nest-gap:20px] corner-continuous border border-border bg-card px-5 py-4 shadow-card"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-[9px] bg-accent text-accent-ink">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-accent text-accent-ink">
                 <Route size={15} />
               </span>
               <h2 className="text-[14.5px] font-semibold tracking-tight text-foreground">Local Gateway</h2>
@@ -351,7 +351,7 @@ export function FlowPage({
         </section>
 
         {/* 右卡：当日流量构成与客户端同步 */}
-        <section className="flex flex-col justify-between gap-3 rounded-[14px] border border-border bg-card px-5 py-4 shadow-card">
+        <section className="flex flex-col justify-between gap-3 r-contain [--nest-gap:20px] corner-continuous border border-border bg-card px-5 py-4 shadow-card">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <span className="text-[11.5px] font-medium text-muted-foreground">
@@ -475,7 +475,7 @@ export function FlowPage({
       {/* 2. 主体：模型实时路由流（自适应内容高度，长列表内部滚动且不与 Upstreams 互挤） */}
       <section
         aria-label="Model route matrix"
-        className="flex flex-col overflow-hidden rounded-[14px] border border-border bg-card shadow-card lg:max-h-[max(300px,calc(100vh-292px))]"
+        className="flex flex-col overflow-hidden r-contain corner-continuous border border-border bg-card shadow-card lg:max-h-[max(300px,calc(100vh-292px))]"
       >
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
           <div className="flex items-center gap-2.5">

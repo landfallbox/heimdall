@@ -157,12 +157,12 @@ export function InboxSettingsSection({ state, onStateChange }: InboxSettingsSect
   return (
     <section
       id="agent-inbox-settings"
-      className="flex scroll-mt-6 flex-col rounded-[14px] border border-border bg-card px-5 py-4 shadow-card"
+      className="flex scroll-mt-6 flex-col r-contain [--nest-gap:20px] corner-continuous border border-border bg-card px-5 py-4 shadow-card"
     >
       {/* Header */}
       <div className="flex items-center justify-between gap-3 pb-3">
         <div className="flex items-center gap-3">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-accent text-accent-ink">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-accent text-accent-ink">
             <Inbox size={15.5} />
           </span>
           <h2 className="text-[14px] font-semibold text-foreground">Agent Inbox</h2>
@@ -190,7 +190,7 @@ export function InboxSettingsSection({ state, onStateChange }: InboxSettingsSect
                     setRecording((prev) => !prev);
                   }}
                   className={cn(
-                    "min-w-[120px] cursor-pointer rounded-[8px] border px-3 py-1 font-mono text-xs transition-colors",
+                    "min-w-[120px] cursor-pointer rounded-md border px-3 py-1 font-mono text-xs transition-colors",
                     recording
                       ? "border-primary bg-primary/10 text-accent-ink"
                       : hotkeyError
@@ -258,7 +258,7 @@ export function InboxSettingsSection({ state, onStateChange }: InboxSettingsSect
                   variant="outline"
                   disabled={busyKey === `test-${agent.id}`}
                   onClick={() => handleTestEvent(agent.id)}
-                  className="h-[26px] shrink-0 rounded-[7px]"
+                  className="h-[26px] shrink-0"
                 >
                   <Play size={11} />
                   <span>Test</span>

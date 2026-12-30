@@ -50,7 +50,7 @@ export function RemoteNotificationDialog({
     >
       <DialogContent
         showCloseButton={false}
-        className="gap-0 overflow-hidden rounded-[16px] border border-border bg-card px-9 pt-[34px] pb-7 shadow-float sm:max-w-[492px]"
+        className="gap-0 overflow-hidden px-9 pt-[34px] pb-7 sm:max-w-[492px]"
         onEscapeKeyDown={(event) => {
           if (!notification.dismissible) {
             event.preventDefault();
@@ -68,7 +68,7 @@ export function RemoteNotificationDialog({
             aria-label="Close"
             disabled={busy}
             onClick={() => void onSnooze(notification.id)}
-            className="absolute top-[18px] right-[18px] inline-flex size-[30px] cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground focus:ring-2 focus:ring-ring/50 focus:outline-none disabled:pointer-events-none disabled:opacity-50"
+            className="absolute top-[18px] right-[18px] inline-flex size-[30px] cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground focus:ring-2 focus:ring-ring/50 focus:outline-none disabled:pointer-events-none disabled:opacity-50"
           >
             <X size={16} aria-hidden="true" />
           </button>
