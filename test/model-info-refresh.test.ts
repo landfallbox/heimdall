@@ -880,6 +880,8 @@ type ScrapedModels = Record<string, ScrapedModel>;
       "litellm: skipped 120 entries without a provider separator",
       "agent: mimo-v2-5-asr: missing quote for capabilities.vision; dropped",
       "agent: glm-5-4: maxOutputTokens failed verification (quote not found in scraped text); dropped",
+      "agent: agent endpoint responded HTTP 503; retrying (1/2)",
+      "minimax: page is JS-rendered; re-extracted via headless Chromium",
     ],
     fetchErrors: [],
     added: [],

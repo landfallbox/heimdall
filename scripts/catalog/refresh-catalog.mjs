@@ -492,7 +492,9 @@ async function main() {
       console.log("  arbitration: triggers present but no agent configured; deterministic rules apply as-is");
     }
   }
-  const combinedWarnings = [...new Set([...visibleInfoWarnings, ...visiblePricingWarnings])];
+  const uniqueInfoWarnings = [...new Set(visibleInfoWarnings)];
+  const uniquePricingWarnings = [...new Set(visiblePricingWarnings)];
+  const combinedWarnings = [...new Set([...uniqueInfoWarnings, ...uniquePricingWarnings])];
   // Catalog drift: models present in one file but absent in the other (the 97/63
   // gap from the handoff). Reported per run so drift shrinks as fills land.
   const infoIds = new Set(Object.keys(infoMerged.data.models ?? {}));
@@ -519,7 +521,7 @@ async function main() {
   for (const warning of combinedWarnings) console.log(`  warning: ${warning}`);
 
   const infoAssessment = evaluateModelInfoRisk({
-    warnings: visibleInfoWarnings,
+    warnings: uniqueInfoWarnings,
     fetchErrors,
     added: infoMerged.added,
     modified: infoMerged.modified,
@@ -529,7 +531,7 @@ async function main() {
     },
   });
   const pricingAssessment = evaluatePricingRisk({
-    warnings: visiblePricingWarnings,
+    warnings: uniquePricingWarnings,
     fetchErrors,
     added: pricingMerged.added,
     modified: pricingMerged.modified,

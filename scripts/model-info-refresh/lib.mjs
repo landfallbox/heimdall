@@ -364,7 +364,7 @@ export function evaluateModelInfoRisk({
   // noise). They go to the report but never hold auto-publish — flagging
   // them was the main source of spurious alerts on every healthy run.
   const INFORMATIONAL =
-    /: keeping retired models:|rejected invalid or noisy model id|skipped \d+ entries|aggregate sources proposed|^agent:\s+[^:]+:\s+(?:missing quote for\b.*|.+failed verification\b.*);\s*dropped$/i;
+    /: keeping retired models:|rejected invalid or noisy model id|skipped \d+ entries|aggregate sources proposed|page is JS-rendered; re-extracted via headless Chromium|^agent:.*;\s*retrying\b|^agent:\s+[^:]+:\s+(?:missing quote for\b.*|.+failed verification\b.*);\s*dropped$/i;
   const blockingWarnings = warnings.filter((w) => !INFORMATIONAL.test(w));
 
   if (fetchErrors.length > 0) {

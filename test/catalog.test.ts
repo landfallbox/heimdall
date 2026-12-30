@@ -307,3 +307,33 @@ console.log("arbitration pipeline import path passed");
 
   console.log("issue #154 regression tests passed");
 }
+
+// --- regression tests for issue #163 fixes ---
+{
+  let attempts = 0;
+  const retryWarnings: string[] = [];
+  const flakyExtractor = mockCatalogAgent({
+    extractModelInfo: async () => {
+      attempts += 1;
+      if (attempts < 3) throw new Error("agent endpoint responded HTTP 503");
+      return {
+        models: { "glm-5-4": { displayName: "GLM-5.4" } },
+        quotes: { "models.glm-5-4.displayName": "GLM-5.4" },
+      };
+    },
+  });
+  const recovered = await extractWithAgent({
+    text: "# GLM-5.4",
+    vendor: "glm",
+    agent: flakyExtractor,
+    warn: (m: string) => retryWarnings.push(m),
+    retryDelayMs: 0,
+  });
+  assert.equal(attempts, 3);
+  assert.deepEqual(recovered, { "glm-5-4": { displayName: "GLM-5.4" } });
+  assert.equal(retryWarnings.length, 2);
+  assert.match(retryWarnings[0], /retrying \(1\/2\)/);
+  assert.match(retryWarnings[1], /retrying \(2\/2\)/);
+
+  console.log("issue #163 regression tests passed");
+}
