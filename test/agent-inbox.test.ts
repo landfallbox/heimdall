@@ -27,6 +27,8 @@ import {
   setAgentHookEnabled,
   type AgentHookEnv,
 } from "../gui/electron/agent-hooks.ts";
+import { jumpToInboxSession } from "../gui/electron/agent-jump.ts";
+import type { NativeHelperClient } from "../gui/electron/native-helper.ts";
 
 // ── 1. Config normalization & minimum-one entry guard ───────────────────────
 {
@@ -287,6 +289,61 @@ for (const platform of ["win32", "darwin"] as const) {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+}
+
+// ── 6. Antigravity jump prefers process-name focus over antigravity:// ──────
+{
+  const agyItem: InboxSessionItem = {
+    id: "antigravity-jump-test",
+    source: "antigravity",
+    sessionId: "conv-1",
+    cwd: "D:\\work\\demo",
+    project: "demo",
+    branch: "main",
+    summary: "done",
+    transcriptPath: null,
+    turnCount: 1,
+    createdAt: 100,
+    updatedAt: 100,
+  };
+
+  // Focuses existing Antigravity window by processNames even when title lacks app/project name.
+  const calls1: Array<{ method: string; params: Record<string, unknown> }> = [];
+  const externals1: string[] = [];
+  await jumpToInboxSession(agyItem, {
+    nativeHelper: {
+      start() {},
+      async stop() {},
+      onEvent: () => () => {},
+      async request<T>(method: string, params: Record<string, unknown> = {}) {
+        calls1.push({ method, params });
+        const hasTokens = Array.isArray(params.tokens) && params.tokens.length > 0;
+        return { focused: !hasTokens && Array.isArray(params.processNames) } as T;
+      },
+    } as NativeHelperClient,
+    openExternal: async (url) => { externals1.push(url); },
+    openPath: async () => "",
+  });
+  assert.deepStrictEqual(externals1, [], "must not open antigravity:// when process window is focused");
+  assert.equal(calls1.length, 2);
+  assert.deepStrictEqual(calls1[0].params.processNames, ["antigravity.exe", "antigravity"]);
+  assert.deepStrictEqual(calls1[0].params.tokens, ["demo"]);
+  assert.deepStrictEqual(calls1[1].params.processNames, ["antigravity.exe", "antigravity"]);
+  assert.equal(calls1[1].params.tokens, undefined);
+
+  // Falls back to antigravity:// only when no Antigravity window can be focused.
+  const externals2: string[] = [];
+  await jumpToInboxSession(agyItem, {
+    nativeHelper: {
+      start() {},
+      async stop() {},
+      onEvent: () => () => {},
+      async request<T>() { return { focused: false } as T; },
+    } as NativeHelperClient,
+    openExternal: async (url) => { externals2.push(url); },
+    openPath: async () => "",
+  });
+  assert.deepStrictEqual(externals2, ["antigravity://"]);
 }
 
 console.log("agent-inbox tests passed");
