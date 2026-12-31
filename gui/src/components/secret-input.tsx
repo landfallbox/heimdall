@@ -60,7 +60,7 @@ export function SecretInput({
           title="Copy API key"
           aria-label="Copy API key"
         >
-          {copied ? <Check size={13} className="text-success" /> : <Clipboard size={13} />}
+          {copied ? <Check size={13} className="text-success animate-in zoom-in-75 fade-in-0 duration-[var(--motion-fast)]" /> : <Clipboard size={13} />}
         </Button>
         <Button
           type="button"

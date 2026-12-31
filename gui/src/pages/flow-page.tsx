@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowRight,
   Check,
@@ -132,6 +133,14 @@ export function FlowPage({
   const [query, setQuery] = useState("");
   const [copiedModel, setCopiedModel] = useState("");
   const [copiedBase, setCopiedBase] = useState(false);
+  const [staggerMount, setStaggerMount] = useState(true);
+  const bodyMeasureRef = useRef<HTMLDivElement>(null);
+  const [bodyHeight, setBodyHeight] = useState<number | "auto">("auto");
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setStaggerMount(false), 2200);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const isRouterDirty =
     draft.router.port !== persistedRouter.port ||
@@ -249,6 +258,22 @@ export function FlowPage({
     });
   }, [routes, routeFilter, query]);
 
+  useLayoutEffect(() => {
+    const el = bodyMeasureRef.current;
+    if (!el) return;
+    const update = () => {
+      const next = Math.round(el.getBoundingClientRect().height);
+      if (next > 0) {
+        setBodyHeight((prev) => (prev === next ? prev : next));
+      }
+    };
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [routeFilter, query, routes.length, filteredRoutes.length]);
+
   function handleCopyModel(id: string) {
     onCopyModelId(id);
     setCopiedModel(id);
@@ -262,7 +287,8 @@ export function FlowPage({
         {/* 左卡：Local Gateway */}
         <section
           aria-label="Gateway configuration"
-          className="flex min-w-0 flex-col justify-between gap-3 r-contain [--nest-gap:20px] corner-continuous border border-border bg-card px-5 py-4 shadow-card"
+          style={{ "--i": 0 } as CSSProperties}
+          className="stagger-item flex min-w-0 flex-col justify-between gap-3 r-contain [--nest-gap:20px] corner-continuous border border-border bg-card px-5 py-4 shadow-card"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 flex-wrap items-center gap-2.5">
@@ -278,10 +304,10 @@ export function FlowPage({
                   window.setTimeout(() => setCopiedBase(false), 1400);
                 }}
                 title={`Copy Base URL: ${baseUrl}`}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border/80 bg-surface-recessed/70 px-2.5 py-0.5 font-mono text-[11px] text-foreground/85 transition-colors hover:bg-surface-elevated"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border/80 bg-surface-recessed/70 px-2.5 py-0.5 font-mono text-[11px] text-foreground/85 transition-[background-color,border-color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] hover:bg-surface-elevated active:scale-[0.96] active:duration-[var(--motion-instant)]"
               >
                 <span>{baseUrl}</span>
-                {copiedBase ? <Check size={11} className="text-success" /> : <Copy size={11} className="text-muted-foreground" />}
+                {copiedBase ? <Check size={11} className="text-success animate-in zoom-in-75 fade-in-0 duration-[var(--motion-fast)]" /> : <Copy size={11} className="text-muted-foreground" />}
               </button>
             </div>
 
@@ -351,7 +377,10 @@ export function FlowPage({
         </section>
 
         {/* 右卡：当日流量构成与客户端同步 */}
-        <section className="flex flex-col justify-between gap-3 r-contain [--nest-gap:20px] corner-continuous border border-border bg-card px-5 py-4 shadow-card">
+        <section
+          style={{ "--i": 1 } as CSSProperties}
+          className="stagger-item flex flex-col justify-between gap-3 r-contain [--nest-gap:20px] corner-continuous border border-border bg-card px-5 py-4 shadow-card"
+        >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <span className="text-[11.5px] font-medium text-muted-foreground">
@@ -472,10 +501,11 @@ export function FlowPage({
         </section>
       </div>
 
-      {/* 2. 主体：模型实时路由流（自适应内容高度，长列表内部滚动且不与 Upstreams 互挤） */}
+      {/* 2. 主体：模型实时路由流（Framer Motion AnimatePresence popLayout + 平滑高度自适应，筛选无空白断层与底部跳变） */}
       <section
         aria-label="Model route matrix"
-        className="flex flex-col overflow-hidden r-contain corner-continuous border border-border bg-card shadow-card lg:max-h-[max(300px,calc(100vh-292px))]"
+        style={{ "--i": 2 } as CSSProperties}
+        className="stagger-item flex flex-col overflow-hidden r-contain corner-continuous border border-border bg-card shadow-card"
       >
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
           <div className="flex items-center gap-2.5">
@@ -494,21 +524,29 @@ export function FlowPage({
                   ["failover", "Failover"],
                   ...(alertRouteCount > 0 ? [["alerts", `Alerts (${alertRouteCount})`]] : []),
                 ] as Array<[RouteFilterMode, string]>
-              ).map(([mode, label]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setRouteFilter(mode)}
-                  className={cn(
-                    "cursor-pointer rounded-full px-3 py-1 font-medium transition-colors",
-                    routeFilter === mode
-                      ? "border border-border/80 bg-card font-semibold text-foreground"
-                      : "border border-transparent text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
+              ).map(([mode, label]) => {
+                const active = routeFilter === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setRouteFilter(mode)}
+                    className={cn(
+                      "relative cursor-pointer rounded-full px-3 py-1 font-medium transition-[color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] active:scale-[0.97] active:duration-[var(--motion-instant)]",
+                      active ? "font-semibold text-foreground" : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="flow-route-filter-pill"
+                        transition={{ type: "spring", stiffness: 520, damping: 42 }}
+                        className="absolute inset-0 rounded-full border border-border/80 bg-card"
+                      />
+                    )}
+                    <span className="relative z-10">{label}</span>
+                  </button>
+                );
+              })}
             </div>
 
             <div className="relative w-44">
@@ -523,7 +561,7 @@ export function FlowPage({
                 <button
                   type="button"
                   onClick={() => setQuery("")}
-                  className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-foreground"
+                  className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer text-muted-foreground transition-[color,transform] duration-[var(--motion-fast)] hover:text-foreground active:scale-90"
                   aria-label="Clear search"
                 >
                   <X size={12} />
@@ -545,6 +583,13 @@ export function FlowPage({
           </div>
         </div>
 
+        <motion.div
+          initial={false}
+          animate={{ height: bodyHeight }}
+          transition={{ duration: 0.52, ease: [0.4, 0, 0.2, 1] }}
+          className="overflow-hidden"
+        >
+        <div ref={bodyMeasureRef} className="relative">
         {routes.length === 0 ? (
           <div className="flex flex-col items-center gap-4 px-6 py-10 text-center">
             <div className="flex size-10 items-center justify-center rounded-full bg-accent text-accent-ink">
@@ -566,15 +611,37 @@ export function FlowPage({
             </div>
           </div>
         ) : filteredRoutes.length === 0 ? (
-          <div className="py-10 text-center text-xs text-muted-foreground">No routes match the current filter.</div>
+          <motion.div
+            key="empty-filtered"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.36, ease: [0.4, 0, 0.2, 1] }}
+            className="flex min-h-[96px] items-center justify-center py-8 text-center text-xs text-muted-foreground"
+          >
+            No routes match the current filter.
+          </motion.div>
         ) : (
-          <div className="flex min-h-0 flex-col divide-y divide-border/60 overflow-y-auto">
-            {filteredRoutes.map((route) => {
+          <div className="flex flex-col divide-y divide-border/60">
+            <AnimatePresence initial={false} mode="popLayout">
+            {filteredRoutes.map((route, routeIdx) => {
               const metaItems = [route.priceTag, route.contextWindow, ...route.capabilities].filter(Boolean);
               return (
-                <div
+                <motion.div
+                  layout
                   key={route.modelId}
-                  className="grid grid-cols-1 items-center gap-4 px-5 py-3 transition-colors hover:bg-surface-recessed/35 md:grid-cols-[minmax(220px,275px)_minmax(0,1fr)_auto]"
+                  initial={staggerMount ? undefined : { opacity: 0, y: 8 }}
+                  animate={staggerMount ? undefined : { opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6, transition: { duration: 0.28, ease: [0.4, 0, 0.2, 1] } }}
+                  transition={{
+                    opacity: { duration: 0.32, ease: [0.4, 0, 0.2, 1] },
+                    y: { duration: 0.34, ease: [0.4, 0, 0.2, 1] },
+                    layout: { duration: 0.48, ease: [0.4, 0, 0.2, 1] },
+                  }}
+                  style={staggerMount ? ({ "--i": 3 + Math.min(routeIdx, 3) } as CSSProperties) : undefined}
+                  className={cn(
+                    "grid grid-cols-1 items-center gap-4 px-5 py-3 transition-colors duration-[var(--motion-fast)] ease-[var(--ease-standard)] hover:bg-surface-recessed/35 md:grid-cols-[minmax(220px,275px)_minmax(0,1fr)_auto]",
+                    staggerMount && "stagger-item",
+                  )}
                 >
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <div className="flex items-center gap-2">
@@ -592,15 +659,15 @@ export function FlowPage({
                         type="button"
                         onClick={() => handleCopyModel(route.modelId)}
                         title={`Copy model ID: ${route.modelId}`}
-                        className="group flex min-w-0 cursor-pointer items-center gap-1.5 text-left"
+                        className="group flex min-w-0 cursor-pointer items-center gap-1.5 text-left active:scale-[0.98] transition-transform duration-[var(--motion-instant)]"
                       >
-                        <code className="truncate font-mono text-[13px] font-semibold text-foreground group-hover:text-accent-ink">
+                        <code className="truncate font-mono text-[13px] font-semibold text-foreground transition-colors duration-[var(--motion-fast)] group-hover:text-accent-ink">
                           {route.modelId}
                         </code>
                         {copiedModel === route.modelId ? (
-                          <Check size={12} className="shrink-0 text-success" />
+                          <Check size={12} className="shrink-0 text-success animate-in zoom-in-75 fade-in-0 duration-[var(--motion-fast)]" />
                         ) : (
-                          <Copy size={11.5} className="shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+                          <Copy size={11.5} className="shrink-0 text-muted-foreground opacity-0 transition-opacity duration-[var(--motion-fast)] group-hover:opacity-100" />
                         )}
                       </button>
                     </div>
@@ -627,7 +694,7 @@ export function FlowPage({
                                 : `Open ${hop.vendor.name || "provider"} · Edit ${route.modelId}`
                             }
                             className={cn(
-                              "group flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors",
+                              "group flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-[background-color,border-color,color,opacity,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] active:scale-[0.96] active:duration-[var(--motion-instant)]",
                               isEditing
                                 ? "border-primary bg-accent font-semibold text-accent-ink"
                                 : !hop.active
@@ -656,7 +723,7 @@ export function FlowPage({
                             <ChevronRight
                               size={11.5}
                               aria-hidden="true"
-                              className="shrink-0 opacity-45 transition-all group-hover:translate-x-0.5 group-hover:text-accent-ink group-hover:opacity-100"
+                              className="shrink-0 opacity-45 transition-[transform,opacity,color] duration-[var(--motion-fast)] ease-[var(--ease-standard)] group-hover:translate-x-0.5 group-hover:text-accent-ink group-hover:opacity-100"
                             />
                           </button>
                         </div>
@@ -675,11 +742,14 @@ export function FlowPage({
                       <span className="text-[11.5px] text-muted-foreground/60">Disabled</span>
                     )}
                   </div>
-                </div>
+                </motion.div>
               );
             })}
+            </AnimatePresence>
           </div>
         )}
+        </div>
+        </motion.div>
       </section>
     </div>
   );

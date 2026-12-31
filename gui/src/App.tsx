@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { motion, MotionConfig } from "motion/react";
 import { arrayMove } from "@dnd-kit/sortable";
 import { XCircle } from "lucide-react";
 import { toast } from "sonner";
@@ -334,6 +334,21 @@ export default function App() {
     }, 5000);
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const syncWindowActive = () => {
+      document.documentElement.classList.toggle("window-inactive", document.hidden || !document.hasFocus());
+    };
+    syncWindowActive();
+    window.addEventListener("focus", syncWindowActive);
+    window.addEventListener("blur", syncWindowActive);
+    document.addEventListener("visibilitychange", syncWindowActive);
+    return () => {
+      window.removeEventListener("focus", syncWindowActive);
+      window.removeEventListener("blur", syncWindowActive);
+      document.removeEventListener("visibilitychange", syncWindowActive);
+    };
   }, []);
 
   useEffect(() => {
@@ -1578,6 +1593,7 @@ export default function App() {
   );
 
   return (
+    <MotionConfig reducedMotion="user">
     <TooltipProvider delayDuration={200}>
     <div className="app-shell flex h-full flex-col overflow-hidden">
       <SchemeBTopChrome
@@ -1611,15 +1627,10 @@ export default function App() {
               : "flex-1 overflow-auto"
           }
         >
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={page}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.14, ease: "easeOut" }}
-              className={page === "inspector" || page === "upstreams" ? "flex min-h-0 flex-1 flex-col" : "w-full"}
-            >
+          <div
+            key={page}
+            className={page === "inspector" || page === "upstreams" ? "flex min-h-0 flex-1 flex-col" : "w-full"}
+          >
               {page === "flow" && (
                 <FlowPage
                   draft={draft}
@@ -1747,8 +1758,7 @@ export default function App() {
                   onFocusSectionHandled={() => setSettingsFocusSection(null)}
                 />
               )}
-            </motion.div>
-          </AnimatePresence>
+            </div>
         </div>
       </main>
 
@@ -2036,5 +2046,6 @@ export default function App() {
       <Toaster theme={draft.app.theme} />
     </div>
     </TooltipProvider>
+    </MotionConfig>
   );
 }

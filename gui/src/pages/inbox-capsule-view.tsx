@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { getDesktopApi } from "../desktop-api.ts";
 import { cn } from "../lib/utils.ts";
 import type { InboxSessionItem } from "../types.ts";
@@ -83,22 +83,23 @@ export function InboxCapsuleView() {
   const count = items.length;
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="flex h-screen w-screen items-center justify-center bg-transparent p-3 select-none">
       <motion.button
+        key="capsule"
         type="button"
         layout
-        initial={{ opacity: 0, scale: 0.85 }}
+        initial={{ opacity: 0, scale: 0.88 }}
         animate={
           pulseSeq > 0
-            ? { opacity: 1, scale: [1, 1.09, 1] }
+            ? { opacity: 1, scale: [1, 1.04, 1] }
             : { opacity: 1, scale: 1 }
         }
-        whileHover={{ scale: 1.05 }}
+        whileHover={{ scale: 1.04 }}
         whileTap={{ scale: 0.95 }}
-        key={pulseSeq > 0 ? `pulse-${pulseSeq}` : "idle"}
         transition={{
           layout: { type: "spring", stiffness: 400, damping: 24 },
-          scale: { duration: 0.28, ease: [0.22, 1, 0.36, 1] },
+          scale: { duration: 0.24, ease: [0.16, 1, 0.3, 1] },
           opacity: { duration: 0.18 },
         }}
         onPointerDown={handlePointerDown}
@@ -106,7 +107,7 @@ export function InboxCapsuleView() {
         onPointerUp={handlePointerUp}
         title="点击展开收件箱，按住拖动位置"
         className={cn(
-          "relative flex cursor-pointer items-center justify-center rounded-full border backdrop-blur-2xl transition-colors duration-200",
+          "relative flex cursor-pointer items-center justify-center rounded-full border backdrop-blur-2xl transition-colors duration-[var(--motion-base)] ease-[var(--ease-standard)]",
           "border-black/[0.09] bg-white/88 text-foreground shadow-[0_8px_22px_rgba(15,23,42,0.16),0_2px_6px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.92)]",
           "dark:border-white/[0.14] dark:bg-[#232328]/88 dark:text-white dark:shadow-[0_10px_28px_rgba(0,0,0,0.48),0_2px_8px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.12)]",
           count === 0
@@ -158,5 +159,6 @@ export function InboxCapsuleView() {
         </AnimatePresence>
       </motion.button>
     </div>
+    </MotionConfig>
   );
 }

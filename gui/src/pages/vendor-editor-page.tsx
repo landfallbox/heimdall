@@ -1,4 +1,5 @@
 import * as React from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   AlertCircle,
   ArrowLeftRight,
@@ -126,6 +127,7 @@ interface VendorEditorPageProps {
   isNew?: boolean;
   isDrawer?: boolean;
   compact?: boolean;
+  staggerBaseMs?: number;
   onUpdateVendor: (field: string, value: unknown) => void;
   onUpdateVendorModel: (modelIndex: number, field: string, value: unknown) => void;
   onSetVendorEnabled: (enabled: boolean) => void;
@@ -158,6 +160,7 @@ export function VendorEditorPage({
   isNew = false,
   isDrawer = false,
   compact = false,
+  staggerBaseMs = 0,
   onUpdateVendor,
   onUpdateVendorModel,
   onSetVendorEnabled,
@@ -181,10 +184,15 @@ export function VendorEditorPage({
 }: VendorEditorPageProps) {
   const [modelQuery, setModelQuery] = React.useState("");
   const [showPathOverride, setShowPathOverride] = React.useState(false);
+  const [staggerVendor, setStaggerVendor] = React.useState(true);
+  const vendorKey = `${priorityIndex ?? "none"}-${isNew ? "new" : "saved"}`;
 
   React.useEffect(() => {
     setModelQuery("");
     setShowPathOverride(false);
+    setStaggerVendor(true);
+    const timer = window.setTimeout(() => setStaggerVendor(false), 2400);
+    return () => window.clearTimeout(timer);
   }, [vendor?.name, priorityIndex, isNew]);
 
   React.useEffect(() => {
@@ -331,7 +339,7 @@ export function VendorEditorPage({
           <Switch
             checked={vendor.enabled !== false}
             onCheckedChange={onSetVendorEnabled}
-            disabled={isNew || busy === "save" || busy === "vendors"}
+            disabled={isNew || busy === "save"}
             aria-label="Enable provider in editor"
             title={
               isNew
@@ -403,150 +411,194 @@ export function VendorEditorPage({
 
       {/* 主内容区：占满或共享屏幕宽度，点击任意模型行后向左让位给第三栏模型详情 */}
       <div className={cn("min-h-0 flex-1 overflow-y-auto", compact ? "px-4 py-4" : "px-6 py-5")}>
-        <div className={cn("flex flex-col gap-5", !compact && "mx-auto w-full max-w-[680px]")}>
+        <div
+          key={vendorKey}
+          style={{ "--stagger-base": `${staggerBaseMs}ms` } as React.CSSProperties}
+          className={cn("flex flex-col gap-5", !compact && "mx-auto w-full max-w-[680px]")}
+        >
           {/* 上游连接与协议 */}
-          <section className="grid grid-cols-12 gap-x-3.5 gap-y-4">
-            <div className="col-span-12 sm:col-span-6">
-              <Field label="Name" message={vendorValidation.fields.name?.message} tone={vendorValidation.fields.name?.tone}>
-                <Input
-                  value={vendor.name || ""}
-                  onChange={(event) => onUpdateVendor("name", event.target.value)}
-                  aria-label="Vendor name"
-                />
-              </Field>
-            </div>
+          <section className="flex flex-col">
+            <div className="grid grid-cols-12 gap-x-3.5 gap-y-4">
+              <div style={{ "--i": 0 } as React.CSSProperties} className="stagger-item col-span-12 sm:col-span-6">
+                <Field label="Name" message={vendorValidation.fields.name?.message} tone={vendorValidation.fields.name?.tone}>
+                  <Input
+                    value={vendor.name || ""}
+                    onChange={(event) => onUpdateVendor("name", event.target.value)}
+                    aria-label="Vendor name"
+                  />
+                </Field>
+              </div>
 
-            <div className="col-span-12 sm:col-span-6">
-              <Field
-                label="Authentication"
-                message={vendorValidation.fields.authentication?.message}
-                tone={vendorValidation.fields.authentication?.tone}
-              >
-                <SegmentedControl
-                  options={[
-                    { value: "none", label: "None" },
-                    { value: "api-key", label: "API key" },
-                  ]}
-                  value={vendor.authentication === "api-key" ? "api-key" : "none"}
-                  onChange={(value) => onUpdateVendor("authentication", value)}
-                />
-              </Field>
-            </div>
-
-            <div className="col-span-12">
-              <Field
-                label="Request format"
-                message={vendorValidation.fields.requestFormat?.message}
-                tone={vendorValidation.fields.requestFormat?.tone}
-              >
-                <SegmentedControl
-                  size={compact ? "sm" : "default"}
-                  options={requestFormatOptions}
-                  value={vendor.requestFormat || "chat-completions"}
-                  onChange={(value) => onUpdateVendor("requestFormat", value)}
-                />
-              </Field>
-            </div>
-
-            <div className="col-span-12">
-              <Field
-                label="Base URL"
-                message={vendorValidation.fields.baseUrl?.message}
-                tone={vendorValidation.fields.baseUrl?.tone}
-                hint={
-                  vendor.requestFormat === "custom" ? (
-                    <>
-                      In Custom mode, Base URL is the complete upstream endpoint URL (nothing is appended), e.g.{" "}
-                      <code>http://127.0.0.1:8002/v1/embeddings</code>.
-                    </>
-                  ) : targetPreview ? (
-                    <span className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="truncate font-mono text-[11px] text-muted-foreground">
-                        Upstream target: <span className="text-foreground/85">{targetPreview}</span>
-                      </span>
-                      {pathMeta && (
-                        <button
-                          type="button"
-                          onClick={() => setShowPathOverride((v) => !v)}
-                          className="cursor-pointer font-sans text-[11px] font-medium text-accent-ink hover:underline"
-                        >
-                          {showPathOverride || pathOverrideValue ? "Hide custom path" : "Customize path"}
-                        </button>
-                      )}
-                    </span>
-                  ) : undefined
-                }
-              >
-                <Input
-                  value={vendor.baseUrl || ""}
-                  onChange={(event) => onUpdateVendor("baseUrl", event.target.value)}
-                  aria-label="Base URL"
-                  className="font-mono text-[12.5px]"
-                />
-              </Field>
-            </div>
-
-            {pathMeta && (showPathOverride || Boolean(pathOverrideValue)) && (
-              <div className="col-span-12">
+              <div style={{ "--i": 0 } as React.CSSProperties} className="stagger-item col-span-12 sm:col-span-6">
                 <Field
-                  label="Endpoint path override"
-                  hint={`Optional subpath appended to Base URL (defaults to ${pathMeta.placeholder}).`}
+                  label="Authentication"
+                  message={vendorValidation.fields.authentication?.message}
+                  tone={vendorValidation.fields.authentication?.tone}
+                >
+                  <SegmentedControl
+                    options={[
+                      { value: "none", label: "None" },
+                      { value: "api-key", label: "API key" },
+                    ]}
+                    value={vendor.authentication === "api-key" ? "api-key" : "none"}
+                    onChange={(value) => onUpdateVendor("authentication", value)}
+                  />
+                </Field>
+              </div>
+
+              <div style={{ "--i": 1 } as React.CSSProperties} className="stagger-item col-span-12">
+                <Field
+                  label="Request format"
+                  message={vendorValidation.fields.requestFormat?.message}
+                  tone={vendorValidation.fields.requestFormat?.tone}
+                >
+                  <SegmentedControl
+                    size={compact ? "sm" : "default"}
+                    options={requestFormatOptions}
+                    value={vendor.requestFormat || "chat-completions"}
+                    onChange={(value) => onUpdateVendor("requestFormat", value)}
+                  />
+                </Field>
+              </div>
+
+              <div style={{ "--i": 2 } as React.CSSProperties} className="stagger-item col-span-12">
+                <Field
+                  label="Base URL"
+                  message={vendorValidation.fields.baseUrl?.message}
+                  tone={vendorValidation.fields.baseUrl?.tone}
+                  hint={
+                    vendor.requestFormat === "custom" ? (
+                      <>
+                        In Custom mode, Base URL is the complete upstream endpoint URL (nothing is appended), e.g.{" "}
+                        <code>http://127.0.0.1:8002/v1/embeddings</code>.
+                      </>
+                    ) : targetPreview ? (
+                      <span className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="truncate font-mono text-[11px] text-muted-foreground">
+                          Upstream target: <span className="text-foreground/85">{targetPreview}</span>
+                        </span>
+                        {pathMeta && (
+                          <button
+                            type="button"
+                            onClick={() => setShowPathOverride((v) => !v)}
+                            className="cursor-pointer font-sans text-[11px] font-medium text-accent-ink hover:underline"
+                          >
+                            {showPathOverride || pathOverrideValue ? "Hide custom path" : "Customize path"}
+                          </button>
+                        )}
+                      </span>
+                    ) : undefined
+                  }
                 >
                   <Input
-                    value={pathOverrideValue}
-                    placeholder={pathMeta.placeholder}
-                    onChange={(event) => onUpdateVendor(pathMeta.key, event.target.value)}
-                    aria-label="Endpoint path override"
+                    value={vendor.baseUrl || ""}
+                    onChange={(event) => onUpdateVendor("baseUrl", event.target.value)}
+                    aria-label="Base URL"
                     className="font-mono text-[12.5px]"
                   />
                 </Field>
               </div>
-            )}
+            </div>
 
-            {vendor.authentication === "api-key" && (
-              <>
-                <div className="col-span-12 sm:col-span-6">
-                  <Field
-                    label="Vendor API key"
-                    message={vendorValidation.fields.apiKey?.message}
-                    tone={vendorValidation.fields.apiKey?.tone}
-                  >
-                    <SecretInput
-                      value={vendor.apiKey || ""}
-                      onChange={(value) => onUpdateVendor("apiKey", value)}
-                      show={showVendorKey}
-                      onToggleShow={() => onSetShowVendorKey(!showVendorKey)}
-                      onCopy={() => void onCopyVendorApiKey()}
-                      ariaLabel="Vendor API key"
-                    />
-                  </Field>
-                </div>
-                <div className="col-span-12 sm:col-span-6">
-                  <Field label="Auth header">
-                    <Select
-                      value={String(vendor.apiKeyHeader || "authorization").toLowerCase()}
-                      onValueChange={(value) => onUpdateVendor("apiKeyHeader", value)}
+            <AnimatePresence initial={false}>
+              {pathMeta && (showPathOverride || Boolean(pathOverrideValue)) && (
+                <motion.div
+                  key="path-override"
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{
+                    height: { duration: 0.2, ease: [0.16, 1, 0.3, 1] },
+                    opacity: { duration: 0.12, ease: "easeOut" },
+                  }}
+                  className="overflow-hidden"
+                >
+                  <div className="pt-4">
+                    <Field
+                      label="Endpoint path override"
+                      hint={`Optional subpath appended to Base URL (defaults to ${pathMeta.placeholder}).`}
                     >
-                      <SelectTrigger aria-label="Auth header">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {apiKeyHeaderOptions.map((opt) => (
-                          <SelectItem key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                </div>
-              </>
-            )}
+                      <Input
+                        value={pathOverrideValue}
+                        placeholder={pathMeta.placeholder}
+                        onChange={(event) => onUpdateVendor(pathMeta.key, event.target.value)}
+                        aria-label="Endpoint path override"
+                        className="font-mono text-[12.5px]"
+                      />
+                    </Field>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            <AnimatePresence initial={false}>
+              {vendor.authentication === "api-key" && (
+                <motion.div
+                  key="api-key-fields"
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{
+                    height: { duration: 0.2, ease: [0.16, 1, 0.3, 1] },
+                    opacity: { duration: 0.12, ease: "easeOut" },
+                  }}
+                  className="overflow-hidden"
+                >
+                  <div
+                    key={staggerVendor ? `${vendorKey}-apikey` : "apikey-live"}
+                    style={{ "--i": 3 } as React.CSSProperties}
+                    className={cn(
+                      "grid grid-cols-12 gap-x-3.5 gap-y-4 pt-4",
+                      staggerVendor && "stagger-item",
+                    )}
+                  >
+                    <div className="col-span-12 sm:col-span-6">
+                      <Field
+                        label="Vendor API key"
+                        message={vendorValidation.fields.apiKey?.message}
+                        tone={vendorValidation.fields.apiKey?.tone}
+                      >
+                        <SecretInput
+                          value={vendor.apiKey || ""}
+                          onChange={(value) => onUpdateVendor("apiKey", value)}
+                          show={showVendorKey}
+                          onToggleShow={() => onSetShowVendorKey(!showVendorKey)}
+                          onCopy={() => void onCopyVendorApiKey()}
+                          ariaLabel="Vendor API key"
+                        />
+                      </Field>
+                    </div>
+                    <div className="col-span-12 sm:col-span-6">
+                      <Field label="Auth header">
+                        <Select
+                          value={String(vendor.apiKeyHeader || "authorization").toLowerCase()}
+                          onValueChange={(value) => onUpdateVendor("apiKeyHeader", value)}
+                        >
+                          <SelectTrigger aria-label="Auth header">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {apiKeyHeaderOptions.map((opt) => (
+                              <SelectItem key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </Field>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </section>
 
           {/* 模型目录与计价规则 */}
           <section className="flex min-w-0 flex-col gap-3.5 border-t border-border/70 pt-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div
+              style={{ "--i": vendor.authentication === "api-key" ? 4 : 3 } as React.CSSProperties}
+              className="stagger-item flex flex-wrap items-center justify-between gap-2"
+            >
               <div className="flex items-center gap-2">
                 <h3 className="text-[14px] font-semibold tracking-tight text-foreground">Models</h3>
                 <span className="font-mono text-xs tabular-nums text-muted-foreground">{models.length}</span>
@@ -601,17 +653,22 @@ export function VendorEditorPage({
               </div>
             ) : (
               <div className="flex flex-col gap-2">
-                {filteredModels.map(({ model, index }) => (
+                {filteredModels.map(({ model, index }, listIdx) => (
                   <ModelListRow
                     key={`${index}-${models.length}`}
                     model={model}
                     index={index}
+                    staggerIndex={
+                      staggerVendor && !normalizedQuery
+                        ? (vendor.authentication === "api-key" ? 5 : 4) + Math.min(listIdx, 3)
+                        : null
+                    }
                     selected={activeModelIndex === index}
                     circuitState={model.id ? modelHealthById.get(model.id) : undefined}
                     onSelect={() => onSelectModel?.(activeModelIndex === index ? null : index)}
                     onUpdateVendorModel={onUpdateVendorModel}
                     onSetModelEnabled={onSetModelEnabled}
-                    switchesDisabled={isNew || busy === "save" || busy === "vendors"}
+                    switchesDisabled={isNew || busy === "save"}
                     onRemoveVendorModel={onRemoveVendorModel}
                   />
                 ))}
@@ -689,6 +746,7 @@ function summarizeModelMeta(model: VendorModelDraft) {
 function ModelListRow({
   model,
   index,
+  staggerIndex,
   selected,
   circuitState,
   onSelect,
@@ -699,6 +757,7 @@ function ModelListRow({
 }: {
   model: VendorModelDraft;
   index: number;
+  staggerIndex: number | null;
   selected: boolean;
   circuitState?: string;
   onSelect: () => void;
@@ -724,6 +783,11 @@ function ModelListRow({
   return (
     <div
       ref={rowRef}
+      style={
+        staggerIndex !== null
+          ? ({ "--i": staggerIndex, "--stagger-opacity": !isModelEnabled && !selected ? 0.75 : 1 } as React.CSSProperties)
+          : undefined
+      }
       role="button"
       tabIndex={0}
       aria-pressed={selected}
@@ -737,11 +801,12 @@ function ModelListRow({
         }
       }}
       className={cn(
-        "group flex cursor-pointer items-center justify-between gap-2.5 r-child border px-3.5 py-2.5 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        "group flex cursor-pointer items-center justify-between gap-2.5 r-child border px-3.5 py-2.5 transition-[background-color,border-color,opacity] duration-[460ms] ease-[cubic-bezier(0.4,0,0.2,1)] outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        staggerIndex !== null && "stagger-item",
         selected
           ? "border-primary bg-accent/25 ring-1 ring-primary/20"
           : "border-border bg-card hover:border-foreground/20 hover:bg-surface-elevated/60",
-        !isModelEnabled && !selected && "opacity-70",
+        !isModelEnabled && !selected && "opacity-75",
       )}
     >
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -803,7 +868,7 @@ function ModelListRow({
           onClick={() => onRemoveVendorModel(index)}
           title="Remove model"
           aria-label="Remove model"
-          className="rounded-full text-muted-foreground opacity-0 transition-opacity hover:bg-destructive-soft hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
+          className="rounded-full text-muted-foreground opacity-0 scale-95 transition-[opacity,transform,background-color,color] duration-[var(--motion-fast)] ease-[var(--ease-standard)] hover:bg-destructive-soft hover:text-destructive group-hover:scale-100 group-hover:opacity-100 focus-visible:scale-100 focus-visible:opacity-100"
         >
           <Trash2 size={12.5} />
         </Button>
@@ -811,7 +876,7 @@ function ModelListRow({
           size={14}
           aria-hidden="true"
           className={cn(
-            "transition-transform",
+            "transition-transform duration-[var(--motion-fast)] ease-[var(--ease-standard)]",
             selected ? "translate-x-0.5 text-accent-ink" : "text-muted-foreground/45 group-hover:text-foreground",
           )}
         />
@@ -831,6 +896,7 @@ export function SelectedModelDetailPane({
   isDirty = false,
   isNew = false,
   busy = "",
+  staggerBaseMs = 0,
   onClose,
   onSaveVendor,
   onUpdateVendorModel,
@@ -847,6 +913,7 @@ export function SelectedModelDetailPane({
   isDirty?: boolean;
   isNew?: boolean;
   busy?: string;
+  staggerBaseMs?: number;
   onClose: () => void;
   onSaveVendor?: () => Promise<void>;
   onUpdateVendorModel: (modelIndex: number, field: string, value: unknown) => void;
@@ -1001,7 +1068,7 @@ export function SelectedModelDetailPane({
           <Switch
             checked={isModelEnabled}
             onCheckedChange={(checked) => onSetModelEnabled(index, checked)}
-            disabled={isNew || busy === "save" || busy === "vendors"}
+            disabled={isNew || busy === "save"}
             aria-label={isModelEnabled ? "Disable model in detail" : "Enable model in detail"}
             title={
               isNew
@@ -1021,7 +1088,7 @@ export function SelectedModelDetailPane({
             title="Copy model id"
             aria-label="Copy model id"
           >
-            {copied ? <Check size={13} className="text-success" /> : <Copy size={13} />}
+            {copied ? <Check size={13} className="text-success animate-in zoom-in-75 fade-in-0 duration-[var(--motion-fast)]" /> : <Copy size={13} />}
           </Button>
           <Button
             type="button"
@@ -1063,9 +1130,13 @@ export function SelectedModelDetailPane({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-        <div className="flex flex-col gap-5">
+        <div
+          key={index}
+          style={{ "--stagger-base": `${staggerBaseMs}ms` } as React.CSSProperties}
+          className="flex flex-col gap-5"
+        >
         {/* 模型标识与思维链兼容 */}
-        <section className="flex flex-col gap-3">
+        <section style={{ "--i": 0 } as React.CSSProperties} className="stagger-item flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">
             <span className="text-xs font-semibold text-muted-foreground">Model ID</span>
             <div className="flex items-center gap-1.5">
@@ -1142,7 +1213,7 @@ export function SelectedModelDetailPane({
         </section>
 
         {/* 计价规则 */}
-        <section className="flex flex-col gap-3">
+        <section style={{ "--i": 1 } as React.CSSProperties} className="stagger-item flex flex-col gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="shrink-0 text-[11px] font-semibold text-muted-foreground">Pricing</span>
             <div className="h-px min-w-3 flex-1 bg-border/60" />
@@ -1247,7 +1318,9 @@ export function SelectedModelDetailPane({
         </section>
 
         {/* 元信息与客户端能力 */}
-        <VsCodeModelFields model={model} onUpdateVendorModel={onUpdateVendorModel} modelIndex={index} />
+        <div style={{ "--i": 2 } as React.CSSProperties} className="stagger-item">
+          <VsCodeModelFields model={model} onUpdateVendorModel={onUpdateVendorModel} modelIndex={index} />
+        </div>
         </div>
       </div>
     </div>
@@ -1286,7 +1359,7 @@ function SpecialPricingPopover({
           <button
             type="button"
             className={cn(
-              "inline-flex min-w-0 cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors outline-none",
+              "inline-flex min-w-0 cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition-[background-color,border-color,color,opacity,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] active:scale-[0.96] active:duration-[var(--motion-instant)] outline-none",
               isPeakSelected
                 ? "border-warning/35 bg-warning-soft text-warning hover:opacity-90"
                 : "border-success/35 bg-success-soft text-success hover:opacity-90",
@@ -1323,7 +1396,7 @@ function SpecialPricingPopover({
                 type="button"
                 onClick={() => onSelectTier("off-peak")}
                 className={cn(
-                  "w-full cursor-pointer r-child border p-2 text-left transition-all",
+                  "w-full cursor-pointer r-child border p-2 text-left transition-[background-color,border-color,color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] active:scale-[0.985] active:duration-[var(--motion-instant)]",
                   activeTierKey === "off-peak"
                     ? "border-success/40 bg-success-soft text-foreground"
                     : "border-border/60 bg-surface-recessed text-muted-foreground hover:bg-muted/60",
@@ -1350,7 +1423,7 @@ function SpecialPricingPopover({
                 type="button"
                 onClick={() => onSelectTier("peak")}
                 className={cn(
-                  "w-full cursor-pointer r-child border p-2 text-left transition-all",
+                  "w-full cursor-pointer r-child border p-2 text-left transition-[background-color,border-color,color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] active:scale-[0.985] active:duration-[var(--motion-instant)]",
                   activeTierKey === "peak"
                     ? "border-warning/40 bg-warning-soft text-foreground"
                     : "border-border/60 bg-surface-recessed text-muted-foreground hover:bg-muted/60",
@@ -1387,7 +1460,7 @@ function SpecialPricingPopover({
         <PopoverTrigger asChild>
           <button
             type="button"
-            className="inline-flex min-w-0 cursor-pointer items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary transition-colors outline-none hover:bg-primary/18"
+            className="inline-flex min-w-0 cursor-pointer items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary transition-[background-color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] outline-none hover:bg-primary/18 active:scale-[0.96] active:duration-[var(--motion-instant)]"
             onClick={(e) => e.stopPropagation()}
             title="View tiered pricing rules"
           >
@@ -1417,7 +1490,7 @@ function SpecialPricingPopover({
                   type="button"
                   onClick={() => onSelectTier(String(idx))}
                   className={cn(
-                    "w-full cursor-pointer r-child border p-2 text-left transition-all",
+                    "w-full cursor-pointer r-child border p-2 text-left transition-[background-color,border-color,color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] active:scale-[0.985] active:duration-[var(--motion-instant)]",
                     isCurrentActive
                       ? "border-primary/35 bg-primary/10 text-foreground"
                       : "border-border/60 bg-surface-recessed text-muted-foreground hover:bg-muted/60",
@@ -1579,7 +1652,7 @@ function VsCodeModelFields({
         </div>
         <div
           className={cn(
-            "flex min-w-0 flex-col gap-1.5 transition-all duration-200 ease-out",
+            "flex min-w-0 flex-col gap-1.5 transition-[opacity,transform] duration-[var(--motion-base)] ease-[var(--ease-standard)]",
             vscode?.thinking === true ? "translate-x-0 opacity-100" : "pointer-events-none -translate-x-2 opacity-0",
           )}
           aria-hidden={vscode?.thinking !== true}
@@ -1594,7 +1667,7 @@ function VsCodeModelFields({
                   type="button"
                   onClick={() => toggleReasoningEffort(level)}
                   className={cn(
-                    "h-6 cursor-pointer rounded-full border px-2.5 font-mono text-[11px] transition-colors",
+                    "h-6 cursor-pointer rounded-full border px-2.5 font-mono text-[11px] transition-[background-color,border-color,color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] active:scale-[0.94] active:duration-[var(--motion-instant)]",
                     active
                       ? "border-primary/40 bg-primary/14 font-semibold text-primary"
                       : "border-border bg-surface-recessed font-medium text-muted-foreground hover:border-foreground/20 hover:text-foreground",
@@ -1645,7 +1718,7 @@ function CapabilityPill({ label, active, onClick }: { label: string; active: boo
       type="button"
       onClick={onClick}
       className={cn(
-        "h-6.5 cursor-pointer rounded-full border px-2.5 text-[11px] font-medium transition-colors",
+        "h-6.5 cursor-pointer rounded-full border px-2.5 text-[11px] font-medium transition-[background-color,border-color,color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] active:scale-[0.94] active:duration-[var(--motion-instant)]",
         active
           ? "border-primary/45 bg-primary/14 text-primary"
           : "border-border bg-surface-recessed text-muted-foreground hover:border-foreground/20 hover:text-foreground",
@@ -1743,7 +1816,7 @@ export function AddVendorModelsDialog({
           </div>
           <div className="flex flex-col">
             {visibleModels.map((modelId) => (
-              <label key={modelId} className="flex cursor-pointer items-center gap-2 px-3 py-1.5 transition-colors hover:bg-muted/50">
+              <label key={modelId} className="flex cursor-pointer items-center gap-2 px-3 py-1.5 transition-colors duration-[var(--motion-fast)] ease-[var(--ease-standard)] hover:bg-muted/50">
                 <Checkbox
                   checked={checked.has(modelId)}
                   onCheckedChange={(value) => toggleModel(modelId, value === true)}

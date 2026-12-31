@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   BarChart3,
   Check,
@@ -137,7 +137,7 @@ export function SchemeBTopChrome({
                 aria-label={item.label}
                 title={item.label}
                 className={cn(
-                  "relative flex h-7.5 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[12px] transition-colors min-[720px]:px-3.5 min-[720px]:text-[12.5px]",
+                  "relative flex h-7.5 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[12px] transition-[color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] active:scale-[0.96] active:duration-[var(--motion-instant)] min-[720px]:px-3.5 min-[720px]:text-[12.5px]",
                   active ? "font-semibold text-foreground" : "font-medium text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -148,13 +148,22 @@ export function SchemeBTopChrome({
                     className="absolute inset-0 rounded-full border border-border/80 bg-card"
                   />
                 )}
-                <Icon size={13.5} className={cn("relative z-10 shrink-0", active && "text-accent-ink")} />
+                <Icon size={13.5} className={cn("relative z-10 shrink-0 transition-transform duration-[var(--motion-fast)] ease-[var(--ease-standard)]", active && "text-accent-ink scale-[1.04]")} />
                 <span className="relative z-10 hidden whitespace-nowrap min-[600px]:inline">{item.label}</span>
-                {item.id === "inbox" && inboxCount > 0 && (
-                  <span className="relative z-10 ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-[9.5px] font-semibold leading-none text-primary-foreground tabular-nums">
-                    {inboxCount > 99 ? "99+" : inboxCount}
-                  </span>
-                )}
+                <AnimatePresence initial={false}>
+                  {item.id === "inbox" && inboxCount > 0 && (
+                    <motion.span
+                      key="inbox-count"
+                      initial={{ scale: 0.6, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      exit={{ scale: 0.6, opacity: 0 }}
+                      transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
+                      className="relative z-10 ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-[9.5px] font-semibold leading-none text-primary-foreground tabular-nums"
+                    >
+                      {inboxCount > 99 ? "99+" : inboxCount}
+                    </motion.span>
+                  )}
+                </AnimatePresence>
               </button>
             );
           })}
@@ -232,37 +241,54 @@ export function SchemeBTopChrome({
             aria-current={page === "application" ? "page" : undefined}
             title="Settings"
             className={cn(
-              "flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-colors",
+              "group flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-[color,background-color,border-color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] active:scale-[0.92] active:duration-[var(--motion-instant)]",
               page === "application"
                 ? "border-primary/40 bg-accent text-accent-ink"
                 : "border-transparent text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground",
             )}
           >
-            <Settings size={15.5} />
+            <Settings
+              size={15.5}
+              className={cn(
+                "transition-transform duration-[var(--motion-slow)] ease-[var(--ease-standard)]",
+                page === "application" ? "rotate-45" : "group-hover:rotate-30",
+              )}
+            />
           </button>
         </div>
       </div>
 
-      {configChanged && (
-        <div
-          role="alert"
-          className="flex items-center justify-center gap-2 border-t border-warning/25 bg-warning-soft px-4 py-1 text-xs font-medium text-warning"
-        >
-          <FileWarning size={13} className="shrink-0" />
-          <span>Configuration file changed on disk</span>
-          <Button size="xs" variant="outline" className="h-5 rounded-full px-2.5 text-[10.5px]" onClick={onReloadConfig}>
-            {routerActive ? "Restart & reload" : "Reload"}
-          </Button>
-          <button
-            type="button"
-            aria-label="Dismiss"
-            className="cursor-pointer rounded-full p-0.5 opacity-70 hover:opacity-100"
-            onClick={onDismissConfigChanged}
+      <AnimatePresence initial={false}>
+        {configChanged && (
+          <motion.div
+            key="config-changed-banner"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            className="overflow-hidden"
           >
-            <X size={12} />
-          </button>
-        </div>
-      )}
+            <div
+              role="alert"
+              className="flex items-center justify-center gap-2 border-t border-warning/25 bg-warning-soft px-4 py-1 text-xs font-medium text-warning"
+            >
+              <FileWarning size={13} className="shrink-0" />
+              <span>Configuration file changed on disk</span>
+              <Button size="xs" variant="outline" className="h-5 rounded-full px-2.5 text-[10.5px]" onClick={onReloadConfig}>
+                {routerActive ? "Restart & reload" : "Reload"}
+              </Button>
+              <button
+                type="button"
+                aria-label="Dismiss"
+                className="cursor-pointer rounded-full p-0.5 opacity-70 transition-[opacity,transform] duration-[var(--motion-fast)] hover:opacity-100 active:scale-90"
+                onClick={onDismissConfigChanged}
+              >
+                <X size={12} />
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </header>
   );
 }
@@ -318,7 +344,7 @@ function VersionUpdateBadge({
             onClick={() => void onCheckUpdate()}
             disabled={isDownloading || isChecking || isInstalling}
             aria-label={isDownloading ? "Pause download to check for updates" : "Check for newer updates"}
-            className="inline-flex size-5.5 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border/70 bg-foreground/[0.04] text-muted-foreground transition-colors hover:bg-foreground/[0.1] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex size-5.5 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border/70 bg-foreground/[0.04] text-muted-foreground transition-[color,background-color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] hover:bg-foreground/[0.1] hover:text-foreground active:scale-[0.9] active:duration-[var(--motion-instant)] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100"
           >
             <RefreshCw size={10.5} className={isChecking ? "animate-spin" : undefined} />
           </button>
@@ -341,7 +367,7 @@ function VersionUpdateBadge({
         onClick={() => void onInstallUpdate()}
         disabled={isInstalling}
         title={nextLabel ? `Restart Heimdall to install ${nextLabel}` : "Restart to update"}
-        className="inline-flex h-5.5 cursor-pointer items-center gap-1.5 rounded-full border border-primary/40 bg-primary px-2.5 font-mono text-[10.5px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+        className="inline-flex h-5.5 cursor-pointer items-center gap-1.5 rounded-full border border-primary/40 bg-primary px-2.5 font-mono text-[10.5px] font-medium text-primary-foreground transition-[opacity,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] hover:opacity-90 active:scale-[0.96] active:duration-[var(--motion-instant)] disabled:opacity-50 disabled:active:scale-100"
       >
         {isInstalling ? <Loader2 className="animate-spin" size={10.5} /> : <RotateCcw size={10.5} />}
         <span>{currentLabel ? `${currentLabel} → ${nextLabel} · Restart` : `Install ${nextLabel}`}</span>
@@ -359,7 +385,7 @@ function VersionUpdateBadge({
               onClick={() => void onPauseUpdate()}
               disabled={isPausing}
               aria-label={`Downloading ${nextLabel || "update"} (${percent}%), click to pause`}
-              className="group inline-flex h-5.5 cursor-pointer items-center gap-1.5 rounded-full border border-primary/30 bg-accent/55 px-2.5 font-mono text-[10.5px] font-medium text-accent-ink transition-colors hover:border-warning/40 hover:bg-warning-soft/85 hover:text-warning disabled:cursor-not-allowed disabled:opacity-60"
+              className="group inline-flex h-5.5 cursor-pointer items-center gap-1.5 rounded-full border border-primary/30 bg-accent/55 px-2.5 font-mono text-[10.5px] font-medium text-accent-ink transition-[color,background-color,border-color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] hover:border-warning/40 hover:bg-warning-soft/85 hover:text-warning active:scale-[0.96] active:duration-[var(--motion-instant)] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100"
             >
               {isPausing ? (
                 <Loader2 className="animate-spin" size={10.5} />
@@ -401,7 +427,7 @@ function VersionUpdateBadge({
                 onClick={() => void onDownloadUpdate()}
                 disabled={isChecking || isResuming}
                 aria-label={`Download paused at ${percent}%, click to resume ${nextLabel || "update"}`}
-                className="group inline-flex h-5.5 cursor-pointer items-center gap-1.5 rounded-full border border-warning/35 bg-warning-soft/80 px-2.5 font-mono text-[10.5px] font-medium text-warning transition-colors hover:border-primary/40 hover:bg-accent/70 hover:text-accent-ink disabled:cursor-not-allowed disabled:opacity-60"
+                className="group inline-flex h-5.5 cursor-pointer items-center gap-1.5 rounded-full border border-warning/35 bg-warning-soft/80 px-2.5 font-mono text-[10.5px] font-medium text-warning transition-[color,background-color,border-color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] hover:border-primary/40 hover:bg-accent/70 hover:text-accent-ink active:scale-[0.96] active:duration-[var(--motion-instant)] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100"
               >
                 {isPausedChecking || isResuming ? (
                   <Pause size={10.5} />
@@ -444,7 +470,7 @@ function VersionUpdateBadge({
           disabled={isResuming}
           title={updateState.error || `Download Heimdall ${nextLabel}`}
           className={cn(
-            "inline-flex h-5.5 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 font-mono text-[10.5px] font-medium transition-colors disabled:opacity-60",
+            "inline-flex h-5.5 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 font-mono text-[10.5px] font-medium transition-[color,background-color,border-color,filter,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] active:scale-[0.96] active:duration-[var(--motion-instant)] disabled:opacity-60 disabled:active:scale-100",
             downloadFailed
               ? "border-destructive/35 bg-destructive-soft text-destructive hover:brightness-95"
               : "border-primary/30 bg-accent/55 text-accent-ink hover:bg-accent/80",
@@ -471,7 +497,7 @@ function VersionUpdateBadge({
       disabled={isChecking}
       title={updateState.error || "Check for updates"}
       className={cn(
-        "inline-flex h-5.5 cursor-pointer items-center gap-1 rounded-full px-2 font-mono text-[10.5px] transition-colors disabled:opacity-50",
+        "inline-flex h-5.5 cursor-pointer items-center gap-1 rounded-full px-2 font-mono text-[10.5px] transition-[color,background-color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] active:scale-[0.96] active:duration-[var(--motion-instant)] disabled:opacity-50 disabled:active:scale-100",
         updateState.status === "error"
           ? "bg-destructive-soft text-destructive"
           : "bg-foreground/[0.06] text-muted-foreground hover:bg-foreground/[0.1] hover:text-foreground",
@@ -507,7 +533,7 @@ function StatusDetailPopover({ detail }: { detail: string }) {
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="inline-flex size-4 cursor-pointer items-center justify-center rounded-full text-destructive/80 transition-colors hover:bg-destructive-soft hover:text-destructive"
+          className="inline-flex size-4 cursor-pointer items-center justify-center rounded-full text-destructive/80 transition-[color,background-color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] hover:bg-destructive-soft hover:text-destructive active:scale-[0.9] active:duration-[var(--motion-instant)]"
           aria-label="Router error details"
           title="View error details"
         >
@@ -519,7 +545,7 @@ function StatusDetailPopover({ detail }: { detail: string }) {
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold tracking-wider text-destructive uppercase">Gateway diagnostic</span>
             <Button type="button" variant="ghost" size="icon-xs" onClick={() => void copyDetail()} aria-label="Copy diagnostic">
-              {copied ? <Check size={12} className="text-success" /> : <Copy size={12} />}
+              {copied ? <Check size={12} className="text-success animate-in zoom-in-75 fade-in-0 duration-[var(--motion-fast)]" /> : <Copy size={12} />}
             </Button>
           </div>
           <p className="r-child border border-destructive/30 bg-destructive-soft px-2.5 py-2 font-mono text-[11.5px] leading-relaxed break-all text-destructive">

@@ -151,6 +151,7 @@ export function InboxPopupView() {
   useEffect(() => {
     let rafId = 0;
     let lastTs = performance.now();
+    const reduceMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
 
     const tick = (now: number) => {
       const rawDt = Math.min((now - lastTs) / 1000, 0.032);
@@ -159,17 +160,30 @@ export function InboxPopupView() {
       const a = animRef.current;
       const elapsed = ((now - a.openAt) / 1000) * SPEED_SCALE;
 
-      // Two-stage Dynamic Island morph: width leads immediately, height follows slightly behind.
-      const savedHTarget = a.h.target;
-      if (a.open) {
-        a.h.target = elapsed > H_OPEN_DELAY_SEC ? 1 : 0.02;
+      let wp: number;
+      let hp: number;
+      let op: number;
+      if (reduceMotionQuery.matches) {
+        const target = a.open ? 1 : 0;
+        a.w.x = target; a.w.v = 0;
+        a.h.x = target; a.h.v = 0;
+        a.o.x = target; a.o.v = 0;
+        wp = target;
+        hp = target;
+        op = target;
       } else {
-        a.h.target = 0;
+        // Two-stage Dynamic Island morph: width leads immediately, height follows slightly behind.
+        const savedHTarget = a.h.target;
+        if (a.open) {
+          a.h.target = elapsed > H_OPEN_DELAY_SEC ? 1 : 0.02;
+        } else {
+          a.h.target = 0;
+        }
+        wp = stepSpring(a.w, SPRING_W, dt);
+        hp = stepSpring(a.h, SPRING_H, dt);
+        a.h.target = savedHTarget;
+        op = stepSpring(a.o, SPRING_O, dt);
       }
-      const wp = stepSpring(a.w, SPRING_W, dt);
-      const hp = stepSpring(a.h, SPRING_H, dt);
-      a.h.target = savedHTarget;
-      const op = stepSpring(a.o, SPRING_O, dt);
 
       const cardEl = cardRef.current;
       if (cardEl) {
@@ -251,7 +265,7 @@ export function InboxPopupView() {
                   onClick={() => handleJump(item.id)}
                   title={item.summary || item.cwd || ""}
                   style={{ opacity: 0, willChange: "transform, opacity" }}
-                  className="group flex h-[38px] shrink-0 cursor-pointer items-center gap-2.5 overflow-hidden rounded-lg px-2.5 transition-colors duration-150 hover:bg-primary/[0.08] active:scale-[0.985] dark:hover:bg-primary/[0.14]"
+                  className="group flex h-[38px] shrink-0 cursor-pointer items-center gap-2.5 overflow-hidden rounded-lg px-2.5 transition-[background-color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] hover:bg-primary/[0.08] active:scale-[0.985] active:duration-[var(--motion-instant)] dark:hover:bg-primary/[0.14]"
                 >
                   <span
                     className={cn(
@@ -269,7 +283,7 @@ export function InboxPopupView() {
                     type="button"
                     aria-label="移除"
                     onClick={(event) => handleRemove(event, item.id)}
-                    className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground opacity-0 transition-all duration-150 group-hover:opacity-100 hover:bg-destructive/12 hover:text-destructive"
+                    className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground opacity-0 scale-95 transition-[opacity,background-color,color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] group-hover:scale-100 group-hover:opacity-100 hover:bg-destructive/12 hover:text-destructive active:scale-90"
                   >
                     <X size={11.5} />
                   </button>

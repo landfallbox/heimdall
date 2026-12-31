@@ -1,4 +1,5 @@
 import * as React from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowDown,
   ChevronDown,
@@ -116,6 +117,23 @@ export function LogsPage({
 }: LogsPageProps) {
   const [keywordInput, setKeywordInput] = React.useState(filterState.keyword);
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [staggerRows, setStaggerRows] = React.useState(true);
+  const [isXl, setIsXl] = React.useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(min-width: 1280px)").matches : false,
+  );
+
+  React.useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1280px)");
+    const update = () => setIsXl(mq.matches);
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
+  React.useEffect(() => {
+    setStaggerRows(true);
+    const timer = window.setTimeout(() => setStaggerRows(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [filterState]);
   const rows = React.useMemo(() => parseLogRows(logs.lines), [logs.lines]);
   const selectedIndex = React.useMemo(
     () => (selectedId ? rows.findIndex((r) => r.id === selectedId) : -1),
@@ -209,7 +227,7 @@ export function LogsPage({
   return (
     <div className="mx-auto flex h-full min-h-0 w-full max-w-[1440px] flex-col gap-4 px-7 py-5">
       {/* 单行集成筛选与控制工具栏 */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 r-contain [--nest-gap:8px] corner-continuous border border-border bg-card p-2 shadow-card">
+      <div style={{ "--i": 0 } as React.CSSProperties} className="stagger-item flex shrink-0 flex-wrap items-center justify-between gap-1.5 r-contain [--nest-gap:8px] corner-continuous border border-border bg-card p-2 shadow-card">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
           <div className="flex items-center gap-0.5 rounded-full border border-border/80 bg-surface-recessed p-1">
             {LOG_LEVELS.map((level) => {
@@ -220,7 +238,7 @@ export function LogsPage({
                   type="button"
                   onClick={() => toggleLevel(level)}
                   className={cn(
-                    "cursor-pointer rounded-full px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider transition-colors",
+                    "cursor-pointer rounded-full px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider transition-[color,background-color,border-color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] active:scale-[0.95] active:duration-[var(--motion-instant)]",
                     active
                       ? level === "error"
                         ? "border border-destructive/30 bg-destructive-soft text-destructive"
@@ -298,7 +316,7 @@ export function LogsPage({
               <button
                 type="button"
                 onClick={() => setKeywordInput("")}
-                className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded-full p-0.5 text-muted-foreground hover:text-foreground"
+                className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded-full p-0.5 text-muted-foreground transition-[color,transform] duration-[var(--motion-fast)] hover:text-foreground active:scale-90"
                 title="Clear search"
               >
                 <X size={12} />
@@ -365,7 +383,7 @@ export function LogsPage({
       ) : (
         <div className="flex min-h-0 flex-1 gap-4">
           {/* 左侧日志流列表 */}
-          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden r-contain corner-continuous border border-border bg-card shadow-card">
+          <div style={{ "--i": 1 } as React.CSSProperties} className="stagger-item relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden r-contain corner-continuous border border-border bg-card shadow-card">
             <div className="flex min-h-0 flex-1 flex-col overflow-x-auto">
               <div className="flex min-h-0 min-w-[680px] flex-1 flex-col">
                 <div
@@ -394,15 +412,18 @@ export function LogsPage({
                       {busy === "olderLogs" ? "Loading older entries…" : "Scroll up for older entries"}
                     </div>
                   )}
-                  {rows.map((row) => {
+                  {rows.map((row, rowIndex) => {
                     const accent = levelAccent(row.level);
                     const selected = row.id === selectedId;
+                    const visibleOffset = rowIndex - Math.max(0, rows.length - 8);
+                    const shouldStaggerRow = staggerRows && visibleOffset >= 0;
                     return (
                       <div
                         key={row.id}
                         role="button"
                         tabIndex={0}
                         aria-selected={selected}
+                        style={shouldStaggerRow ? ({ "--i": visibleOffset } as React.CSSProperties) : undefined}
                         onClick={() => setSelectedId((curr) => (curr === row.id ? null : row.id))}
                         onKeyDown={(e) => {
                           if (e.key === "Enter" || e.key === " ") {
@@ -412,7 +433,8 @@ export function LogsPage({
                         }}
                         className={cn(
                           TABLE_GRID_COLS,
-                          "min-h-[40px] cursor-pointer border-b border-border/40 px-4 py-2 font-mono text-[12px] transition-colors outline-none last:border-b-0",
+                          "min-h-[40px] cursor-pointer border-b border-border/40 px-4 py-2 font-mono text-[12px] transition-colors duration-[var(--motion-instant)] ease-[var(--ease-standard)] outline-none last:border-b-0",
+                          shouldStaggerRow && "stagger-item-fast",
                           accent.row,
                           selected && "!border-l-primary !bg-accent/70",
                         )}
@@ -484,133 +506,172 @@ export function LogsPage({
               </div>
             </div>
 
-            {!stuck && newCount > 0 && (
-              <button
-                type="button"
-                className="absolute right-4 bottom-4 z-10 flex cursor-pointer items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-[11.5px] font-semibold text-primary-foreground shadow-float transition-transform hover:scale-[1.03]"
-                onClick={() => {
-                  setNewCount(0);
-                  setStuck(true);
-                  scrollToBottom();
-                }}
-              >
-                <ArrowDown size={13} />
-                <span>{newCount} new</span>
-              </button>
-            )}
+            <AnimatePresence>
+              {!stuck && newCount > 0 && (
+                <motion.button
+                  key="new-logs-pill"
+                  type="button"
+                  initial={{ opacity: 0, y: 8, scale: 0.92 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 6, scale: 0.94 }}
+                  whileHover={{ scale: 1.03 }}
+                  whileTap={{ scale: 0.95 }}
+                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                  className="absolute right-4 bottom-4 z-10 flex cursor-pointer items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-[11.5px] font-semibold text-primary-foreground shadow-float"
+                  onClick={() => {
+                    setNewCount(0);
+                    setStuck(true);
+                    scrollToBottom();
+                  }}
+                >
+                  <ArrowDown size={13} />
+                  <span>{newCount} new</span>
+                </motion.button>
+              )}
+            </AnimatePresence>
           </div>
 
           {/* 右侧详情检视抽屉 */}
-          {selectedRow && (
-            <aside
-              aria-label="Log entry inspector"
-              className="flex w-[310px] shrink-0 flex-col overflow-hidden r-contain [--nest-gap:14px] corner-continuous border border-border bg-card shadow-card xl:w-[356px]"
-            >
-              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-surface-recessed px-3.5 py-2.5">
-                <div className="flex min-w-0 items-center gap-2">
-                  <span
-                    className={cn(
-                      "rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold uppercase",
-                      levelAccent(selectedRow.level).badge,
-                    )}
-                  >
-                    {levelAccent(selectedRow.level).text}
-                  </span>
-                  <span className="truncate font-mono text-xs font-semibold text-foreground">{selectedRow.event}</span>
-                </div>
-
-                <div className="flex shrink-0 items-center gap-0.5">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    disabled={selectedIndex <= 0}
-                    onClick={() => selectedIndex > 0 && setSelectedId(rows[selectedIndex - 1].id)}
-                    title="Previous log entry"
-                    aria-label="Previous log entry"
-                  >
-                    <ChevronUp size={13} />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    disabled={selectedIndex >= rows.length - 1}
-                    onClick={() => selectedIndex < rows.length - 1 && setSelectedId(rows[selectedIndex + 1].id)}
-                    title="Next log entry"
-                    aria-label="Next log entry"
-                  >
-                    <ChevronDown size={13} />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    onClick={() => setSelectedId(null)}
-                    title="Close inspector"
-                    aria-label="Close inspector"
-                  >
-                    <X size={13} />
-                  </Button>
-                </div>
-              </div>
-
-              <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3.5">
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <MetaCell label="Time" value={selectedRow.time ? new Date(selectedRow.time).toLocaleString() : "—"} mono />
-                  <MetaCell label="Status / Latency" value={`${selectedRow.statusCode ?? "—"} · ${selectedRow.elapsedMs !== undefined ? `${selectedRow.elapsedMs}ms` : "—"}`} mono />
-                  <MetaCell label="Vendor" value={selectedRow.vendor || "—"} />
-                  <MetaCell label="Model" value={selectedRow.model || "—"} mono />
-                </div>
-
-                {selectedRow.requestId && (
-                  <div className="flex items-center justify-between gap-2 r-child border border-border bg-surface-recessed px-2.5 py-1.5 text-xs">
-                    <div className="min-w-0">
-                      <span className="block text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">Request ID</span>
-                      <code className="block truncate font-mono text-[11px] text-foreground select-all">{selectedRow.requestId}</code>
+          <AnimatePresence initial={false}>
+            {selectedRow && (
+              <motion.aside
+                key="log-inspector"
+                aria-label="Log entry inspector"
+                initial={{ width: 0, opacity: 0 }}
+                animate={{ width: isXl ? 356 : 310, opacity: 1 }}
+                exit={{ width: 0, opacity: 0 }}
+                transition={{
+                  width: { duration: 0.24, ease: [0.16, 1, 0.3, 1] },
+                  opacity: { duration: 0.16, ease: [0.16, 1, 0.3, 1] },
+                }}
+                className="flex shrink-0 flex-col overflow-hidden r-contain [--nest-gap:14px] corner-continuous border border-border bg-card shadow-card"
+              >
+                <motion.div
+                  initial={{ x: 14 }}
+                  animate={{ x: 0 }}
+                  exit={{ x: 14 }}
+                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                  style={{ width: isXl ? 356 : 310 }}
+                  className="flex h-full min-h-0 flex-col"
+                >
+                  <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-surface-recessed px-3.5 py-2.5">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span
+                        className={cn(
+                          "rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold uppercase",
+                          levelAccent(selectedRow.level).badge,
+                        )}
+                      >
+                        {levelAccent(selectedRow.level).text}
+                      </span>
+                      <span className="truncate font-mono text-xs font-semibold text-foreground">{selectedRow.event}</span>
                     </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      onClick={() => void copyText(selectedRow.requestId, "Request ID")}
-                      aria-label="Copy Request ID"
-                    >
-                      <Copy size={12} />
-                    </Button>
-                  </div>
-                )}
 
-                {selectedRow.message && (
-                  <div
-                    className={cn(
-                      "r-child border p-2.5 font-mono text-[11.5px] leading-relaxed break-words whitespace-pre-wrap",
-                      selectedRow.level === "error"
-                        ? "border-destructive/30 bg-destructive-soft text-destructive"
-                        : selectedRow.level === "warn"
-                          ? "border-warning/30 bg-warning-soft text-warning"
-                          : "border-border bg-surface-recessed text-foreground",
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        disabled={selectedIndex <= 0}
+                        onClick={() => selectedIndex > 0 && setSelectedId(rows[selectedIndex - 1].id)}
+                        title="Previous log entry"
+                        aria-label="Previous log entry"
+                      >
+                        <ChevronUp size={13} />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        disabled={selectedIndex >= rows.length - 1}
+                        onClick={() => selectedIndex < rows.length - 1 && setSelectedId(rows[selectedIndex + 1].id)}
+                        title="Next log entry"
+                        aria-label="Next log entry"
+                      >
+                        <ChevronDown size={13} />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        onClick={() => setSelectedId(null)}
+                        title="Close inspector"
+                        aria-label="Close inspector"
+                      >
+                        <X size={13} />
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div key={selectedRow.id} className="flex flex-1 flex-col gap-3 overflow-y-auto p-3.5">
+                    <div style={{ "--i": 0 } as React.CSSProperties} className="stagger-item-fast grid grid-cols-2 gap-2 text-xs">
+                      <MetaCell label="Time" value={selectedRow.time ? new Date(selectedRow.time).toLocaleString() : "—"} mono />
+                      <MetaCell label="Status / Latency" value={`${selectedRow.statusCode ?? "—"} · ${selectedRow.elapsedMs !== undefined ? `${selectedRow.elapsedMs}ms` : "—"}`} mono />
+                      <MetaCell label="Vendor" value={selectedRow.vendor || "—"} />
+                      <MetaCell label="Model" value={selectedRow.model || "—"} mono />
+                    </div>
+
+                    {selectedRow.requestId && (
+                      <div
+                        style={{ "--i": 1 } as React.CSSProperties}
+                        className="stagger-item-fast flex items-center justify-between gap-2 r-child border border-border bg-surface-recessed px-2.5 py-1.5 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <span className="block text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">Request ID</span>
+                          <code className="block truncate font-mono text-[11px] text-foreground select-all">{selectedRow.requestId}</code>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          onClick={() => void copyText(selectedRow.requestId, "Request ID")}
+                          aria-label="Copy Request ID"
+                        >
+                          <Copy size={12} />
+                        </Button>
+                      </div>
                     )}
-                  >
-                    {selectedRow.message}
-                  </div>
-                )}
 
-                <div className="flex min-h-0 flex-1 flex-col gap-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10.5px] font-semibold tracking-wider text-muted-foreground uppercase">Raw Payload</span>
-                    <Button type="button" variant="outline" size="xs" onClick={() => void copyText(selectedRow.raw, "JSON")}>
-                      <Copy size={11.5} />
-                      <span>Copy JSON</span>
-                    </Button>
+                    {selectedRow.message && (
+                      <div
+                        style={{ "--i": selectedRow.requestId ? 2 : 1 } as React.CSSProperties}
+                        className={cn(
+                          "stagger-item-fast r-child border p-2.5 font-mono text-[11.5px] leading-relaxed break-words whitespace-pre-wrap",
+                          selectedRow.level === "error"
+                            ? "border-destructive/30 bg-destructive-soft text-destructive"
+                            : selectedRow.level === "warn"
+                              ? "border-warning/30 bg-warning-soft text-warning"
+                              : "border-border bg-surface-recessed text-foreground",
+                        )}
+                      >
+                        {selectedRow.message}
+                      </div>
+                    )}
+
+                    <div
+                      style={
+                        {
+                          "--i": 1 + (selectedRow.requestId ? 1 : 0) + (selectedRow.message ? 1 : 0),
+                        } as React.CSSProperties
+                      }
+                      className="stagger-item-fast flex min-h-0 flex-1 flex-col gap-1.5"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10.5px] font-semibold tracking-wider text-muted-foreground uppercase">Raw Payload</span>
+                        <Button type="button" variant="outline" size="xs" onClick={() => void copyText(selectedRow.raw, "JSON")}>
+                          <Copy size={11.5} />
+                          <span>Copy JSON</span>
+                        </Button>
+                      </div>
+                      <pre className="flex-1 overflow-auto r-child border border-border bg-surface-recessed p-3 font-mono text-[11px] leading-relaxed text-foreground/90 whitespace-pre-wrap break-words">
+                        {formattedJson(selectedRow.raw)}
+                      </pre>
+                    </div>
                   </div>
-                  <pre className="flex-1 overflow-auto r-child border border-border bg-surface-recessed p-3 font-mono text-[11px] leading-relaxed text-foreground/90 whitespace-pre-wrap break-words">
-                    {formattedJson(selectedRow.raw)}
-                  </pre>
-                </div>
-              </div>
-            </aside>
-          )}
+                </motion.div>
+              </motion.aside>
+            )}
+          </AnimatePresence>
         </div>
       )}
     </div>

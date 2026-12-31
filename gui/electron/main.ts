@@ -1424,7 +1424,9 @@ if (!hasSingleInstanceLock) {
     // 注册在 loadConfig 之前：配置损坏导致 catch 跳过后续代码时监听器仍生效。
     nativeTheme.on("updated", () => {
       updateTitleBarOverlay();
-      if (mainWindow && !mainWindow.isDestroyed()) {
+      // 仅在跟随系统模式下向渲染层同步真实 OS 深浅色；固定 light/dark 时
+      // nativeTheme.shouldUseDarkColors 反映的是应用自身覆盖值，不得污染 osDarkFromMain。
+      if (mainWindow && !mainWindow.isDestroyed() && shellTheme === "system") {
         mainWindow.webContents.send("app:osDark", nativeTheme.shouldUseDarkColors);
       }
     });

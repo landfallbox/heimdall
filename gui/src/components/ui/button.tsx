@@ -5,7 +5,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../../lib/utils.ts";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg text-[13px] font-medium transition-colors duration-120 outline-none cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-45 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0",
+  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg text-[13px] font-medium transition-[color,background-color,border-color,box-shadow,filter,transform] duration-[var(--motion-base)] ease-[var(--ease-standard)] outline-none cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.97] active:duration-[var(--motion-instant)] active:ease-out disabled:pointer-events-none disabled:opacity-45 disabled:active:scale-100 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0",
   {
     variants: {
       variant: {
@@ -18,16 +18,16 @@ const buttonVariants = cva(
         secondary:
           "border border-border/70 bg-secondary/90 text-secondary-foreground hover:bg-muted/80 active:bg-muted",
         ghost: "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground active:bg-foreground/[0.08]",
-        link: "text-accent-ink underline-offset-4 hover:underline",
+        link: "text-accent-ink underline-offset-4 hover:underline active:scale-[0.985] active:opacity-75",
       },
       size: {
         default: "h-8 px-3.5 py-1.5 has-[>svg]:px-3",
         sm: "h-7.5 rounded-md px-3 text-xs has-[>svg]:px-2.5",
         xs: "h-6.5 rounded-md px-2.5 text-[11.5px] has-[>svg]:px-2",
         lg: "h-9 rounded-lg px-5 has-[>svg]:px-4",
-        icon: "size-8",
-        "icon-sm": "size-7.5 rounded-md",
-        "icon-xs": "size-6.5 rounded-md",
+        icon: "size-8 active:scale-[0.93]",
+        "icon-sm": "size-7.5 rounded-md active:scale-[0.93]",
+        "icon-xs": "size-6.5 rounded-md active:scale-[0.93]",
       },
     },
     defaultVariants: {

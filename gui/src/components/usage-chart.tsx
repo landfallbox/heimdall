@@ -103,14 +103,23 @@ export function UsageChart({
   metric = "tokens",
   granularity = "day",
   emptyLabel,
+  initialDelayMs = 0,
 }: {
   days: UsageDaily[];
   metric?: UsageChartMetric;
   granularity?: UsageGranularity;
   emptyLabel?: string;
+  initialDelayMs?: number;
 }) {
   const [hiddenModels, setHiddenModels] = React.useState<Set<string>>(() => new Set());
   const [hoveredModel, setHoveredModel] = React.useState<string | null>(null);
+  const [mountDelayActive, setMountDelayActive] = React.useState(() => initialDelayMs > 0);
+
+  React.useEffect(() => {
+    if (!mountDelayActive) return;
+    const timer = window.setTimeout(() => setMountDelayActive(false), initialDelayMs + 1900);
+    return () => window.clearTimeout(timer);
+  }, [mountDelayActive, initialDelayMs]);
 
   const rawDailyValues = days.map((day) => (
     metric === "cost"
@@ -181,6 +190,7 @@ export function UsageChart({
       ? (value: number) => `${Math.round(value)}%`
       : formatCompactTokenCount;
   const ticks = [chartMaximum, chartMaximum * 0.75, chartMaximum * 0.5, chartMaximum * 0.25, 0];
+  const barStaggerStepMs = days.length > 1 ? Math.min(85, Math.round(1150 / (days.length - 1))) : 0;
   const gridColumnsStyle = { gridTemplateColumns: `repeat(${days.length}, minmax(4px, 1fr))` };
 
   function toggleModel(model: string) {
@@ -217,12 +227,12 @@ export function UsageChart({
                 onFocus={() => setHoveredModel(model)}
                 onBlur={() => clearHover(model)}
                 className={cn(
-                  "flex min-w-0 max-w-[190px] cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground outline-none transition-all duration-150 hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
+                  "flex min-w-0 max-w-[190px] cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground outline-none transition-[background-color,color,opacity,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] hover:bg-muted/60 hover:text-foreground active:scale-[0.96] active:duration-[var(--motion-instant)] focus-visible:ring-2 focus-visible:ring-ring/50",
                   hidden && "opacity-40 line-through",
                 )}
               >
                 <i
-                  className="size-2 shrink-0 rounded-full transition-colors duration-150"
+                  className="size-2 shrink-0 rounded-full transition-[background-color,box-shadow] duration-[var(--motion-fast)] ease-[var(--ease-standard)]"
                   style={
                     hidden
                       ? { background: "transparent", boxShadow: `inset 0 0 0 1.5px ${modelColors.get(model)}` }
@@ -295,20 +305,28 @@ export function UsageChart({
                   : "";
               return (
                 <div
-                  className="group relative flex min-w-0 items-end rounded-t-xs transition-colors hover:bg-muted/35"
+                  className="group relative flex min-w-0 items-end rounded-t-xs transition-colors duration-[var(--motion-fast)] ease-[var(--ease-standard)] hover:bg-muted/35"
                   key={day.date}
                 >
                   <div
+                    key={`${day.date}-${metric}-${days.length}`}
                     className={cn(
-                      "flex w-full flex-col-reverse overflow-hidden rounded-t-xs transition-[filter] group-hover:brightness-110",
+                      "chart-bar-rise flex w-full flex-col-reverse overflow-hidden rounded-t-xs transition-[filter] duration-[var(--motion-fast)] ease-[var(--ease-standard)] group-hover:brightness-110",
                       days.length <= 7 && "mx-auto max-w-[72px]",
                     )}
-                    style={{ height: `${barHeightPercent}%` }}
+                    style={
+                      {
+                        height: `${barHeightPercent}%`,
+                        "--bar-i": index,
+                        "--bar-step": `${barStaggerStepMs}ms`,
+                        "--chart-base-delay": mountDelayActive ? `${initialDelayMs}ms` : "0ms",
+                      } as React.CSSProperties
+                    }
                   >
                     {drawnSegments.map((segment) => (
                       <i
                         key={segment.name}
-                        className="w-full shrink-0 transition-opacity duration-150"
+                        className="w-full shrink-0 transition-opacity duration-[var(--motion-fast)] ease-[var(--ease-standard)]"
                         style={{
                           height: barHeightPercent > 0 ? `${(segment.heightPercent / barHeightPercent) * 100}%` : "0%",
                           background: segment.color,
@@ -360,7 +378,7 @@ function UsageChartTooltip({
   return (
     <div
       className={cn(
-        "pointer-events-none absolute top-2 left-1/2 z-10 hidden w-56 -translate-x-1/2 flex-col gap-2 rounded-2xl corner-continuous border border-border bg-popover p-3 text-popover-foreground shadow-float group-hover:flex",
+        "pointer-events-none absolute top-2 left-1/2 z-10 flex w-56 -translate-x-1/2 translate-y-1 scale-95 flex-col gap-2 rounded-2xl corner-continuous border border-border bg-popover p-3 text-popover-foreground opacity-0 shadow-float transition-[opacity,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100",
         edge === "start" && "left-0 translate-x-0",
         edge === "end" && "right-0 left-auto translate-x-0",
       )}

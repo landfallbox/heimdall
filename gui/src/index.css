@@ -171,6 +171,22 @@
   --radius-xl: 14px;
   --radius-2xl: 16px;
 
+  /* ============ Motion Tokens（动效设计原则 §2） ============ */
+  --motion-instant: 90ms;
+  --motion-exit: 120ms;
+  --motion-fast: 140ms;
+  --motion-base: 180ms;
+  --motion-slow: 260ms;
+  --motion-page: 320ms;
+
+  --ease-standard: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-emphasis: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring-soft: cubic-bezier(0.34, 1.32, 0.64, 1);
+
+  --stagger-step: 145ms;
+  --stagger-max: 7;
+
   --animate-status-pulse: status-pulse 2.2s ease-in-out infinite;
 
   @keyframes status-pulse {
@@ -220,33 +236,13 @@
     background: color-mix(in srgb, var(--primary) 28%, transparent);
   }
 
-  /* Fluent 极细自动收敛滚动条 */
+  /* 全局隐藏占位滚动条（保留滚轮/触控板/键盘滚动），彻底消除内容出现/消失时的卡片位移 */
   * {
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--muted-foreground) 34%, transparent) transparent;
+    scrollbar-width: none;
   }
 
   *::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-
-  *::-webkit-scrollbar-track,
-  *::-webkit-scrollbar-corner {
-    background: transparent;
-  }
-
-  *::-webkit-scrollbar-thumb {
-    min-height: 32px;
-    border: 1.5px solid transparent;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--muted-foreground) 34%, transparent);
-    background-clip: padding-box;
-  }
-
-  *::-webkit-scrollbar-thumb:hover {
-    background: color-mix(in srgb, var(--muted-foreground) 58%, transparent);
-    background-clip: padding-box;
+    display: none;
   }
 }
 
@@ -263,25 +259,88 @@
   corner-shape: superellipse(var(--corner-k, 1.25));
 }
 
-.popover-panel {
-  transform-origin: var(--radix-popover-content-transform-origin);
-  animation: popover-in 0.14s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-@keyframes popover-in {
-  from {
-    opacity: 0;
-    transform: translateY(3px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
+[data-slot="popover-content"],
 [data-slot="select-content"] {
-  transform-origin: var(--radix-select-content-transform-origin, top center);
+  transform-origin: var(--radix-popover-content-transform-origin, var(--radix-select-content-transform-origin, top center));
   will-change: transform, opacity;
+}
+
+/* ============ Stagger & Micro-motion Helpers（动效原则 §3 / §4） ============ */
+@keyframes heimdall-stagger-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  /* 提前锁定目标不透明度（兼容禁用态卡片），避开长尾缓出阶段的 8-bit 灰阶步进与半透明抖动闪纹 */
+  38% {
+    opacity: var(--stagger-opacity, 1);
+  }
+  100% {
+    opacity: var(--stagger-opacity, 1);
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.stagger-item {
+  isolation: isolate;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  animation: heimdall-stagger-in 760ms var(--ease-emphasis) backwards;
+  animation-delay: calc(var(--stagger-base, 0ms) + min(var(--i, 0), var(--stagger-max, 7)) * var(--stagger-step, 145ms));
+}
+
+.stagger-item-fast {
+  isolation: isolate;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  animation: heimdall-stagger-in 650ms var(--ease-emphasis) backwards;
+  animation-delay: calc(var(--stagger-base, 0ms) + min(var(--i, 0), 8) * 110ms);
+}
+
+@keyframes chart-bar-rise {
+  0% {
+    opacity: 0;
+    transform: scaleY(0) translateZ(0);
+  }
+  28% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: scaleY(1) translateZ(0);
+  }
+}
+
+.chart-bar-rise {
+  transform-origin: bottom;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  animation: chart-bar-rise 780ms var(--ease-emphasis) backwards;
+  animation-delay: calc(var(--chart-base-delay, 0ms) + var(--bar-i, 0) * var(--bar-step, 50ms));
+}
+
+/* 供应商卡片启用/禁用与悬停统一柔和调光曲线，避免开关灯式的生硬切换 */
+.upstream-card {
+  transition-property: border-color, background-color, box-shadow, opacity;
+  transition-duration: 460ms;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 主题切换：以点击处为起点柔和有机雾化扩散（View Transitions API + 高斯模糊不规则 SVG 遮罩） */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cdefs%3E%3Cfilter id='b' x='-35%25' y='-35%25' width='170%25' height='170%25'%3E%3CfeGaussianBlur stdDeviation='11'/%3E%3C/filter%3E%3C/defs%3E%3Cpath d='M100 26 C140 24 172 52 174 94 C176 138 144 174 102 174 C60 174 26 142 26 100 C26 58 60 28 100 26 Z' fill='white' filter='url(%23b)'/%3E%3C/svg%3E");
+  mask-repeat: no-repeat;
 }
 
 /* ============ sonner 通知（WinUI Fluent 2 Flyout/Toast） ============ */
@@ -336,7 +395,14 @@
   background: transparent;
   color: var(--muted-foreground);
   opacity: 0.65;
-  transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
+  transition:
+    opacity var(--motion-fast) var(--ease-standard),
+    background-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard),
+    transform var(--motion-instant) ease-out;
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-close-button]:active {
+  transform: scale(0.9);
 }
 [data-sonner-toaster] [data-sonner-toast][data-styled="true"]:hover [data-close-button],
 [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-close-button]:hover {
@@ -377,10 +443,23 @@
   white-space: nowrap;
   cursor: pointer;
   user-select: none;
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard),
+    transform var(--motion-base) var(--ease-standard);
   background: transparent;
   border: 1px solid var(--border);
   color: var(--muted-foreground);
+}
+
+.vllm-thinking-pill:active:not(:disabled) {
+  transform: scale(0.96);
+  transition-duration:
+    var(--motion-fast),
+    var(--motion-fast),
+    var(--motion-fast),
+    var(--motion-instant);
 }
 
 .vllm-thinking-pill:hover:not(:disabled) {
@@ -423,7 +502,9 @@
   pointer-events: none;
   opacity: 0;
   transform: translateY(4px);
-  transition: opacity 0.15s ease, transform 0.15s ease;
+  transition:
+    opacity var(--motion-fast) var(--ease-standard),
+    transform var(--motion-fast) var(--ease-standard);
   z-index: 50;
 }
 .vllm-thinking-pill:hover::after {
@@ -488,10 +569,10 @@
 }
 [data-slot="tooltip-content"][data-state="delayed-open"],
 [data-slot="tooltip-content"][data-state="instant-open"] {
-  animation: heimdall-tooltip-in 210ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: heimdall-tooltip-in 210ms var(--ease-emphasis) forwards;
 }
 [data-slot="tooltip-content"][data-state="closed"] {
-  animation: heimdall-tooltip-out 130ms ease-in forwards;
+  animation: heimdall-tooltip-out var(--motion-exit) var(--ease-exit) forwards;
 }
 
 .electron-shell .app-shell {
@@ -520,12 +601,18 @@
   padding-left: calc(78px / var(--ui-zoom, 1));
 }
 
+html.window-inactive .animate-status-pulse {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
   }
 }

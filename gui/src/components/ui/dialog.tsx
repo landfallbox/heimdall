@@ -20,18 +20,21 @@ function DialogClose({ ...props }: React.ComponentProps<typeof DialogPrimitive.C
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
 }
 
-function DialogOverlay({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
-  return (
-    <DialogPrimitive.Overlay
-      data-slot="dialog-overlay"
-      className={cn(
-        "fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
+const DialogOverlay = React.forwardRef<
+  React.ElementRef<typeof DialogPrimitive.Overlay>,
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay>
+>(({ className, ...props }, ref) => (
+  <DialogPrimitive.Overlay
+    ref={ref}
+    data-slot="dialog-overlay"
+    className={cn(
+      "fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-[var(--motion-base)] data-[state=open]:ease-[var(--ease-standard)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-[var(--motion-exit)] data-[state=closed]:ease-[var(--ease-exit)]",
+      className,
+    )}
+    {...props}
+  />
+));
+DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
 function DialogContent({
   className,
@@ -45,8 +48,9 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 r-contain [--r-contain:var(--radius-2xl)] [--nest-gap:20px] corner-continuous border border-border bg-card p-5 shadow-float duration-180 sm:max-w-lg",
-          "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95",
+          "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 r-contain [--r-contain:var(--radius-2xl)] [--nest-gap:20px] corner-continuous border border-border bg-card p-5 shadow-float sm:max-w-lg",
+          "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:slide-in-from-bottom-[6px] data-[state=open]:duration-[var(--motion-base)] data-[state=open]:ease-[var(--ease-standard)]",
+          "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=closed]:slide-out-to-bottom-[4px] data-[state=closed]:duration-[var(--motion-exit)] data-[state=closed]:ease-[var(--ease-exit)]",
           className,
         )}
         {...props}
@@ -56,7 +60,7 @@ function DialogContent({
           <DialogPrimitive.Close
             data-slot="dialog-close"
             className={cn(
-              "absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring/50 focus:ring-offset-1 focus:outline-none disabled:pointer-events-none",
+              "absolute top-4 right-4 cursor-pointer rounded-lg p-1 text-muted-foreground opacity-75 transition-[opacity,background-color,color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] hover:bg-muted/70 hover:text-foreground hover:opacity-100 active:scale-[0.92] active:duration-[var(--motion-instant)] focus:ring-2 focus:ring-ring/50 focus:ring-offset-1 focus:outline-none disabled:pointer-events-none",
             )}
           >
             <XIcon className="size-4" />

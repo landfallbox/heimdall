@@ -9,19 +9,20 @@ function Switch({ className, ...props }: React.ComponentProps<typeof SwitchPrimi
     <SwitchPrimitive.Root
       data-slot="switch"
       className={cn(
-        "peer group inline-flex h-[18px] w-9 shrink-0 cursor-pointer items-center rounded-full border outline-none transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-45 [transform:translateZ(0)]",
+        "peer group inline-flex h-[18px] w-9 shrink-0 cursor-pointer items-center rounded-full border outline-none transition-[background-color,border-color,filter] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-45 [transform:translateZ(0)]",
         "data-[state=unchecked]:border-foreground/45 data-[state=unchecked]:bg-transparent hover:data-[state=unchecked]:bg-foreground/[0.05]",
         "data-[state=checked]:border-primary data-[state=checked]:bg-primary hover:data-[state=checked]:brightness-[1.06] dark:hover:data-[state=checked]:brightness-[0.94]",
         className,
       )}
       {...props}
     >
+      {/* 类 Apple UISwitch：按住时贴靠外侧边界轻微横向伸展（~12%），松开后无回弹平滑滑动 */}
       <SwitchPrimitive.Thumb
         data-slot="switch-thumb"
         className={cn(
-          "pointer-events-none block rounded-full transition-all duration-150",
-          "size-2.5 translate-x-[3px] bg-foreground/65 group-hover:size-[11px]",
-          "data-[state=checked]:size-3 data-[state=checked]:translate-x-[19px] data-[state=checked]:bg-primary-foreground",
+          "pointer-events-none block size-3 rounded-full transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)]",
+          "origin-left translate-x-[3px] scale-[0.833] bg-foreground/65 group-hover:scale-[0.9] group-active:scale-x-[1.08] group-active:scale-y-[0.833]",
+          "data-[state=checked]:origin-right data-[state=checked]:translate-x-[19px] data-[state=checked]:scale-100 data-[state=checked]:bg-primary-foreground data-[state=checked]:group-active:scale-x-[1.14] data-[state=checked]:group-active:scale-y-100",
         )}
       />
     </SwitchPrimitive.Root>

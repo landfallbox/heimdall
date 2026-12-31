@@ -1,4 +1,5 @@
 import * as React from "react";
+import { motion } from "motion/react";
 import { ArrowDown, ArrowUp, Loader2, RefreshCw } from "lucide-react";
 
 import { SegmentedControl } from "../components/segmented-control.tsx";
@@ -105,7 +106,7 @@ export function UsagePage({ usage, query, onQueryChange, onRefreshUsage, busy }:
   return (
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 px-7 py-5">
       {/* Global range & filter toolbar (aligned with Logs page control rhythm) */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
+      <div style={{ "--i": 0 } as React.CSSProperties} className="stagger-item flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <div
             className="inline-flex h-8 items-center rounded-full border border-border bg-surface-recessed p-0.5"
@@ -125,13 +126,18 @@ export function UsagePage({ usage, query, onQueryChange, onRefreshUsage, busy }:
                       aria-pressed={active}
                       onClick={() => onQueryChange({ ...query, range: item.value })}
                       className={cn(
-                        "h-full cursor-pointer rounded-full px-2.5 text-[12px] font-medium whitespace-nowrap transition-colors",
-                        active
-                          ? "bg-card text-foreground shadow-sm ring-1 ring-border/70"
-                          : "text-muted-foreground hover:text-foreground",
+                        "relative h-full cursor-pointer rounded-full px-2.5 text-[12px] font-medium whitespace-nowrap transition-[color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] active:scale-[0.96] active:duration-[var(--motion-instant)]",
+                        active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
                       )}
                     >
-                      {item.label}
+                      {active && (
+                        <motion.span
+                          layoutId="usage-range-pill"
+                          transition={{ type: "spring", stiffness: 520, damping: 42 }}
+                          className="absolute inset-0 rounded-full bg-card shadow-sm ring-1 ring-border/70"
+                        />
+                      )}
+                      <span className="relative z-10">{item.label}</span>
                     </button>
                   );
                 })}
@@ -197,6 +203,7 @@ export function UsagePage({ usage, query, onQueryChange, onRefreshUsage, busy }:
       {/* 4 uniform single-metric KPI cards with CSS subgrid alignment */}
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4 lg:grid-rows-[auto_auto_auto]">
         <KpiCard
+          index={1}
           title="Total tokens"
           value={
             <span className="truncate font-mono text-2xl leading-tight font-semibold tabular-nums text-foreground" title={formatTokenCount(selected.totalTokens)}>
@@ -211,6 +218,7 @@ export function UsagePage({ usage, query, onQueryChange, onRefreshUsage, busy }:
         />
 
         <KpiCard
+          index={1.4}
           title="Requests"
           value={
             <span className="truncate font-mono text-2xl leading-tight font-semibold tabular-nums text-foreground">
@@ -234,6 +242,7 @@ export function UsagePage({ usage, query, onQueryChange, onRefreshUsage, busy }:
         />
 
         <KpiCard
+          index={1.8}
           title="Est. cost"
           value={<EqualWeightCosts costs={selected.costs} />}
           sub={
@@ -264,6 +273,7 @@ export function UsagePage({ usage, query, onQueryChange, onRefreshUsage, busy }:
         />
 
         <KpiCard
+          index={2.2}
           title="Cache hit rate"
           value={
             <span className="truncate font-mono text-2xl leading-tight font-semibold tabular-nums text-foreground">
@@ -299,7 +309,7 @@ export function UsagePage({ usage, query, onQueryChange, onRefreshUsage, busy }:
       </div>
 
       {/* Trend chart card */}
-      <Card className="gap-3">
+      <Card style={{ "--i": 3 } as React.CSSProperties} className="stagger-item gap-3">
         <CardHeader className="pb-0">
           <CardTitle className="text-[14.5px]">Usage trend · {RANGE_TITLES[activeRange]}</CardTitle>
           <CardAction className="flex flex-wrap items-center justify-end gap-2">
@@ -317,7 +327,7 @@ export function UsagePage({ usage, query, onQueryChange, onRefreshUsage, busy }:
           </CardAction>
         </CardHeader>
         <CardContent>
-          <UsageChart days={series} granularity={granularity} metric={chartMetric} />
+          <UsageChart days={series} granularity={granularity} metric={chartMetric} initialDelayMs={150} />
         </CardContent>
       </Card>
 
@@ -338,12 +348,14 @@ export function UsagePage({ usage, query, onQueryChange, onRefreshUsage, busy }:
 }
 
 function KpiCard({
+  index,
   title,
   value,
   sub,
   subTitle,
   badge,
 }: {
+  index: number;
   title: string;
   value: React.ReactNode;
   sub: string;
@@ -351,7 +363,10 @@ function KpiCard({
   badge?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col justify-between gap-2 r-contain [--nest-gap:16px] corner-continuous border border-border bg-card px-4 py-3.5 shadow-card lg:row-span-3 lg:grid lg:grid-rows-subgrid lg:gap-y-2">
+    <div
+      style={{ "--i": index } as React.CSSProperties}
+      className="stagger-item flex flex-col justify-between gap-2 r-contain [--nest-gap:16px] corner-continuous border border-border bg-card px-4 py-3.5 shadow-card transition-[border-color] duration-[var(--motion-fast)] ease-[var(--ease-standard)] hover:border-foreground/15 lg:row-span-3 lg:grid lg:grid-rows-subgrid lg:gap-y-2"
+    >
       <div className="flex min-h-[20px] items-center justify-between gap-2">
         <span className="text-[10.5px] font-bold tracking-wider text-muted-foreground uppercase">{title}</span>
         {badge}
@@ -443,6 +458,18 @@ function BreakdownTableCard({
 }) {
   const totalTokensSum = Math.max(1, groups.reduce((sum, group) => sum + group.totalTokens, 0));
   const sorted = React.useMemo(() => sortGroups(groups, sortColumn, sortDir), [groups, sortColumn, sortDir]);
+  const [animateRows, setAnimateRows] = React.useState(true);
+  const [rowBaseDelay, setRowBaseDelay] = React.useState("780ms");
+  const isFirstModeRef = React.useRef(true);
+
+  React.useEffect(() => {
+    const base = isFirstModeRef.current ? "780ms" : "100ms";
+    isFirstModeRef.current = false;
+    setRowBaseDelay(base);
+    setAnimateRows(true);
+    const timer = window.setTimeout(() => setAnimateRows(false), 3400);
+    return () => window.clearTimeout(timer);
+  }, [mode]);
 
   const sortHeader = (column: SortColumn, label: string, alignRight = true) => {
     const active = sortColumn === column;
@@ -451,19 +478,27 @@ function BreakdownTableCard({
         type="button"
         onClick={() => onSort(column)}
         className={cn(
-          "inline-flex cursor-pointer items-center gap-1 text-[10.5px] font-semibold tracking-wider uppercase transition-colors hover:text-foreground",
+          "inline-flex cursor-pointer items-center gap-1 text-[10.5px] font-semibold tracking-wider uppercase transition-[color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] hover:text-foreground active:scale-[0.96] active:duration-[var(--motion-instant)]",
           alignRight && "justify-end",
           active ? "text-foreground" : "text-muted-foreground",
         )}
       >
-        <span>{label}</span>
-        {active && (sortDir === "desc" ? <ArrowDown size={11} /> : <ArrowUp size={11} />)}
+        <span
+          className={cn(
+            "inline-flex w-[11px] shrink-0 items-center justify-center transition-[opacity,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)]",
+            active ? "opacity-100" : "opacity-0",
+          )}
+          aria-hidden="true"
+        >
+          {sortDir === "asc" ? <ArrowUp size={11} /> : <ArrowDown size={11} />}
+        </span>
+        <span className="whitespace-nowrap">{label}</span>
       </button>
     );
   };
 
   return (
-    <Card className="gap-0 overflow-hidden py-0">
+    <Card style={{ "--i": 4 } as React.CSSProperties} className="stagger-item min-h-[320px] gap-0 overflow-hidden py-0">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-5 py-3">
         <span className="text-[14px] font-semibold">Breakdown · {rangeLabel}</span>
         <SegmentedControl
@@ -484,18 +519,18 @@ function BreakdownTableCard({
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-xs">
+          <table className="w-full table-fixed border-collapse text-xs">
             <thead>
               <tr className="border-b border-border/70 text-[10.5px] font-semibold tracking-wider text-muted-foreground uppercase">
-                <th className="min-w-[200px] px-5 py-2.5 text-left font-semibold">
+                <th className="w-[28%] px-5 py-2.5 text-left font-semibold">
                   {mode === "models" ? "Model" : "Vendor"}
                 </th>
-                <th className="px-3 py-2.5 text-right">{sortHeader("requestCount", "Reqs")}</th>
-                <th className="px-3 py-2.5 text-right">{sortHeader("totalTokens", "Tokens")}</th>
-                <th className="w-[128px] px-3 py-2.5 text-right font-semibold">Share</th>
-                <th className="px-3 py-2.5 text-right">{sortHeader("cacheRate", "Cache hit")}</th>
-                <th className="px-3 py-2.5 text-right">{sortHeader("cost", "Est. cost")}</th>
-                <th className="px-5 py-2.5 text-right font-semibold">Saved</th>
+                <th className="w-[10%] px-3 py-2.5 text-right">{sortHeader("requestCount", "Reqs")}</th>
+                <th className="w-[12%] px-3 py-2.5 text-right">{sortHeader("totalTokens", "Tokens")}</th>
+                <th className="w-[10%] px-3 py-2.5 text-right font-semibold">Share</th>
+                <th className="w-[13%] px-3 py-2.5 text-right">{sortHeader("cacheRate", "Cache hit")}</th>
+                <th className="w-[14%] px-3 py-2.5 text-right">{sortHeader("cost", "Est. cost")}</th>
+                <th className="w-[13%] px-5 py-2.5 text-right font-semibold">Saved</th>
               </tr>
             </thead>
             <tbody>
@@ -503,7 +538,6 @@ function BreakdownTableCard({
                 const chartColor = `var(--chart-${(idx % 6) + 1})`;
                 const shareRatio = group.totalTokens / totalTokensSum;
                 const shareLabel = shareRatio > 0 && shareRatio < 0.01 ? "<1%" : `${Math.round(shareRatio * 100)}%`;
-                const shareBarPct = group.totalTokens > 0 ? Math.max(2, Math.round(shareRatio * 100)) : 0;
                 const boundedCached = Math.min(group.cachedInputTokens || 0, group.inputTokens || 0);
                 const uncachedInput = Math.max(0, (group.inputTokens || 0) - boundedCached);
                 const cacheHitLabel = formatCacheHitPercent(boundedCached, group.inputTokens);
@@ -521,9 +555,17 @@ function BreakdownTableCard({
 
                 return (
                   <tr
-                    key={group.name}
+                    key={`${mode}-${group.name}`}
                     title={rowTitle}
-                    className="border-b border-border/50 transition-colors last:border-b-0 hover:bg-muted/45"
+                    style={
+                      animateRows
+                        ? ({ "--i": idx, "--stagger-base": rowBaseDelay } as React.CSSProperties)
+                        : undefined
+                    }
+                    className={cn(
+                      "border-b border-border/50 transition-colors duration-[var(--motion-fast)] ease-[var(--ease-standard)] last:border-b-0 hover:bg-muted/45",
+                      animateRows && "stagger-item",
+                    )}
                   >
                     <td className="px-5 py-2.5">
                       <span className="flex min-w-0 items-center gap-2">
@@ -539,15 +581,8 @@ function BreakdownTableCard({
                     <td className="px-3 py-2.5 text-right font-mono font-semibold tabular-nums text-foreground">
                       {formatCompactTokenCount(group.totalTokens)}
                     </td>
-                    <td className="px-3 py-2.5">
-                      <div className="flex items-center justify-end gap-2">
-                        <div className="h-1.5 w-16 overflow-hidden rounded-full bg-surface-recessed">
-                          <div className="h-full rounded-full" style={{ width: `${shareBarPct}%`, background: chartColor }} />
-                        </div>
-                        <span className="w-8 text-right font-mono text-[11px] tabular-nums text-muted-foreground">
-                          {shareLabel}
-                        </span>
-                      </div>
+                    <td className="px-3 py-2.5 text-right font-mono text-[11px] tabular-nums text-muted-foreground">
+                      {shareLabel}
                     </td>
                     <td className="px-3 py-2.5 text-right">
                       {group.inputTokens > 0 ? (

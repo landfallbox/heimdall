@@ -43,7 +43,7 @@ export function SegmentedControl<T extends string>({
             onClick={() => onChange(option.value)}
             aria-pressed={active}
             className={cn(
-              "relative flex-1 min-w-max cursor-pointer whitespace-nowrap rounded-full font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45",
+              "relative flex-1 min-w-max cursor-pointer whitespace-nowrap rounded-full font-medium transition-[color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] active:scale-[0.97] active:duration-[var(--motion-instant)] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100",
               size === "sm" ? "h-7 px-2.5 text-[11.5px]" : "h-7.5 px-3 text-xs",
               active ? "font-semibold text-foreground" : "text-muted-foreground hover:text-foreground",
             )}

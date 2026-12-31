@@ -3,6 +3,17 @@ import type { ThemeMode } from "./config-draft.ts";
 const DARK_MEDIA = "(prefers-color-scheme: dark)";
 
 let currentMode: ThemeMode = "system";
+let suppressTransition = false;
+let lastAppliedDark: boolean | null = null;
+let pendingThemeOrigin: { x: number; y: number; expiresAt: number } | null = null;
+
+/**
+ * 记录下一次主题切换扩散动画的视觉中心点（由设置页主题卡片点击时注入）。
+ * 保留短暂有效期，确保切回 system 模式时等主进程回传 osDark 后仍能消费到原点击坐标。
+ */
+export function setPendingThemeOrigin(x: number, y: number): void {
+  pendingThemeOrigin = { x, y, expiresAt: Date.now() + 800 };
+}
 
 /**
  * 已知的系统深色状态。首帧由主进程注入（URL osDark 参数），
@@ -49,7 +60,73 @@ export function applyTheme(mode: ThemeMode, osDarkOverride?: boolean): void {
     mode === "dark" ||
     (mode === "system" &&
       (osDarkFromMain ?? knownOsDark ?? window.matchMedia(DARK_MEDIA).matches));
-  document.documentElement.classList.toggle("dark", prefersDark);
+
+  const root = document.documentElement;
+  const prevDark =
+    lastAppliedDark !== null
+      ? lastAppliedDark
+      : typeof root.classList?.contains === "function"
+        ? root.classList.contains("dark")
+        : null;
+
+  const canViewTransition =
+    !suppressTransition &&
+    prevDark !== null &&
+    prevDark !== prefersDark &&
+    typeof (document as Document & { startViewTransition?: unknown }).startViewTransition === "function" &&
+    typeof window.innerWidth === "number" &&
+    typeof window.matchMedia === "function" &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  lastAppliedDark = prefersDark;
+
+  if (canViewTransition) {
+    const activeOrigin = pendingThemeOrigin && Date.now() <= pendingThemeOrigin.expiresAt ? pendingThemeOrigin : null;
+    pendingThemeOrigin = null;
+    const x = activeOrigin ? activeOrigin.x : window.innerWidth / 2;
+    const y = activeOrigin ? activeOrigin.y : window.innerHeight / 2;
+    const maxRadius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+    // 遮罩有效扩散半径约占 maskSize 的 37%，放大至 maxRadius * 2.8 可确保柔和边缘完整越过屏幕四角
+    const startSize = 24;
+    const endSize = Math.ceil(maxRadius * 2.8);
+    const vt = (
+      document as Document & {
+        startViewTransition: (cb: () => void) => { ready: Promise<void> };
+      }
+    ).startViewTransition(() => {
+      root.classList.toggle("dark", prefersDark);
+    });
+    void vt.ready
+      .then(() => {
+        if (typeof root.animate !== "function") return;
+        root.animate(
+          [
+            {
+              maskSize: `${startSize}px ${startSize}px`,
+              maskPosition: `${Math.round(x - startSize / 2)}px ${Math.round(y - startSize / 2)}px`,
+            },
+            {
+              maskSize: `${endSize}px ${endSize}px`,
+              maskPosition: `${Math.round(x - endSize / 2)}px ${Math.round(y - endSize / 2)}px`,
+            },
+          ],
+          {
+            duration: 820,
+            easing: "cubic-bezier(0.37, 0, 0.22, 1)",
+            pseudoElement: "::view-transition-new(root)",
+            fill: "forwards",
+          },
+        );
+      })
+      .catch(() => {});
+    return;
+  }
+
+  if (prevDark !== null && prevDark !== prefersDark) {
+    pendingThemeOrigin = null;
+  }
+
+  root.classList.toggle("dark", prefersDark);
 }
 
 /**
@@ -59,7 +136,9 @@ export function applyTheme(mode: ThemeMode, osDarkOverride?: boolean): void {
  * change 事件会刷新 knownOsDark，使后续 applyTheme 跟随真实 OS 偏好。
  */
 export function initTheme(mode: ThemeMode, osDarkOverride?: boolean): void {
+  suppressTransition = true;
   applyTheme(mode, osDarkOverride);
+  suppressTransition = false;
   window.matchMedia(DARK_MEDIA).addEventListener("change", (e) => {
     knownOsDark = e.matches;
     if (currentMode === "system") applyTheme("system");

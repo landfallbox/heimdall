@@ -12,6 +12,8 @@ import type { AgentHookId, InboxStateSnapshot } from "../types.ts";
 interface InboxSettingsSectionProps {
   state: InboxStateSnapshot | null;
   onStateChange: (state: InboxStateSnapshot) => void;
+  className?: string;
+  style?: React.CSSProperties;
 }
 
 function keyEventToSpec(event: KeyboardEvent): string | null {
@@ -37,7 +39,7 @@ function keyEventToSpec(event: KeyboardEvent): string | null {
   return [...mods, normalizedKey].join("+");
 }
 
-export function InboxSettingsSection({ state, onStateChange }: InboxSettingsSectionProps) {
+export function InboxSettingsSection({ state, onStateChange, className, style }: InboxSettingsSectionProps) {
   const [recording, setRecording] = useState(false);
   const [pendingMods, setPendingMods] = useState<string[]>([]);
   const [busyKey, setBusyKey] = useState("");
@@ -157,7 +159,8 @@ export function InboxSettingsSection({ state, onStateChange }: InboxSettingsSect
   return (
     <section
       id="agent-inbox-settings"
-      className="flex scroll-mt-6 flex-col r-contain [--nest-gap:20px] corner-continuous border border-border bg-card px-5 py-4 shadow-card"
+      style={style}
+      className={cn("flex scroll-mt-6 flex-col r-contain [--nest-gap:20px] corner-continuous border border-border bg-card px-5 py-4 shadow-card", className)}
     >
       {/* Header */}
       <div className="flex items-center justify-between gap-3 pb-3">
@@ -190,9 +193,9 @@ export function InboxSettingsSection({ state, onStateChange }: InboxSettingsSect
                     setRecording((prev) => !prev);
                   }}
                   className={cn(
-                    "min-w-[120px] cursor-pointer rounded-md border px-3 py-1 font-mono text-xs transition-colors",
+                    "min-w-[120px] cursor-pointer rounded-md border px-3 py-1 font-mono text-xs transition-[color,background-color,border-color,box-shadow,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] active:scale-[0.97] active:duration-[var(--motion-instant)]",
                     recording
-                      ? "border-primary bg-primary/10 text-accent-ink"
+                      ? "border-primary bg-primary/10 text-accent-ink ring-2 ring-primary/25"
                       : hotkeyError
                         ? "border-destructive/60 bg-destructive-soft/60 text-destructive"
                         : "border-border bg-surface-recessed/70 text-foreground hover:border-primary/50",
