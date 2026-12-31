@@ -360,7 +360,24 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const unsubscribe = getDesktopApi().onConfigChanged?.(() => {
+    const unsubscribe = getDesktopApi().onConfigChanged?.((payload) => {
+      if (payload?.inboxOnly && payload.inbox && payload.revision) {
+        configRevisionRef.current = payload.revision;
+        setConfigRevision(payload.revision);
+        persistedDraftRef.current = {
+          ...persistedDraftRef.current,
+          inbox: payload.inbox,
+        };
+        setPersistedDraft((current) => ({
+          ...current,
+          inbox: payload.inbox,
+        }));
+        setDraft((current) => ({
+          ...current,
+          inbox: payload.inbox,
+        }));
+        return;
+      }
       setConfigChanged(true);
     });
 
@@ -687,6 +704,7 @@ export default function App() {
         config: toConfig({
           ...nextDraft,
           app: persistedDraftRef.current.app,
+          inbox: persistedDraftRef.current.inbox,
         }),
         revision: configRevisionRef.current || configRevision,
       });
