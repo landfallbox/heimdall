@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { type CSSProperties, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   GitBranch,
@@ -91,7 +91,7 @@ export function InboxPage({ state, onStateChange, onOpenSettings }: InboxPagePro
 
   return (
     <div className="mx-auto flex w-full max-w-[780px] flex-col gap-4 px-8 py-6">
-      <div className="flex items-center justify-between gap-4">
+      <div style={{ "--i": 0 } as CSSProperties} className="stagger-item flex items-center justify-between gap-4">
         <h1 className="text-[19px] font-semibold tracking-tight text-foreground">Inbox</h1>
         <div className="flex items-center gap-2">
           <Button
@@ -114,7 +114,10 @@ export function InboxPage({ state, onStateChange, onOpenSettings }: InboxPagePro
         </div>
       </div>
 
-      <section className="flex flex-col gap-3 r-contain [--nest-gap:20px] corner-continuous border border-border bg-card p-5 shadow-card">
+      <section
+        style={{ "--i": 1 } as CSSProperties}
+        className="stagger-item flex min-h-[300px] flex-col gap-3 r-contain [--nest-gap:20px] corner-continuous border border-border bg-card p-5 shadow-card"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             {(["all", "copilot", "antigravity", "codex"] as SourceFilter[]).map((src) => {
@@ -126,14 +129,21 @@ export function InboxPage({ state, onStateChange, onOpenSettings }: InboxPagePro
                   type="button"
                   onClick={() => setFilter(src)}
                   className={cn(
-                    "cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors",
-                    active
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-surface-recessed text-muted-foreground hover:text-foreground",
+                    "relative cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-[color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] active:scale-[0.96] active:duration-[var(--motion-instant)]",
+                    active ? "text-primary-foreground" : "bg-surface-recessed text-muted-foreground hover:text-foreground",
                   )}
                 >
-                  {src === "all" ? "All" : sourceMeta(src).label}
-                  <span className="ml-1 opacity-75 tabular-nums">{count}</span>
+                  {active && (
+                    <motion.span
+                      layoutId="inbox-filter-pill"
+                      transition={{ type: "spring", stiffness: 520, damping: 42 }}
+                      className="absolute inset-0 rounded-full bg-primary"
+                    />
+                  )}
+                  <span className="relative z-10">
+                    {src === "all" ? "All" : sourceMeta(src).label}
+                    <span className="ml-1 opacity-75 tabular-nums">{count}</span>
+                  </span>
                 </button>
               );
             })}
@@ -160,9 +170,9 @@ export function InboxPage({ state, onStateChange, onOpenSettings }: InboxPagePro
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, x: 18 }}
-                    transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                    transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                     onClick={() => handleJump(item.id)}
-                    className="group flex cursor-pointer items-center gap-3 r-child border border-transparent bg-surface-recessed/55 px-3.5 py-2.5 transition-all hover:border-border hover:bg-accent/50 active:scale-[0.995]"
+                    className="group flex cursor-pointer items-center gap-3 r-child border border-transparent bg-surface-recessed/55 px-3.5 py-2.5 transition-[border-color,background-color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] hover:border-border hover:bg-accent/50 active:scale-[0.99] active:duration-[var(--motion-instant)]"
                   >
                     <span
                       className={cn(
@@ -201,7 +211,7 @@ export function InboxPage({ state, onStateChange, onOpenSettings }: InboxPagePro
                       type="button"
                       aria-label="Remove session"
                       onClick={(event) => handleRemove(event, item.id)}
-                      className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground opacity-0 transition-all group-hover:opacity-100 hover:bg-destructive/15 hover:text-destructive"
+                      className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground opacity-0 scale-95 transition-[opacity,background-color,color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] group-hover:scale-100 group-hover:opacity-100 hover:bg-destructive/15 hover:text-destructive active:scale-90"
                     >
                       <X size={13} />
                     </button>

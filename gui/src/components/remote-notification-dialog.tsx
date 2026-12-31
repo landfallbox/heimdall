@@ -68,7 +68,7 @@ export function RemoteNotificationDialog({
             aria-label="Close"
             disabled={busy}
             onClick={() => void onSnooze(notification.id)}
-            className="absolute top-[18px] right-[18px] inline-flex size-[30px] cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground focus:ring-2 focus:ring-ring/50 focus:outline-none disabled:pointer-events-none disabled:opacity-50"
+            className="absolute top-[18px] right-[18px] inline-flex size-[30px] cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-[color,background-color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] hover:bg-muted/70 hover:text-foreground active:scale-[0.92] active:duration-[var(--motion-instant)] focus:ring-2 focus:ring-ring/50 focus:outline-none disabled:pointer-events-none disabled:opacity-50"
           >
             <X size={16} aria-hidden="true" />
           </button>
@@ -104,7 +104,7 @@ export function RemoteNotificationDialog({
               type="button"
               disabled={busy}
               onClick={() => void onSnooze(notification.id)}
-              className="cursor-pointer whitespace-nowrap px-1 py-1.5 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
+              className="cursor-pointer whitespace-nowrap px-1 py-1.5 text-[13px] font-medium text-muted-foreground transition-[color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] hover:text-foreground active:scale-[0.97] active:duration-[var(--motion-instant)] focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
             >
               Remind me later
             </button>

@@ -1,4 +1,5 @@
-import { useLayoutEffect } from "react";
+import { type CSSProperties, useLayoutEffect } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   Check,
   Download,
@@ -25,6 +26,7 @@ import { Button } from "../components/ui/button.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
 import type { DataDirState } from "../desktop-api.ts";
 import { cn } from "../lib/utils.ts";
+import { setPendingThemeOrigin } from "../theme.ts";
 import type { CloseBehavior, Draft, ThemeMode, UiScaleMode } from "../config-draft.ts";
 import type { InboxStateSnapshot, UpdateState } from "../types.ts";
 
@@ -146,7 +148,10 @@ export function AppSettingsPage({
   return (
     <div className="mx-auto flex w-full max-w-[780px] flex-col gap-3 px-8 py-6">
       {/* 外观与主题 —— Windows 11 Settings 单列宽裕卡片节奏 */}
-      <section className="flex flex-col gap-4 r-contain [--nest-gap:20px] corner-continuous border border-border bg-card p-5 shadow-card">
+      <section
+        style={{ "--i": 0 } as CSSProperties}
+        className="stagger-item flex flex-col gap-4 r-contain [--nest-gap:20px] corner-continuous border border-border bg-card p-5 shadow-card"
+      >
         <div className="flex items-center gap-3">
           <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-accent text-accent-ink">
             <Settings2 size={15.5} />
@@ -165,9 +170,19 @@ export function AppSettingsPage({
                 role="radio"
                 aria-checked={active}
                 disabled={saving}
-                onClick={() => void onSetAppSetting("theme", choice.value)}
+                onClick={(event) => {
+                  const hasPointerCoord = event.clientX > 0 || event.clientY > 0;
+                  if (hasPointerCoord) {
+                    setPendingThemeOrigin(event.clientX, event.clientY);
+                  } else {
+                    const iconEl = event.currentTarget.querySelector("svg") ?? event.currentTarget;
+                    const rect = iconEl.getBoundingClientRect();
+                    setPendingThemeOrigin(rect.left + rect.width / 2, rect.top + rect.height / 2);
+                  }
+                  void onSetAppSetting("theme", choice.value);
+                }}
                 className={cn(
-                  "flex cursor-pointer flex-col gap-2 rounded-md border p-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-55",
+                  "flex cursor-pointer flex-col gap-2 rounded-md border p-2.5 text-left transition-[background-color,border-color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] active:scale-[0.97] active:duration-[var(--motion-instant)] disabled:cursor-not-allowed disabled:opacity-55 disabled:active:scale-100",
                   active
                     ? "border-primary bg-accent/55"
                     : "border-border bg-surface-recessed/55 hover:border-foreground/20 hover:bg-surface-recessed",
@@ -179,7 +194,7 @@ export function AppSettingsPage({
                     <Icon size={12.5} className={active ? "text-accent-ink" : "text-muted-foreground"} />
                     <span>{choice.label}</span>
                   </span>
-                  {active && <Check size={12.5} className="shrink-0 text-accent-ink" />}
+                  {active && <Check size={12.5} className="shrink-0 text-accent-ink animate-in zoom-in-75 fade-in-0 duration-[var(--motion-fast)]" />}
                 </div>
               </button>
             );
@@ -207,7 +222,10 @@ export function AppSettingsPage({
       </section>
 
       {/* 窗口行为 —— 标准 WinUI SettingsRow 分组 */}
-      <section className="flex flex-col divide-y divide-border/70 r-contain [--nest-gap:20px] corner-continuous border border-border bg-card px-5 shadow-card">
+      <section
+        style={{ "--i": 1 } as CSSProperties}
+        className="stagger-item flex flex-col divide-y divide-border/70 r-contain [--nest-gap:20px] corner-continuous border border-border bg-card px-5 shadow-card"
+      >
         <div className="py-4">
           <Field label="Close window">
             <SegmentedControl
@@ -230,7 +248,10 @@ export function AppSettingsPage({
       </section>
 
       {/* 版本与更新 */}
-      <section className="flex flex-col gap-3 r-contain [--nest-gap:20px] corner-continuous border border-border bg-card px-5 py-4 shadow-card">
+      <section
+        style={{ "--i": 2 } as CSSProperties}
+        className="stagger-item flex flex-col gap-3 r-contain [--nest-gap:20px] corner-continuous border border-border bg-card px-5 py-4 shadow-card"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-accent text-accent-ink">
@@ -311,21 +332,35 @@ export function AppSettingsPage({
           </div>
         </div>
 
-        {(downloading || paused || isPausedChecking) && (
-          <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-            <div
-              className={cn(
-                "h-full rounded-full transition-[width] duration-300",
-                paused || isPausedChecking ? "bg-warning/80" : "bg-primary",
-              )}
-              style={{ width: `${Math.max(2, percent)}%` }}
-            />
-          </div>
-        )}
+        <AnimatePresence initial={false}>
+          {(downloading || paused || isPausedChecking) && (
+            <motion.div
+              key="update-progress"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              className="overflow-hidden"
+            >
+              <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                <div
+                  className={cn(
+                    "h-full w-full origin-left rounded-full transition-transform duration-[var(--motion-fast)] ease-[var(--ease-standard)]",
+                    paused || isPausedChecking ? "bg-warning/80" : "bg-primary",
+                  )}
+                  style={{ transform: `scaleX(${Math.max(0.02, percent / 100)})` }}
+                />
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </section>
 
       {/* 数据目录 —— 方案 C：单行右置自适应短路径药丸（超长时前部省略，尾部尽量完整显示） */}
-      <section className="flex flex-col gap-2 r-contain [--nest-gap:20px] corner-continuous border border-border bg-card px-5 py-3.5 shadow-card">
+      <section
+        style={{ "--i": 3 } as CSSProperties}
+        className="stagger-item flex flex-col gap-2 r-contain [--nest-gap:20px] corner-continuous border border-border bg-card px-5 py-3.5 shadow-card"
+      >
         <div className="flex flex-nowrap items-center justify-between gap-3">
           <div className="flex shrink-0 items-center gap-3">
             <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-accent text-accent-ink">
@@ -370,7 +405,12 @@ export function AppSettingsPage({
       </section>
 
       {/* Agent Inbox 子模块：快捷键、可选悬浮胶囊与 Agent Hook 接入 */}
-      <InboxSettingsSection state={inboxState} onStateChange={onInboxStateChange} />
+      <InboxSettingsSection
+        state={inboxState}
+        onStateChange={onInboxStateChange}
+        className="stagger-item"
+        style={{ "--i": 4 } as CSSProperties}
+      />
     </div>
   );
 }

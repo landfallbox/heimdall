@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   closestCenter,
@@ -64,17 +64,17 @@ type UpstreamFilterMode = "all" | "enabled" | "disabled";
 
 const PANEL_GAP = 12;
 
-const COLUMN_WIDTH_TRANSITION = { duration: 0.42, ease: [0.16, 1, 0.3, 1] as const };
+const COLUMN_WIDTH_TRANSITION = { duration: 0.38, ease: [0.22, 0.85, 0.32, 1] as const };
 
 const COLUMN_PANEL_TRANSITION = {
   width: COLUMN_WIDTH_TRANSITION,
   paddingLeft: COLUMN_WIDTH_TRANSITION,
-  opacity: { duration: 0.24, ease: [0.16, 1, 0.3, 1] as const },
+  opacity: { duration: 0.26, delay: 0.04, ease: [0.16, 1, 0.3, 1] as const },
 };
 
 const INLINE_COLLAPSE_TRANSITION = {
-  width: { duration: 0.24, ease: [0.16, 1, 0.3, 1] as const },
-  opacity: { duration: 0.18, ease: [0.16, 1, 0.3, 1] as const },
+  width: { duration: 0.22, ease: [0.16, 1, 0.3, 1] as const },
+  opacity: { duration: 0.16, ease: [0.16, 1, 0.3, 1] as const },
 };
 
 function useIsDesktop(): boolean {
@@ -160,18 +160,33 @@ export function UpstreamsPage({
   const [filterMode, setFilterMode] = useState<UpstreamFilterMode>("all");
   const [query, setQuery] = useState("");
   const [splitFilterOpen, setSplitFilterOpen] = useState(false);
+  const [staggerMount, setStaggerMount] = useState(true);
   const isDesktop = useIsDesktop();
   const trackRef = useRef<HTMLDivElement>(null);
   const [trackWidth, setTrackWidth] = useState(0);
+  const mountedWithVendorRef = useRef(Boolean(editorDraft));
+  const mountedWithModelRef = useRef(
+    Boolean(editorDraft && selectedModelIndex !== null && selectedModelIndex >= 0 && selectedModelIndex < getVendorModels(editorDraft).length),
+  );
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setStaggerMount(false);
+      mountedWithVendorRef.current = false;
+      mountedWithModelRef.current = false;
+    }, 2400);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useLayoutEffect(() => {
     const el = trackRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
+    if (!el) return;
     const syncWidth = () => {
       const next = Math.round(el.clientWidth);
       setTrackWidth((prev) => (prev === next ? prev : next));
     };
     syncWidth();
+    if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(syncWidth);
     observer.observe(el);
     return () => observer.disconnect();
@@ -256,7 +271,7 @@ export function UpstreamsPage({
     prevModelPanelRef.current = hasModelPanel;
     if (wasModelOpen && !hasModelPanel && hasVendorPanel) {
       setUnlockCol2Grow(true);
-      const timer = window.setTimeout(() => setUnlockCol2Grow(false), 430);
+      const timer = window.setTimeout(() => setUnlockCol2Grow(false), 390);
       return () => window.clearTimeout(timer);
     }
     if (!hasVendorPanel) {
@@ -301,8 +316,9 @@ export function UpstreamsPage({
           animate={isDesktop ? { width: col1TargetWidth } : undefined}
           transition={COLUMN_WIDTH_TRANSITION}
           className={cn(
-            "flex min-h-0 flex-col overflow-hidden border transition-[border-color,background-color,box-shadow] duration-[420ms] ease-[cubic-bezier(0.16,1,0.3,1)]",
+            "flex min-h-0 flex-col overflow-hidden border transition-[border-color,background-color,box-shadow] duration-[380ms] ease-[cubic-bezier(0.22,0.85,0.32,1)]",
             isDesktop ? "h-full shrink-0" : "w-full",
+            staggerMount && "stagger-item",
             hasVendorPanel
               ? cn(
                   "r-contain [--nest-gap:8px] corner-continuous border-border bg-card shadow-card",
@@ -324,7 +340,7 @@ export function UpstreamsPage({
             }
             transition={COLUMN_WIDTH_TRANSITION}
             className={cn(
-              "flex h-[52px] shrink-0 items-center justify-between gap-2.5 overflow-hidden border-b transition-colors duration-[420ms] ease-[cubic-bezier(0.16,1,0.3,1)]",
+              "flex h-[52px] shrink-0 items-center justify-between gap-2.5 overflow-hidden border-b transition-colors duration-[var(--motion-page)] ease-[var(--ease-standard)]",
               hasVendorPanel ? "border-border/70" : "border-transparent",
               !isDesktop && (hasVendorPanel ? "px-3.5" : "px-0"),
             )}
@@ -360,21 +376,29 @@ export function UpstreamsPage({
                             ["enabled", "Active"],
                             ["disabled", "Disabled"],
                           ] as Array<[UpstreamFilterMode, string]>
-                        ).map(([mode, label]) => (
-                          <button
-                            key={mode}
-                            type="button"
-                            onClick={() => setFilterMode(mode)}
-                            className={cn(
-                              "cursor-pointer rounded-full px-3 py-1 font-medium transition-colors",
-                              filterMode === mode
-                                ? "border border-border/80 bg-card font-semibold text-foreground"
-                                : "border border-transparent text-muted-foreground hover:text-foreground",
-                            )}
-                          >
-                            {label}
-                          </button>
-                        ))}
+                        ).map(([mode, label]) => {
+                          const active = filterMode === mode;
+                          return (
+                            <button
+                              key={mode}
+                              type="button"
+                              onClick={() => setFilterMode(mode)}
+                              className={cn(
+                                "relative cursor-pointer rounded-full px-3 py-1 font-medium transition-[color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] active:scale-[0.97] active:duration-[var(--motion-instant)]",
+                                active ? "font-semibold text-foreground" : "text-muted-foreground hover:text-foreground",
+                              )}
+                            >
+                              {active && (
+                                <motion.span
+                                  layoutId="upstreams-filter-pill"
+                                  transition={{ type: "spring", stiffness: 520, damping: 42 }}
+                                  className="absolute inset-0 rounded-full border border-border/80 bg-card"
+                                />
+                              )}
+                              <span className="relative z-10">{label}</span>
+                            </button>
+                          );
+                        })}
                       </div>
                     )}
 
@@ -394,7 +418,7 @@ export function UpstreamsPage({
                           <button
                             type="button"
                             onClick={() => setQuery("")}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-foreground"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer text-muted-foreground transition-[color,transform] duration-[var(--motion-fast)] hover:text-foreground active:scale-90"
                             aria-label="Clear search"
                           >
                             <X size={12} />
@@ -490,7 +514,7 @@ export function UpstreamsPage({
                       <button
                         type="button"
                         onClick={() => setQuery("")}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-foreground"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-muted-foreground transition-[color,transform] duration-[var(--motion-fast)] hover:text-foreground active:scale-90"
                         aria-label="Clear search"
                       >
                         <X size={11.5} />
@@ -504,21 +528,29 @@ export function UpstreamsPage({
                         ["enabled", "Active"],
                         ["disabled", "Disabled"],
                       ] as Array<[UpstreamFilterMode, string]>
-                    ).map(([mode, label]) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        onClick={() => setFilterMode(mode)}
-                        className={cn(
-                          "cursor-pointer rounded-full py-0.5 font-medium transition-colors",
-                          filterMode === mode
-                            ? "border border-border/80 bg-card font-semibold text-foreground"
-                            : "border border-transparent text-muted-foreground hover:text-foreground",
-                        )}
-                      >
-                        {label}
-                      </button>
-                    ))}
+                    ).map(([mode, label]) => {
+                      const active = filterMode === mode;
+                      return (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => setFilterMode(mode)}
+                          className={cn(
+                            "relative cursor-pointer rounded-full py-0.5 font-medium transition-[color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] active:scale-[0.97] active:duration-[var(--motion-instant)]",
+                            active ? "font-semibold text-foreground" : "text-muted-foreground hover:text-foreground",
+                          )}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="upstreams-split-filter-pill"
+                              transition={{ type: "spring", stiffness: 520, damping: 42 }}
+                              className="absolute inset-0 rounded-full border border-border/80 bg-card"
+                            />
+                          )}
+                          <span className="relative z-10">{label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </motion.div>
@@ -586,8 +618,8 @@ export function UpstreamsPage({
             ) : (
               <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
                 <SortableContext items={visibleVendors.map((item) => `vendor-${item.index}`)} strategy={verticalListSortingStrategy}>
-                  <div className="flex flex-col gap-2">
-                    {visibleVendors.map(({ vendor, index }) => {
+                  <div className={cn("flex flex-col gap-2", staggerMount && "overflow-y-clip")}>
+                    {visibleVendors.map(({ vendor, index }, visibleIdx) => {
                       const isSelected = !isEditorNew && selectedVendorIndex === index;
                       const displayedVendor = isSelected && editorDraft ? editorDraft : vendor;
                       return (
@@ -595,6 +627,7 @@ export function UpstreamsPage({
                           key={`${vendor.name}-${index}`}
                           vendor={displayedVendor}
                           index={index}
+                          staggerIndex={staggerMount && !isFiltered ? visibleIdx : null}
                           selected={isSelected}
                           compact={hasVendorPanel}
                           ultraCompact={hasModelPanel}
@@ -602,8 +635,8 @@ export function UpstreamsPage({
                           onSelect={(focusModelId) => onSelectVendor(index, focusModelId)}
                           onEnableChange={(enabled) => onEnableVendorChange(index, enabled)}
                           onRemove={() => onRemoveVendor(index)}
-                          busy={busy === "vendors"}
-                          reorderDisabled={busy === "vendors" || isFiltered}
+                          busy={false}
+                          reorderDisabled={isFiltered}
                         />
                       );
                     })}
@@ -636,12 +669,18 @@ export function UpstreamsPage({
           </motion.div>
         </motion.aside>
 
-        {/* 第 2 栏：供应商连接详情 + 扁平模型列表（进出锁宽防内表重排） */}
-        <AnimatePresence initial={false}>
+        {/* 第 2 栏：供应商连接详情 + 扁平模型列表（从 Home 直达时直接三栏就位，只做内部卡片慢速浮现，不做侧推） */}
+        <AnimatePresence>
           {hasVendorPanel && editorDraft && (
             <motion.div
               key="vendor-detail-column"
-              initial={isDesktop ? { width: 0, paddingLeft: 0, opacity: 0 } : { opacity: 0, y: 12 }}
+              initial={
+                isDesktop
+                  ? mountedWithVendorRef.current
+                    ? false
+                    : { width: 0, paddingLeft: 0, opacity: 0 }
+                  : { opacity: 0, y: 12 }
+              }
               animate={isDesktop ? { width: col2TargetWidth, paddingLeft: PANEL_GAP, opacity: 1 } : { opacity: 1, y: 0 }}
               exit={isDesktop ? { width: 0, paddingLeft: 0, opacity: 0 } : { opacity: 0, y: 12 }}
               transition={isDesktop ? COLUMN_PANEL_TRANSITION : { duration: 0.26 }}
@@ -649,7 +688,7 @@ export function UpstreamsPage({
             >
               <motion.section
                 aria-label="Provider details"
-                initial={isDesktop ? { x: 24 } : undefined}
+                initial={isDesktop ? (mountedWithVendorRef.current ? false : { x: 28 }) : undefined}
                 animate={isDesktop ? { x: 0 } : undefined}
                 exit={
                   isDesktop
@@ -677,6 +716,7 @@ export function UpstreamsPage({
                   isNew={isEditorNew}
                   isDrawer={false}
                   compact={hasModelPanel}
+                  staggerBaseMs={mountedWithVendorRef.current ? 280 : 200}
                   onUpdateVendor={onUpdateVendor}
                   onUpdateVendorModel={onUpdateVendorModel}
                   onSetVendorEnabled={(enabled) => {
@@ -707,12 +747,18 @@ export function UpstreamsPage({
           )}
         </AnimatePresence>
 
-        {/* 第 3 栏：具体模型详情配置（固定目标内宽滑入，零文本重排） */}
-        <AnimatePresence initial={false}>
+        {/* 第 3 栏：具体模型详情配置（从 Home 直达时直接就位，只做内部卡片慢速浮现，不做侧推） */}
+        <AnimatePresence>
           {hasVendorPanel && activeModel && activeModelIndex !== null && (
             <motion.div
               key="model-detail-column"
-              initial={isDesktop ? { width: 0, paddingLeft: 0, opacity: 0 } : { opacity: 0, y: 12 }}
+              initial={
+                isDesktop
+                  ? mountedWithModelRef.current
+                    ? false
+                    : { width: 0, paddingLeft: 0, opacity: 0 }
+                  : { opacity: 0, y: 12 }
+              }
               animate={isDesktop ? { width: col3TargetWidth, paddingLeft: PANEL_GAP, opacity: 1 } : { opacity: 1, y: 0 }}
               exit={isDesktop ? { width: 0, paddingLeft: 0, opacity: 0 } : { opacity: 0, y: 12 }}
               transition={isDesktop ? COLUMN_PANEL_TRANSITION : { duration: 0.26 }}
@@ -720,7 +766,7 @@ export function UpstreamsPage({
             >
               <motion.section
                 aria-label="Model details"
-                initial={isDesktop ? { x: 24 } : undefined}
+                initial={isDesktop ? (mountedWithModelRef.current ? false : { x: 28 }) : undefined}
                 animate={isDesktop ? { x: 0 } : undefined}
                 exit={isDesktop ? { x: 24 } : undefined}
                 transition={COLUMN_WIDTH_TRANSITION}
@@ -734,6 +780,7 @@ export function UpstreamsPage({
                   circuitState={activeModelCircuitState}
                   isNew={isEditorNew}
                   busy={busy}
+                  staggerBaseMs={mountedWithModelRef.current ? 540 : 200}
                   onClose={() => onSelectModel(null)}
                   onUpdateVendorModel={onUpdateVendorModel}
                   onSetModelEnabled={onSetModelEnabled}
@@ -752,6 +799,7 @@ export function UpstreamsPage({
 function SortableUpstreamItem({
   vendor,
   index,
+  staggerIndex,
   selected,
   compact,
   ultraCompact,
@@ -764,6 +812,7 @@ function SortableUpstreamItem({
 }: {
   vendor: VendorDraft;
   index: number;
+  staggerIndex: number | null;
   selected: boolean;
   compact: boolean;
   ultraCompact: boolean;
@@ -791,15 +840,19 @@ function SortableUpstreamItem({
   const previewModels = (enabledModels.length > 0 ? enabledModels : models).filter((m) => String(m.id || "").trim());
   const circuitSummary = isEnabled ? getVendorCircuitSummary(vendorHealth) : null;
 
-  const style = {
+  const style: CSSProperties = {
     transform: CSS.Transform.toString(transform),
     transition,
+    ...(staggerIndex !== null
+      ? ({ "--i": staggerIndex, "--stagger-opacity": !isEnabled && !selected ? 0.75 : 1 } as CSSProperties)
+      : {}),
   };
 
   return (
     <div
       ref={setNodeRef}
       style={style}
+      data-dragging={isDragging ? "true" : undefined}
       role="button"
       tabIndex={0}
       aria-pressed={selected}
@@ -813,14 +866,15 @@ function SortableUpstreamItem({
         }
       }}
       className={cn(
-        "group flex cursor-pointer items-center justify-between gap-2 border px-3 py-2.5 transition-[background-color,border-color,opacity,box-shadow] duration-[320ms] ease-[cubic-bezier(0.16,1,0.3,1)] outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        "upstream-card group flex cursor-pointer items-center justify-between gap-2 border px-3 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
         compact ? "r-child" : "r-contain corner-continuous",
+        staggerIndex !== null && "stagger-item",
         selected
           ? "border-primary bg-accent/25 ring-1 ring-primary/20"
           : compact
             ? "border-border/85 bg-surface-recessed/35 hover:border-foreground/20 hover:bg-surface-elevated/70"
             : "border-border bg-card shadow-card hover:border-foreground/20 hover:bg-surface-elevated/70",
-        !isEnabled && !selected && "opacity-70",
+        !isEnabled && !selected && "opacity-75",
         isDragging && "z-20 border-primary opacity-95 shadow-float",
       )}
     >
@@ -845,7 +899,7 @@ function SortableUpstreamItem({
 
         <span
           className={cn(
-            "shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10.5px] font-semibold",
+            "shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10.5px] font-semibold transition-colors duration-[460ms] ease-[cubic-bezier(0.4,0,0.2,1)]",
             selected || isEnabled ? "bg-accent text-accent-ink" : "bg-muted text-muted-foreground",
           )}
         >
@@ -856,7 +910,7 @@ function SortableUpstreamItem({
           <div className="flex min-w-0 items-center gap-1.5">
             <span
               className={cn(
-                "size-2 shrink-0 rounded-full",
+                "size-2 shrink-0 rounded-full transition-colors duration-[460ms] ease-[cubic-bezier(0.4,0,0.2,1)]",
                 !isEnabled
                   ? "bg-muted-foreground/40"
                   : circuitSummary?.tone === "danger"
@@ -940,7 +994,7 @@ function SortableUpstreamItem({
                       onClick={() => onSelect(model.id)}
                       title={`Open ${vendor.name || "provider"} & inspect ${model.id}`}
                       className={cn(
-                        "max-w-[165px] cursor-pointer truncate rounded-full border px-2.5 py-0.5 font-mono text-[11px] transition-colors",
+                        "max-w-[165px] cursor-pointer truncate rounded-full border px-2.5 py-0.5 font-mono text-[11px] transition-[background-color,border-color,color,transform] duration-[460ms] ease-[cubic-bezier(0.4,0,0.2,1)] active:scale-[0.95] active:duration-[var(--motion-instant)]",
                         isEnabled && model.enabled !== false
                           ? "border-border/80 bg-surface-recessed/70 text-foreground/85 hover:border-primary/60 hover:bg-surface-elevated hover:text-accent-ink"
                           : "border-dashed border-border/70 text-muted-foreground/75 hover:border-primary/50 hover:text-foreground",
@@ -964,7 +1018,7 @@ function SortableUpstreamItem({
                 onClick={onRemove}
                 aria-label={`Remove ${vendor.name || "vendor"}`}
                 title="Remove"
-                className="rounded-full text-muted-foreground opacity-0 transition-opacity hover:bg-destructive-soft hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
+                className="rounded-full text-muted-foreground opacity-0 scale-95 transition-[opacity,transform,background-color,color] duration-[var(--motion-fast)] ease-[var(--ease-standard)] hover:bg-destructive-soft hover:text-destructive group-hover:scale-100 group-hover:opacity-100 focus-visible:scale-100 focus-visible:opacity-100"
               >
                 <Trash2 size={12.5} />
               </Button>
@@ -995,7 +1049,7 @@ function SortableUpstreamItem({
               <ChevronRight
                 size={15}
                 aria-hidden="true"
-                className="text-muted-foreground/45 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
+                className="text-muted-foreground/45 transition-[transform,color] duration-[var(--motion-fast)] ease-[var(--ease-standard)] group-hover:translate-x-0.5 group-hover:text-foreground"
               />
             </motion.span>
           )}

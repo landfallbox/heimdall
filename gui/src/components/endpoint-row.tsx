@@ -31,7 +31,7 @@ export function EndpointRow({ label, endpoint, displayValue, onCopy, compact = f
       title={`Copy ${label} endpoint: ${endpoint}`}
       aria-label={`Copy ${label} endpoint`}
       className={cn(
-        "group flex min-w-0 cursor-pointer items-center rounded-lg border border-border/80 bg-surface-recessed/70 text-left transition-colors hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-ring",
+        "group flex min-w-0 cursor-pointer items-center rounded-lg border border-border/80 bg-surface-recessed/70 text-left transition-[background-color,border-color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] hover:bg-surface-elevated active:scale-[0.985] active:duration-[var(--motion-instant)] focus-visible:outline-2 focus-visible:outline-ring",
         compact ? "gap-1.5 px-2.5 py-1.5" : "gap-2 px-3 py-2",
       )}
     >
@@ -41,8 +41,8 @@ export function EndpointRow({ label, endpoint, displayValue, onCopy, compact = f
       <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground/85" title={endpoint}>
         {displayValue || endpoint}
       </code>
-      <span className="flex size-5 shrink-0 items-center justify-center rounded-xs text-muted-foreground transition-colors group-hover:text-foreground">
-        {copied ? <Check size={12.5} className="text-success" /> : <Copy size={12.5} />}
+      <span className="flex size-5 shrink-0 items-center justify-center rounded-xs text-muted-foreground transition-colors duration-[var(--motion-fast)] group-hover:text-foreground">
+        {copied ? <Check size={12.5} className="text-success animate-in zoom-in-75 fade-in-0 duration-[var(--motion-fast)]" /> : <Copy size={12.5} />}
       </span>
     </button>
   );

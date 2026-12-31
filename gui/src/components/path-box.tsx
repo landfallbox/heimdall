@@ -105,11 +105,11 @@ export function PathPill({ path, placeholder = "Loading…", className }: PathPi
             onClick={() => void handleCopy()}
             aria-label={path ? `Copy path ${path}` : "Copy path"}
             className={cn(
-              "inline-flex h-[26px] max-w-full cursor-pointer items-center gap-1 overflow-hidden rounded-sm border border-transparent bg-surface-recessed/85 px-2.5 font-mono text-[11px] leading-none whitespace-nowrap text-muted-foreground transition-colors hover:border-border hover:text-foreground disabled:cursor-default disabled:opacity-50",
+              "inline-flex h-[26px] max-w-full cursor-pointer items-center gap-1 overflow-hidden rounded-sm border border-transparent bg-surface-recessed/85 px-2.5 font-mono text-[11px] leading-none whitespace-nowrap text-muted-foreground transition-[color,background-color,border-color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] hover:border-border hover:text-foreground active:scale-[0.97] active:duration-[var(--motion-instant)] disabled:cursor-default disabled:opacity-50 disabled:active:scale-100",
               copied && "border-success/35 bg-success-soft/60 text-success",
             )}
           >
-            {copied && <Check size={11} className="shrink-0" />}
+            {copied && <Check size={11} className="shrink-0 animate-in zoom-in-75 fade-in-0 duration-[var(--motion-fast)]" />}
             <span className="whitespace-nowrap">{copied ? "Copied" : displayText}</span>
           </button>
         </TooltipTrigger>

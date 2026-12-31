@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { Sparkles, Plus } from "lucide-react";
 
 import { VENDOR_PRESETS, type VendorPreset } from "../data/vendor-presets.ts";
@@ -27,12 +28,13 @@ export function VendorPresetDialog({
         </DialogHeader>
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {VENDOR_PRESETS.map((preset) => (
+          {VENDOR_PRESETS.map((preset, index) => (
             <button
               key={preset.id}
               type="button"
               onClick={() => onSelectPreset(preset)}
-              className="group flex cursor-pointer flex-col gap-1 r-child border border-border bg-surface-recessed/50 p-3.5 text-left transition-colors hover:border-primary/40 hover:bg-surface-elevated"
+              style={{ "--i": index } as CSSProperties}
+              className="stagger-item group flex cursor-pointer flex-col gap-1 r-child border border-border bg-surface-recessed/50 p-3.5 text-left transition-[border-color,background-color,box-shadow,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] hover:border-primary/40 hover:bg-surface-elevated hover:shadow-card active:scale-[0.98] active:duration-[var(--motion-instant)]"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[13px] font-semibold text-foreground group-hover:text-accent-ink">{preset.label}</span>

@@ -72,7 +72,13 @@ export function SaveSplitButton({
             title="Choose default save action"
             className="h-7 rounded-l-none rounded-r-full border-l border-l-black/15 px-1.5 dark:border-l-white/20"
           >
-            <ChevronDown size={12.5} />
+            <ChevronDown
+              size={12.5}
+              className={cn(
+                "transition-transform duration-[var(--motion-base)] ease-[var(--ease-standard)]",
+                open && "rotate-180",
+              )}
+            />
           </Button>
         </PopoverTrigger>
         <PopoverContent align="end" className="w-64 p-1.5 text-xs [--nest-gap:6px]">
@@ -89,7 +95,7 @@ export function SaveSplitButton({
                     setOpen(false);
                   }}
                   className={cn(
-                    "flex cursor-pointer items-center justify-between gap-2 r-child px-2 py-1.5 text-left transition-colors hover:bg-muted/70",
+                    "flex cursor-pointer items-center justify-between gap-2 r-child px-2 py-1.5 text-left transition-[background-color,transform] duration-[var(--motion-fast)] ease-[var(--ease-standard)] hover:bg-muted/70 active:scale-[0.985] active:duration-[var(--motion-instant)]",
                     active && "bg-accent/25",
                   )}
                 >
@@ -97,7 +103,7 @@ export function SaveSplitButton({
                     <span className="block text-xs font-medium text-foreground">{option.label}</span>
                     <span className="block text-[11px] text-muted-foreground">{option.description}</span>
                   </span>
-                  {active && <Check size={12.5} className="shrink-0 text-accent-ink" />}
+                  {active && <Check size={12.5} className="shrink-0 text-accent-ink animate-in zoom-in-75 fade-in-0 duration-[var(--motion-fast)]" />}
                 </button>
               );
             })}
