@@ -257,7 +257,6 @@
 
 @utility corner-continuous {
   corner-shape: superellipse(var(--corner-k, 1.25));
-  }
 }
 
 [data-slot="popover-content"],
