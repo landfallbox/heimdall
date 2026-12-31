@@ -1,3 +1,4 @@
+import type { NormalizedInboxConfig } from "../../src/shared/inbox.ts";
 import type { RemoteModelInfoData } from "../../src/shared/model-info.ts";
 import type { RemotePricingData } from "../../src/shared/usage.ts";
 import type { ThemeMode, UiScaleMode } from "./config-draft.ts";
@@ -139,8 +140,8 @@ export interface HeimdallDesktopApi {
   openInboxMain(): Promise<OpenResult>;
   onConfirmClose(callback: () => void): (() => void) | undefined;
   onUpdateState(callback: (state: UpdateState) => void): (() => void) | undefined;
-  /** 配置文件在应用外部被修改时触发（主进程文件监听）。 */
-  onConfigChanged(callback: (payload: { revision: string }) => void): (() => void) | undefined;
+  /** 配置文件在外部或主进程内部（如 inboxOnly 局部更新）被修改时触发。 */
+  onConfigChanged(callback: (payload: { revision: string; inboxOnly?: boolean; inbox?: NormalizedInboxConfig }) => void): (() => void) | undefined;
   /** 主进程权威推送的 OS 深色状态变化（nativeTheme updated）。 */
   onOsDarkChange(callback: (osDark: boolean) => void): (() => void) | undefined;
   /** Auto 模式下窗口移动或显示器变更触发的界面缩放变化。 */

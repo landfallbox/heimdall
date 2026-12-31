@@ -1478,6 +1478,17 @@ if (!hasSingleInstanceLock) {
         const saved = await writeConfigStore(loaded.paths.configPath, nextConfig, loaded.revision);
         lastKnownConfigRevision = saved.revision;
         currentInboxCapsuleEnabled = saved.config.inbox.enabled && saved.config.inbox.capsuleEnabled;
+        // 主进程内部更新 inbox（如拖拽悬浮胶囊或首次自动初始化）也会变更 config.json 的 revision，
+        // 必须同步推送给渲染进程，否则后续保存供应商/设置会误报 CONFIG_CONFLICT。
+        for (const win of BrowserWindow.getAllWindows()) {
+          if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+            win.webContents.send("config:changed", {
+              revision: saved.revision,
+              inboxOnly: true,
+              inbox: saved.config.inbox,
+            });
+          }
+        }
         return saved.config.inbox;
       },
       isRouterRunning: () => routerController.getRunningChild() !== null,
