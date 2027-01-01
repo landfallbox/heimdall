@@ -120,14 +120,20 @@ async function main() {
     ...(arbitration?.batch ?? []).filter((g) => g.decision === "approved").map((g) => ({ kind: "batch", ...g })),
     ...(arbitration?.deltas ?? []).filter((g) => g.decision === "approved").map((g) => ({ kind: "delta", ...g })),
   ];
-  const hasIssues =
+  const isGreenAutoReleased = Boolean(data.isSafeForAutoMerge) && !data.heldForReview;
+  const hasHardIssues =
     fetchErrors.length > 0 ||
     severeWarnings.length > 0 ||
     sanityWarnings.length > 0 ||
     floodWarnings.length > 0 ||
-    priceDeltaAnomalies.length > 0 ||
-    arbitrationSuspicious.length > 0 ||
-    Boolean(data.heldForReview);
+    priceDeltaAnomalies.length > 0;
+  // When the gatekeeper already approved and auto-published a green run (e.g.
+  // <= 3 unconfirmed additions remained within threshold), record the
+  // arbitration notes in the step summary instead of opening/spamming an alert.
+  const hasIssues =
+    hasHardIssues ||
+    Boolean(data.heldForReview) ||
+    (arbitrationSuspicious.length > 0 && !isGreenAutoReleased);
 
   // Find any existing open alert issue.
   let openIssues = [];
@@ -157,6 +163,7 @@ async function main() {
         ...sanityWarnings.map((w) => w.split(":")[0].trim().split("/")[0].trim()),
         ...floodWarnings.map((w) => w.split(":")[0].trim()),
         ...priceDeltaAnomalies.map((a) => a.vendor),
+        ...arbitrationSuspicious.map((g) => g.vendor),
       ]),
     ].filter(Boolean);
     if (failedVendors.length === 0 && data.heldForReview) {
@@ -384,6 +391,15 @@ async function main() {
       console.log("notify-alerts: run was partial (--only); keeping open alerts untouched");
     } else {
       console.log("notify-alerts: all vendors healthy; no alerts to send");
+    }
+    if (arbitrationSuspicious.length > 0) {
+      const notes = arbitrationSuspicious.map((g) => {
+        const ids = (g.modelIds ?? []).join(", ");
+        return `- \`${g.vendor}\` (${ids}): ${g.reason || "agent 未给出理由"}`;
+      });
+      await writeStepSummary(
+        `### ℹ️ Green Auto-Release Notes\n\n以下仲裁可疑项位于绿灯阈值内，已随自动发布放行（未触发报警 Issue）：\n\n${notes.join("\n")}`,
+      );
     }
   }
 }

@@ -115,3 +115,44 @@ export async function updateGistFile({
     clearTimeout(timer);
   }
 }
+
+/**
+ * Loads the currently hosted Gist JSON as the refresh baseline so scheduled
+ * runs diff against the last published snapshot instead of a stale repo file.
+ * Falls back cleanly to `localData` when unconfigured, missing, unreachable,
+ * or invalid according to `validate`.
+ * @param {{
+ *   localData: any,
+ *   gistId: string,
+ *   filename: string,
+ *   token?: string,
+ *   validate?: (parsed: any) => any,
+ *   fetcher?: typeof fetchGistFile,
+ *   apiBaseUrl?: string,
+ * }} args
+ */
+export async function loadBaselineFromGist({
+  localData,
+  gistId,
+  filename,
+  token = "",
+  validate,
+  fetcher = fetchGistFile,
+  apiBaseUrl = "",
+}) {
+  const id = String(gistId || "").trim();
+  if (!id || isPlaceholderGistValue(id)) {
+    return { data: localData, source: "local", reason: "gist id not configured" };
+  }
+  try {
+    const raw = await fetcher({ gistId: id, filename, token, ...(apiBaseUrl ? { apiBaseUrl } : {}) });
+    if (raw === null || raw === undefined || !String(raw).trim()) {
+      return { data: localData, source: "local", reason: `${filename} not found in gist` };
+    }
+    const parsed = JSON.parse(raw);
+    const data = typeof validate === "function" ? validate(parsed) : parsed;
+    return { data, source: "gist", reason: "" };
+  } catch (error) {
+    return { data: localData, source: "local", reason: error?.message ?? String(error) };
+  }
+}
