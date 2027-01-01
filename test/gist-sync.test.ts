@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { fetchGistFile, updateGistFile } from "../scripts/gist-client.mjs";
+import { fetchGistFile, loadBaselineFromGist, updateGistFile } from "../scripts/gist-client.mjs";
 
 const execFileAsync = promisify(execFile);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -274,6 +274,89 @@ try {
   } finally {
     modelMock.server.close();
   }
+
+  // --- loadBaselineFromGist: remote hit + safe fallbacks ---
+  const localSample = { schemaVersion: 1, models: { local: true } };
+  const fromGist = await loadBaselineFromGist({
+    localData: localSample,
+    gistId: "gist-ok",
+    filename: "model-info.json",
+    fetcher: async () => JSON.stringify({ schemaVersion: 1, models: { remote: true } }),
+    validate: (d: any) => {
+      if (!d?.models) throw new Error("invalid schema");
+      return d;
+    },
+  });
+  assert.equal(fromGist.source, "gist");
+  assert.deepEqual(fromGist.data, { schemaVersion: 1, models: { remote: true } });
+
+  const placeholderFallback = await loadBaselineFromGist({
+    localData: localSample,
+    gistId: "REPLACE_WITH_MODEL_INFO_GIST_ID",
+    filename: "model-info.json",
+  });
+  assert.equal(placeholderFallback.source, "local");
+  assert.equal(placeholderFallback.data, localSample);
+
+  const missingFallback = await loadBaselineFromGist({
+    localData: localSample,
+    gistId: "gist-missing",
+    filename: "model-info.json",
+    fetcher: async () => null,
+  });
+  assert.equal(missingFallback.source, "local");
+  assert.equal(missingFallback.data, localSample);
+
+  const invalidFallback = await loadBaselineFromGist({
+    localData: localSample,
+    gistId: "gist-bad",
+    filename: "model-info.json",
+    fetcher: async () => JSON.stringify({ broken: true }),
+    validate: (d: any) => {
+      if (!d?.models) throw new Error("invalid schema");
+      return d;
+    },
+  });
+  assert.equal(invalidFallback.source, "local");
+  assert.equal(invalidFallback.data, localSample);
+  assert.match(invalidFallback.reason, /invalid schema/);
+
+  // --- notify-alerts: green auto-released run with <=3 suspicious writes summary only ---
+  const { writeFileSync } = await import("node:fs");
+  const greenAlertFile = path.join(tempDir, "green-auto-release-alert.json");
+  const summaryFile = path.join(tempDir, "step-summary.md");
+  writeFileSync(
+    greenAlertFile,
+    JSON.stringify({
+      vendorsRequested: ["openai", "anthropic", "deepseek", "google", "kimi", "glm", "mimo", "minimax", "qwen"],
+      isSafeForAutoMerge: true,
+      heldForReview: false,
+      riskLevel: "green",
+      fetchErrors: [],
+      warnings: [],
+      priceDeltaAnomalies: [],
+      arbitration: {
+        batch: [
+          { vendor: "openai", decision: "suspicious", modelIds: ["gpt-6.2-cyber", "gpt-live-1.2"], reason: "not in excerpt" },
+        ],
+        deltas: [],
+      },
+    }),
+  );
+  // Empty PATH guarantees `gh` is unavailable and cannot hit GitHub during the test.
+  const { stdout: notifyOut } = await execFileAsync(
+    process.execPath,
+    [path.join("scripts", "pricing-refresh", "notify-alerts.mjs"), "--alert-file", greenAlertFile],
+    {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, GITHUB_STEP_SUMMARY: summaryFile, PATH: "" },
+    },
+  );
+  assert.match(notifyOut, /no alerts to send/);
+  const summaryText = readFileSync(summaryFile, "utf8");
+  assert.match(summaryText, /Green Auto-Release Notes/);
+  assert.match(summaryText, /gpt-6\.2-cyber/);
 } finally {
   rmSync(tempDir, { recursive: true, force: true });
   if (savedNoProxyEnv === undefined) delete process.env.NO_PROXY;

@@ -347,8 +347,54 @@ async function main() {
 
   const modelInfoFile = path.join(ROOT, "data", "model-info.json");
   const pricingFile = path.join(ROOT, "data", "pricing.json");
-  const existingModelInfo = JSON.parse(fs.readFileSync(modelInfoFile, "utf8"));
-  const existingPricing = JSON.parse(fs.readFileSync(pricingFile, "utf8"));
+  let existingModelInfo = JSON.parse(fs.readFileSync(modelInfoFile, "utf8"));
+  let existingPricing = JSON.parse(fs.readFileSync(pricingFile, "utf8"));
+  const baselineSources = { modelInfo: "local", pricing: "local" };
+
+  // In --publish-gist mode, diff against the live hosted Gist snapshot first so
+  // already-published models are not re-reported as "new" on every daily run.
+  if (args.publishGist && !args.fromFile && !args.dryRun) {
+    const { loadBaselineFromGist } = await import("../gist-client.mjs");
+    const {
+      MODEL_INFO_GIST_ID,
+      PRICING_GIST_ID,
+      MODEL_INFO_GIST_FILENAME,
+      PRICING_GIST_FILENAME,
+    } = await import("../../src/shared/remote-sources.ts");
+    const infoGistId = String(process.env.MODEL_INFO_GIST_ID || MODEL_INFO_GIST_ID).trim();
+    const pricingGistId = String(process.env.PRICING_GIST_ID || PRICING_GIST_ID).trim();
+    const token = String(process.env.GIST_TOKEN || process.env.GH_TOKEN || "").trim();
+
+    const infoBase = await loadBaselineFromGist({
+      localData: existingModelInfo,
+      gistId: infoGistId,
+      filename: MODEL_INFO_GIST_FILENAME,
+      token,
+      validate: validateModelInfo,
+    });
+    existingModelInfo = infoBase.data;
+    baselineSources.modelInfo = infoBase.source;
+    console.log(
+      infoBase.source === "gist"
+        ? `  baseline: model-info loaded from gist (${infoGistId})`
+        : `  baseline: model-info fell back to local repo (${infoBase.reason})`,
+    );
+
+    const pricingBase = await loadBaselineFromGist({
+      localData: existingPricing,
+      gistId: pricingGistId,
+      filename: PRICING_GIST_FILENAME,
+      token,
+      validate: validatePricing,
+    });
+    existingPricing = pricingBase.data;
+    baselineSources.pricing = pricingBase.source;
+    console.log(
+      pricingBase.source === "gist"
+        ? `  baseline: pricing loaded from gist (${pricingGistId})`
+        : `  baseline: pricing fell back to local repo (${pricingBase.reason})`,
+    );
+  }
 
   // --- model-info collection ---
   let infoScrapes = [];
@@ -564,6 +610,7 @@ async function main() {
       hasErrors: worst !== "green",
       heldForReview: worst !== "green",
       publishMode: args.publishGist ? "gist" : "local",
+      baselineSources,
       fetchErrors,
       warnings: combinedWarnings,
       priceDeltaAnomalies: arbitratedDeltaAnomalies,
@@ -624,7 +671,7 @@ async function main() {
   }
 
   if (args.publishGist) {
-    const { fetchGistFile, updateGistFile } = await import("../gist-client.mjs");
+    const { updateGistFile } = await import("../gist-client.mjs");
     const { MODEL_INFO_GIST_ID, PRICING_GIST_ID, MODEL_INFO_GIST_FILENAME, PRICING_GIST_FILENAME, isPlaceholderGistValue } = await import("../../src/shared/remote-sources.ts");
     const gistId = String(process.env.MODEL_INFO_GIST_ID || MODEL_INFO_GIST_ID).trim();
     const pricingGistId = String(process.env.PRICING_GIST_ID || PRICING_GIST_ID).trim();
